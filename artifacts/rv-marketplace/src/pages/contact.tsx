@@ -27,15 +27,15 @@ export function Contact() {
   }
   const dealer = currentSite() === "dealer";
   return <SiteLayout>
-    <SEO title={dealer ? "Contact MatchRV — Dealer Services & Support" : "Contact MatchRV"} description={dealer ? "Talk to Jonathan about dealership AI visibility audits, monthly inventory services, LotAI, MCP support, or compliance." : "Ask MatchRV about an RV, a Match Report, or a dealership question."} canonical="/contact"/>
+    <SEO title={dealer ? "Contact MatchRV — Dealer Services & Support" : "Contact MatchRV — Shopper Support"} description={dealer ? "Talk to Jonathan about dealership AI visibility audits, monthly inventory services, LotAI, MCP support, or compliance." : "Ask MatchRV about an RV listing, tow fit, a Match Report, or the MatchRV app."} canonical="/contact"/>
     <section className="page-hero" aria-labelledby="page-title">
       <div className="page-hero__bg" aria-hidden="true">
         <div className="grain"></div>
       </div>
       <div className="container">
-        <p className="eyebrow eyebrow--live"><Icon name="mail"/> {dealer ? "Dealer services and support" : "Shopper and dealer support"}</p>
+        <p className="eyebrow eyebrow--live"><Icon name="mail"/> {dealer ? "Dealer services and support" : "Shopper support"}</p>
         <h1 id="page-title" className="display display--md"><span className="line"><span>{dealer ? "Let’s talk about" : "Questions about"}</span></span> <span className="line"><span><em>{dealer ? "your inventory." : "an RV?"}</em></span></span></h1>
-        <p className="lead">{dealer ? "Ask about an audit, monthly inventory services, LotAI, or your MatchRV connection." : "Ask about a listing, a Match Report, or a dealership. The same form reaches Jonathan."}</p>
+        <p className="lead">{dealer ? "Ask about an audit, monthly inventory services, LotAI, or your MatchRV connection." : "Ask about a listing, tow fit, the MatchRV app, or a Match Report. Your message goes directly to the MatchRV team."}</p>
       </div>
     </section>
     <section className="section section--tight-top" aria-labelledby="contact-title" data-page="dealer-contact">
@@ -44,18 +44,26 @@ export function Contact() {
           <h2 id="contact-title" className="h2">Send a message</h2>
           <p>Support and compliance:<br/><a className="text-link" href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
           <p>Call the MatchRV team:<br/><a className="text-link" href={SITE.phoneHref}>{SITE.phone}</a></p>
-          <p className="notice">Prefer to talk it through? <Link className="text-link" href="/book">Book a call with Jonathan.</Link></p>
+          {dealer ? (
+            <p className="notice">Prefer to talk it through? <Link className="text-link" href="/book">Book a call with Jonathan.</Link></p>
+          ) : (
+            <p className="notice">Looking for an RV right now? <Link className="text-link" href="/outfitter">Ask MatchRV AI</Link> or <Link className="text-link" href="/shop">browse live inventory.</Link></p>
+          )}
         </div>
         <div className="snapshot__panel" data-reveal>
           {submitted ? <div className="confirm" role="status">
             <span className="confirm__icon"><Icon name="check"/></span>
             <h2 className="h3">Your message has been sent.</h2>
             <p>Jonathan will review your request and respond using the contact information you provided.</p>
-            <Link className="btn btn--primary" href="/book">Book a conversation <Icon name="arrow"/></Link>
+            {dealer ? (
+              <Link className="btn btn--primary" href="/book">Book a conversation <Icon name="arrow"/></Link>
+            ) : (
+              <Link className="btn btn--primary" href="/shop">Back to RV shopping <Icon name="arrow"/></Link>
+            )}
           </div> : <form id="dealer_contact" className="form" onSubmit={submit} aria-busy={busy}>
             <div className="form__grid">
               <label className="field" htmlFor="contact-name"><span>Name</span><input id="contact-name" autoComplete="name" value={form.name} onChange={event => update("name", event.target.value)} minLength={2} maxLength={120} required disabled={busy}/></label>
-              <label className="field" htmlFor="contact-email"><span>Work email</span><input id="contact-email" type="email" autoComplete="email" value={form.email} onChange={event => update("email", event.target.value)} maxLength={254} required disabled={busy}/></label>
+              <label className="field" htmlFor="contact-email"><span>{dealer ? "Work email" : "Email"}</span><input id="contact-email" type="email" autoComplete="email" value={form.email} onChange={event => update("email", event.target.value)} maxLength={254} required disabled={busy}/></label>
               <label className="field field--wide" htmlFor="contact-subject"><span>Subject</span><input id="contact-subject" value={form.subject} onChange={event => update("subject", event.target.value)} maxLength={200} required disabled={busy}/></label>
               <label className="field field--wide" htmlFor="contact-message"><span>How can we help?</span><textarea id="contact-message" rows={6} value={form.message} onChange={event => update("message", event.target.value)} maxLength={5000} required disabled={busy}/></label>
             </div>

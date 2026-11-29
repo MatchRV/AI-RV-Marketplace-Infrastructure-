@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Dealer AI Visibility Reports — MatchRV</title>
-    <meta data-rh="true" name="description" content="See whether AI can read your dealership’s inventory, find the missing details, and get a prioritized plan to improve it. Start with a free Visibility Snapshot." />
-    <meta data-rh="true" property="og:description" content="See whether AI can read your dealership’s inventory, find the missing details, and get a prioritized plan to improve it. Start with a free Visibility Snapshot." />
-    <meta data-rh="true" name="twitter:description" content="See whether AI can read your dealership’s inventory, find the missing details, and get a prioritized plan to improve it. Start with a free Visibility Snapshot." />
+    <title>MatchRV — Search, Swipe &amp; Compare Live RV Inventory</title>
+    <meta data-rh="true" name="description" content="Search live dealer RV inventory in your own words. Swipe or browse by type, state, and budget, check tow fit, compare specs side by side, and ask the dealer directly." />
+    <meta data-rh="true" property="og:description" content="Search live dealer RV inventory in your own words. Swipe or browse by type, state, and budget, check tow fit, compare specs side by side, and ask the dealer directly." />
+    <meta data-rh="true" name="twitter:description" content="Search live dealer RV inventory in your own words. Swipe or browse by type, state, and budget, check tow fit, compare specs side by side, and ask the dealer directly." />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#00CED1" />
+    <meta name="theme-color" content="#040B12" />
     <meta property="og:site_name" content="MatchRV" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,11 +31,8 @@
         "width": 200,
         "height": 60
       },
-      "description": "MatchRV connects dealer RV inventory to buyers shopping through AI — an AI-ready inventory network for ChatGPT, Gemini, and other agents.",
-      "foundingLocation": {
-        "@type": "Place",
-        "name": "Pacific Northwest, Washington State, USA"
-      },
+      "description": "MatchRV is an AI-powered RV shopping marketplace and mobile app. Search nationwide live dealer inventory in your own words, check tow fit, compare RVs side by side, and ask the dealer directly.",
+      "areaServed": "US",
       "founder": {
         "@type": "Person",
         "name": "Jonathan Kitchel"
@@ -48,7 +45,12 @@
       "@context": "https://schema.org",
       "@type": "WebSite",
       "name": "MatchRV",
-      "url": "https://matchrv.com"
+      "url": "https://matchrv.com",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://matchrv.com/shop?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
     }
     </script>
 

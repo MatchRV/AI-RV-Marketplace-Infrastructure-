@@ -20,6 +20,13 @@ import { CONSUMER_ORIGIN, DEALER_ORIGIN, type SiteSurface } from "./site-host";
 const CONSUMER_PATHS = [
   "/",
   "/shop",
+  "/rvs-for-sale",
+  "/travel-trailers-for-sale",
+  "/fifth-wheels-for-sale",
+  "/class-a-rvs-for-sale",
+  "/class-b-rvs-for-sale",
+  "/class-c-rvs-for-sale",
+  "/toy-haulers-for-sale",
   "/mcp-setup",
   "/mcp-docs",
   "/about",

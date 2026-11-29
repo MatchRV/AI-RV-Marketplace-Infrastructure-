@@ -131,7 +131,7 @@ export function hubForUnit(unit: CanonicalUnit): HubRef | null {
   return { url: `${SITE}${hubPath(k)}`, label: hubLabel(k) };
 }
 
-/** Every hub URL, for the sitemap. */
+/** Every state/type/price hub URL, for the sitemap. */
 export function listHubUrls(): string[] {
   const out: string[] = [];
   for (const s of hubs().keys()) {
@@ -139,6 +139,75 @@ export function listHubUrls(): string[] {
     out.push(`${SITE}${hubPath({ state, type: type || null, cap: cap ? Number(cap) : null })}`);
   }
   return out.sort();
+}
+
+export interface StateHubSummary {
+  code: string;
+  name: string;
+  slug: string;
+  url: string;
+  units: number;
+  dealers: number;
+  medianPrice: number | null;
+  typeHubs: Array<{ type: string; label: string; url: string; units: number }>;
+  budgetHubs: Array<{ type: string; cap: number; url: string; units: number }>;
+}
+
+/** Active state hubs from the loaded snapshot, sorted by listing count descending. */
+export function listStateHubs(rvType?: string): StateHubSummary[] {
+  const all = hubs();
+  const states: StateHubSummary[] = [];
+  for (const [code, name] of Object.entries(US_STATES)) {
+    const baseUnits = all.get(keyStr({ state: code, type: null, cap: null }));
+    if (!baseUnits || baseUnits.length === 0) continue;
+
+    if (rvType) {
+      const typed = all.get(keyStr({ state: code, type: rvType, cap: null }));
+      if (!typed || typed.length === 0) continue;
+      const prices = typed.map(advertisablePrice).filter((p): p is number => p != null).sort((a, b) => a - b);
+      const budgetHubs: StateHubSummary["budgetHubs"] = [];
+      for (const cap of PRICE_CAPS) {
+        const capped = all.get(keyStr({ state: code, type: rvType, cap }));
+        if (capped && capped.length > 0) {
+          budgetHubs.push({ type: rvType, cap, url: hubPath({ state: code, type: rvType, cap }), units: capped.length });
+        }
+      }
+      states.push({
+        code,
+        name,
+        slug: stateSlug(code),
+        url: hubPath({ state: code, type: rvType, cap: null }),
+        units: typed.length,
+        dealers: new Set(typed.map((u) => u.dealer.id)).size,
+        medianPrice: prices.length >= 5 ? pct(prices, 0.5) : null,
+        typeHubs: [],
+        budgetHubs,
+      });
+      continue;
+    }
+
+    const prices = baseUnits.map(advertisablePrice).filter((p): p is number => p != null).sort((a, b) => a - b);
+    const typeHubs: StateHubSummary["typeHubs"] = [];
+    for (const t of Object.keys(TYPE_SLUG)) {
+      const list = all.get(keyStr({ state: code, type: t, cap: null }));
+      if (list && list.length > 0) {
+        typeHubs.push({ type: t, label: TYPE_PLURAL[t], url: hubPath({ state: code, type: t, cap: null }), units: list.length });
+      }
+    }
+    typeHubs.sort((a, b) => b.units - a.units);
+    states.push({
+      code,
+      name,
+      slug: stateSlug(code),
+      url: hubPath({ state: code, type: null, cap: null }),
+      units: baseUnits.length,
+      dealers: new Set(baseUnits.map((u) => u.dealer.id)).size,
+      medianPrice: prices.length >= 5 ? pct(prices, 0.5) : null,
+      typeHubs,
+      budgetHubs: [],
+    });
+  }
+  return states.sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
 }
 
 /** Parse a /rvs/... path. Returns null for anything that is not a known hub shape. */
@@ -166,22 +235,154 @@ function pct(sorted: number[], p: number): number {
 }
 
 const CSS = `
-:root{--slate:#465267;--teal:#2f9fb0;--ink:#1f2633;--muted:#5b6575;--line:#e3e7ee;--bg:#f7f9fb}
+:root{--ink950:#040B12;--ink900:#07131D;--ink800:#0E2231;--aqua:#2DE2D2;--aqua-deep:#086A63;--ink:#16202A;--muted:#4B5B6B;--line:#DCE4EC;--bg:#F4F7FA}
 *{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
-header{background:var(--slate)}header .wrap{display:flex;align-items:center;gap:20px;padding:14px 16px}header a{color:#fff;text-decoration:none;font-weight:700}header nav{margin-left:auto}header nav a{color:#dff4f7;font-weight:400;margin-left:16px}
-.wrap{max-width:1040px;margin:0 auto;padding:0 16px}main{padding:24px 0 48px}
-h1{font-size:1.9rem;line-height:1.2;margin:6px 0 8px}h2{font-size:1.3rem;margin:32px 0 10px}
-a{color:var(--teal)}.crumbs{font-size:.9rem;color:var(--muted)}.crumbs a{color:var(--muted)}
-.lead{color:var(--muted);margin:0 0 16px}.stats{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
-.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:140px}.stat b{display:block;font-size:1.2rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding:0;list-style:none}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}.card a{text-decoration:none;color:inherit;display:block}
-.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#e9edf2;display:block}.card .body{padding:10px 12px}
-.card .t{font-weight:600;color:var(--ink)}.card .p{color:var(--teal);font-weight:700}.card .m{color:var(--muted);font-size:.88rem}
-.pager{margin:20px 0;display:flex;gap:16px;align-items:center}h1 small{font-size:.9rem;color:var(--muted);font-weight:400}
-.links{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}.links a{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 12px;text-decoration:none;font-size:.92rem}
-footer{border-top:1px solid var(--line);padding:20px 0;color:var(--muted);font-size:.9rem}
+header{background:var(--ink950);border-bottom:1px solid rgba(255,255,255,.12)}header .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:16px}header a{color:#EAF2F5;text-decoration:none;font-weight:700}header .brand{font-size:1.15rem;letter-spacing:-.02em}header .brand span{color:var(--aqua)}header nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:16px}header nav a{color:#A3B5C1;font-weight:500;font-size:.94rem}header nav a:hover{color:var(--aqua)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}main{padding:28px 0 56px}
+h1{font-size:2rem;line-height:1.18;margin:8px 0 10px;letter-spacing:-.02em}h2{font-size:1.35rem;margin:36px 0 12px}
+a{color:var(--aqua-deep)}.crumbs{font-size:.9rem;color:var(--muted)}.crumbs a{color:var(--muted)}
+.lead{color:var(--muted);margin:0 0 18px;max-width:74ch}.stats{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-width:150px}.stat b{display:block;font-size:1.25rem;color:var(--ink950)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;padding:0;list-style:none}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;transition:border-color .15s}.card:hover{border-color:var(--aqua-deep)}.card a{text-decoration:none;color:inherit;display:block}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#e9edf2;display:block}.card .body{padding:12px 14px}
+.card .t{font-weight:600;color:var(--ink)}.card .p{color:var(--aqua-deep);font-weight:700}.card .m{color:var(--muted);font-size:.88rem}
+.state-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}.state-card h3{margin:0;font-size:1.08rem}.state-card h3 a{color:var(--ink950);text-decoration:none}.state-card h3 a:hover{color:var(--aqua-deep)}.state-meta{color:var(--muted);font-size:.88rem;margin:0}
+.pager{margin:22px 0;display:flex;gap:16px;align-items:center}h1 small{font-size:.9rem;color:var(--muted);font-weight:400}
+.links{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}.links a{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 13px;text-decoration:none;font-size:.9rem;font-weight:500}.links a:hover{border-color:var(--aqua-deep)}
+.links--sm a{font-size:.8rem;padding:3px 10px}
+footer{background:var(--ink950);color:#A3B5C1;padding:24px 0;font-size:.9rem}footer a{color:#A3B5C1;text-decoration:none}footer a:hover{color:var(--aqua)}
 `;
+
+const CANONICAL_TYPE_PAGES: Array<{ type: string; label: string; href: string }> = [
+  { type: "travel_trailer", label: "Travel Trailers for Sale", href: "/travel-trailers-for-sale" },
+  { type: "fifth_wheel", label: "Fifth Wheels for Sale", href: "/fifth-wheels-for-sale" },
+  { type: "class_a", label: "Class A Motorhomes for Sale", href: "/class-a-rvs-for-sale" },
+  { type: "class_b", label: "Class B Camper Vans for Sale", href: "/class-b-rvs-for-sale" },
+  { type: "class_c", label: "Class C Motorhomes for Sale", href: "/class-c-rvs-for-sale" },
+  { type: "toy_hauler", label: "Toy Haulers for Sale", href: "/toy-haulers-for-sale" },
+];
+
+/** Server-rendered national /rvs state & category directory. */
+export function renderHubDirectory(): string | null {
+  const state = hubState();
+  const cacheKey = "__directory__";
+  const hit = state.html.get(cacheKey);
+  if (hit) return hit;
+
+  const states = listStateHubs();
+  if (states.length === 0) return null;
+
+  const totalUnits = states.reduce((sum, s) => sum + s.units, 0);
+  const totalDealers = states.reduce((sum, s) => sum + s.dealers, 0);
+  const url = `${SITE}/rvs`;
+  const title = "RVs for Sale by State — Nationwide Dealer Inventory Directory";
+  const description = `Browse ${totalUnits.toLocaleString("en-US")} live RVs for sale across ${states.length} US states on MatchRV. Compare travel trailers, fifth wheels, motorhomes, median prices, and local dealerships.`;
+
+  const ld = [
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: title,
+      url,
+      description,
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: states.length,
+        itemListElement: states.map((s, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: `RVs for Sale in ${s.name}`,
+          url: `${SITE}${s.url}`,
+        })),
+      },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "MatchRV", item: `${SITE}/` },
+        { "@type": "ListItem", position: 2, name: "RVs by State", item: url },
+      ],
+    },
+  ];
+
+  const cards = states
+    .map((s) => {
+      const subLinks = s.typeHubs
+        .slice(0, 4)
+        .map((t) => `<li><a href="${esc(t.url)}">${esc(t.label)} (${t.units.toLocaleString("en-US")})</a></li>`)
+        .join("");
+      return `<li class="state-card"><h3><a href="${esc(s.url)}">${esc(s.name)}</a></h3><p class="state-meta"><strong>${s.units.toLocaleString("en-US")}</strong> RVs · ${s.dealers} ${s.dealers === 1 ? "dealer" : "dealers"}${s.medianPrice ? ` · median ${esc(usd(s.medianPrice))}` : ""}</p>${subLinks ? `<ul class="links links--sm">${subLinks}</ul>` : ""}</li>`;
+    })
+    .join("");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | MatchRV</title>
+<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${esc(url)}">
+<link rel="icon" href="/favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(title)} | MatchRV">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(url)}">
+<meta property="og:site_name" content="MatchRV">
+<script type="application/ld+json">${jsonLd(ld)}</script>
+<style>${CSS}</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+<main class="wrap">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">MatchRV</a> › RVs by State</nav>
+<h1>RVs for Sale by State</h1>
+<p class="lead">Browse live dealer RV inventory across ${states.length} US states with active listings on MatchRV. Every state page lists current units, median asking prices, RV type breakdowns, and price caps — updated from dealer websites.</p>
+<div class="stats">
+<div class="stat"><b>${totalUnits.toLocaleString("en-US")}</b>indexable RVs</div>
+<div class="stat"><b>${states.length}</b>active states</div>
+<div class="stat"><b>${totalDealers.toLocaleString("en-US")}</b>state dealerships</div>
+</div>
+<h2>Browse nationwide by RV type</h2>
+<ul class="links">${CANONICAL_TYPE_PAGES.map((t) => `<li><a href="${esc(t.href)}">${esc(t.label)}</a></li>`).join("")}<li><a href="/rvs-for-sale">All RVs for Sale</a></li></ul>
+<h2>Browse by state</h2>
+<ul class="grid">${cards}</ul>
+<h2>Need help narrowing it down?</h2>
+<p>Describe your trip, sleeping needs, and tow vehicle in <a href="/outfitter">MatchRV AI Outfitter</a>, or swipe live inventory in <a href="/swipe">Swipe mode</a>. Check trailer weights against your truck in the <a href="/tow-guide">Tow Fit Guide</a>.</p>
+</main>
+<footer><div class="wrap"><a href="/">Home</a> · <a href="/shop">Shop</a> · <a href="/rvs-for-sale">All RVs</a> · <a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div></footer>
+</body>
+</html>`;
+  state.html.set(cacheKey, html);
+  return html;
+}
+
+/** Clean Markdown view of /rvs for AI crawlers and agents. */
+export function renderHubDirectoryMarkdown(): string | null {
+  const states = listStateHubs();
+  if (states.length === 0) return null;
+  const totalUnits = states.reduce((sum, s) => sum + s.units, 0);
+  const lines = [
+    `# RVs for Sale by State — MatchRV`,
+    ``,
+    `Canonical: ${SITE}/rvs`,
+    ``,
+    `MatchRV tracks ${totalUnits.toLocaleString("en-US")} indexable RVs across ${states.length} active US states.`,
+    ``,
+    `## Browse by RV Type`,
+    ...CANONICAL_TYPE_PAGES.map((t) => `- [${t.label}](${SITE}${t.href})`),
+    ``,
+    `## Active State Hubs`,
+    ...states.map(
+      (s) =>
+        `- [${s.name}](${SITE}${s.url}) — ${s.units.toLocaleString("en-US")} RVs across ${s.dealers} ${s.dealers === 1 ? "dealer" : "dealers"}${s.medianPrice ? `, median ${usd(s.medianPrice)}` : ""}`,
+    ),
+    ``,
+  ];
+  return lines.join("\n");
+}
 
 /** Hub pages kept in memory; the rest re-render (a few ms each). */
 const HTML_CACHE_MAX = 300;
@@ -299,7 +500,11 @@ export function renderHubPage(path: string, page = 1): string | null {
     if (t !== k.type && all.has(keyStr(rk))) typeLinks.push({ url: hubPath(rk), label: TYPE_PLURAL[t] });
   }
 
-  const crumbs: HubRef[] = [{ url: "/", label: "MatchRV" }, { url: hubPath({ state: k.state, type: null, cap: null }), label: `RVs in ${stateName}` }];
+  const crumbs: HubRef[] = [
+    { url: "/", label: "MatchRV" },
+    { url: "/rvs", label: "RVs by State" },
+    { url: hubPath({ state: k.state, type: null, cap: null }), label: `RVs in ${stateName}` },
+  ];
   if (k.type) crumbs.push({ url: hubPath({ state: k.state, type: k.type, cap: null }), label: TYPE_PLURAL[k.type] });
   if (k.cap) crumbs.push({ url: hubPath(k), label: `Under ${usd(k.cap)}` });
 
@@ -343,7 +548,7 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 <style>${CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a href="/">MatchRV</a><nav><a href="/shop">Shop with the RV Outfitter</a><a href="/tow-guide">Tow guide</a></nav></div></header>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.label) : `<a href="${esc(c.url)}">${esc(c.label)}</a>`)).join(" › ")}</nav>
 <h1>${esc(label)}${page > 1 ? ` <small>page ${page}</small>` : ""}</h1>

@@ -161,16 +161,15 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
               <>
                 {MENUS.filter(menu => menu.id === "dealer").map(menu => <NavMenu key={menu.id} id={menu.id} label={menu.label} items={menu.items} active={nav === menu.id} path={path}/>)}
                 {LINKS.map(link => <li className="nav__item" key={link.href}><Link className="nav__link" href={link.href} aria-current={current(link.href)}>{link.label}</Link></li>)}
-                <li className="nav__item"><a className="nav__link" href={CONSUMER_ORIGIN}>Shop RVs</a></li>
+                <li className="nav__item"><Link className="nav__link" href="/contact" aria-current={current("/contact")}>Contact</Link></li>
               </>
             ) : (
               <>
                 <li className="nav__item"><Link className="nav__link" href="/shop" aria-current={current("/shop")}>Shop</Link></li>
                 <li className="nav__item"><Link className="nav__link" href="/swipe" aria-current={current("/swipe")}>Swipe</Link></li>
-                <li className="nav__item"><Link className="nav__link" href="/outfitter" aria-current={current("/outfitter")}>AI Outfitter</Link></li>
-                <li className="nav__item"><Link className="nav__link" href="/match" aria-current={current("/match")}>Match Report</Link></li>
-                <li className="nav__item"><Link className="nav__link" href="/find-the-right-rv-for-your-tow-vehicle" aria-current={current("/find-the-right-rv-for-your-tow-vehicle")}>Tow Match</Link></li>
-                <li className="nav__item"><a className="nav__link" href={DEALER_ORIGIN}>For dealerships</a></li>
+                <li className="nav__item"><Link className="nav__link" href="/outfitter" aria-current={current("/outfitter")}>Ask AI</Link></li>
+                <li className="nav__item"><a className="nav__link" href="/rvs">By State</a></li>
+                <li className="nav__item"><Link className="nav__link" href="/tow-guide" aria-current={current("/tow-guide")}>Tow Fit</Link></li>
               </>
             )}
           </ul>
@@ -201,18 +200,16 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
                 </ul>
               </li>)}
               {LINKS.map(link => <li key={link.href}><Link className="mobile-menu__link" href={link.href} aria-current={current(link.href)}>{link.label}</Link></li>)}
-              <li><a className="mobile-menu__link" href={CONSUMER_ORIGIN}>Shop RVs</a></li>
               <li><Link className="mobile-menu__link" href="/contact" aria-current={current("/contact")}>Contact</Link></li>
             </>
           ) : (
             <>
               <li><Link className="mobile-menu__link" href="/shop" aria-current={current("/shop")}>Shop</Link></li>
               <li><Link className="mobile-menu__link" href="/swipe" aria-current={current("/swipe")}>Swipe</Link></li>
-              <li><Link className="mobile-menu__link" href="/outfitter" aria-current={current("/outfitter")}>AI Outfitter</Link></li>
-              <li><Link className="mobile-menu__link" href="/match" aria-current={current("/match")}>Match Report</Link></li>
-              <li><Link className="mobile-menu__link" href="/find-the-right-rv-for-your-tow-vehicle" aria-current={current("/find-the-right-rv-for-your-tow-vehicle")}>Tow Match</Link></li>
+              <li><Link className="mobile-menu__link" href="/outfitter" aria-current={current("/outfitter")}>Ask AI</Link></li>
+              <li><a className="mobile-menu__link" href="/rvs">By State</a></li>
+              <li><Link className="mobile-menu__link" href="/tow-guide" aria-current={current("/tow-guide")}>Tow Fit</Link></li>
               <li><Link className="mobile-menu__link" href="/contact" aria-current={current("/contact")}>Contact</Link></li>
-              <li><a className="mobile-menu__link" href={DEALER_ORIGIN}>For dealerships</a></li>
             </>
           )}
         </ul>
@@ -262,20 +259,20 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
               </div>
             )}
             <div>
-              <h2>{dealer ? "Shopping for an RV?" : "Tools"}</h2>
+              <h2>{dealer ? "Dealer Resources" : "Tools"}</h2>
               <ul>
                 {dealer ? (
                   <>
-                    <li><a href={`${CONSUMER_ORIGIN}/shop`}>Shop RVs</a></li>
-                    <li><a href={`${CONSUMER_ORIGIN}/swipe`}>Swipe inventory</a></li>
-                    <li><a href={`${CONSUMER_ORIGIN}/mcp-setup`}>MCP Setup</a></li>
-                    <li><a href={`${CONSUMER_ORIGIN}/match`}>Find my RV</a></li>
+                    <li><Link href="/for-dealers">For Dealers Overview</Link></li>
+                    <li><Link href="/book">Book a Report Call</Link></li>
+                    <li><Link href="/dealer-tools">Dealer Tools</Link></li>
+                    <li><Link href="/dealers/login">Dealer Login</Link></li>
                   </>
                 ) : (
                   <>
-                    <li><Link href="/tow-guide">Tow check</Link></li>
-                    <li><Link href="/mcp-setup">Connect your AI</Link></li>
-                    <li><a href={DEALER_ORIGIN}>For dealerships</a></li>
+                    <li><a href="/rvs">RVs by State</a></li>
+                    <li><Link href="/tow-guide">Tow Fit</Link></li>
+                    <li><Link href="/mcp-setup">Connect ChatGPT / Claude</Link></li>
                   </>
                 )}
               </ul>
@@ -293,7 +290,15 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
         </div>
         <div className="site-footer__bottom">
           <p>© {new Date().getFullYear()} MatchRV</p>
-          <p className="site-footer__contact"><a href={SITE.phoneHref}>{SITE.phone}</a><a href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
+          <p className="site-footer__contact">
+            <a href={SITE.phoneHref}>{SITE.phone}</a>
+            <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+            {dealer ? (
+              <a href={`${CONSUMER_ORIGIN}/`}>Shopper site</a>
+            ) : (
+              <a href={`${DEALER_ORIGIN}/`}>For dealerships</a>
+            )}
+          </p>
         </div>
       </div>
       <p className="site-footer__mark" aria-hidden="true">Match<span>RV</span></p>

@@ -40,30 +40,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setIsMobileMenuOpen(false);
   }, [location]);
 
-  // Top bar kept deliberately short: the three things a shopper acts on,
-  // plus the Get Match Report button. Campgrounds, Buyers Guide, Sell Your RV
-  // and For Dealers remain reachable from the footer; Match Report is the
-  // button itself.
-  const navLinks: Array<{ href: string; label: string; badge?: string }> = DEMO_MODE
+  // Consumer-only top bar aligned with the MatchRV app flow.
+  const navLinks: Array<{ href: string; label: string; badge?: string; hardLink?: boolean }> = DEMO_MODE
     ? [{ href: "/shop", label: "Agent Shop", badge: "WebMCP" }]
     : [
         { href: "/shop", label: "Shop" },
         { href: "/swipe", label: "Swipe" },
-        { href: "/outfitter", label: "Outfitter" },
-        { href: "/find-the-right-rv-for-your-tow-vehicle", label: "Tow Match" },
+        { href: "/outfitter", label: "Ask AI" },
+        { href: "/rvs", label: "By State", hardLink: true },
+        { href: "/tow-guide", label: "Tow Fit" },
       ];
 
   const bottomNavLinks = [
-    { href: "/match", label: "Match", icon: Sparkles },
+    { href: "/swipe", label: "Discover", icon: Compass },
+    { href: "/outfitter", label: "Ask AI", icon: Sparkles },
     { href: "/shop", label: "Shop", icon: Home },
-    { href: "/discover", label: "Discover", icon: Compass },
-    { href: "/trips", label: "Trips", icon: Map },
     { href: "/saved", label: "Saved", icon: Heart },
+    { href: "/messages", label: "Inquiries", icon: MessageSquare },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#0B1117]/95 backdrop-blur-md shadow-sm">
+    <div className="min-h-screen flex flex-col bg-[#040B12]">
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#040B12]/95 backdrop-blur-md shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16 md:h-20">
             <Link href={DEMO_MODE ? "/shop" : "/"} className="flex items-center group" aria-label="MatchRV home">
@@ -74,24 +72,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
               />
             </Link>
 
-            <nav className="hidden md:flex items-center gap-8">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={cn(
-                    "text-sm font-bold transition-colors hover:text-[#00CED1] relative py-2",
-                    location === link.href ? "text-[#00CED1] font-black" : "text-white/70"
-                  )}
-                >
-                  {link.label}
-                  {link.badge && (
-                    <span className="absolute -top-1 -right-6 bg-accent text-accent-foreground text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                      {link.badge}
-                    </span>
-                  )}
-                </Link>
-              ))}
+            <nav className="hidden md:flex items-center gap-7" aria-label="Primary">
+              {navLinks.map((link) => {
+                const cls = cn(
+                  "text-sm font-bold transition-colors hover:text-[#2DE2D2] relative py-2",
+                  location === link.href ? "text-[#2DE2D2] font-black" : "text-[#A3B5C1]"
+                );
+                if (link.hardLink) {
+                  return (
+                    <a key={link.href} href={link.href} className={cls}>
+                      {link.label}
+                    </a>
+                  );
+                }
+                return (
+                  <Link key={link.href} href={link.href} className={cls}>
+                    {link.label}
+                    {link.badge && (
+                      <span className="absolute -top-1 -right-6 bg-accent text-accent-foreground text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                        {link.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
             </nav>
 
             <div className="hidden md:flex items-center gap-3">
@@ -101,21 +105,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link href="/saved">
                 <button className={cn(
                   "transition-colors p-2 relative",
-                  location === "/saved" ? "text-[#00CED1]" : "text-white/50 hover:text-white"
+                  location === "/saved" ? "text-[#2DE2D2]" : "text-white/50 hover:text-white"
                 )} aria-label="Saved listings">
                   <Heart className="w-5 h-5" />
                   {savedCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 bg-primary text-primary-foreground text-[10px] font-bold px-1 py-0.5 rounded-full min-w-[16px] text-center leading-none">
+                    <span className="absolute -top-0.5 -right-0.5 bg-[#2DE2D2] text-[#040B12] text-[10px] font-bold px-1 py-0.5 rounded-full min-w-[16px] text-center leading-none">
                       {savedCount}
                     </span>
                   )}
                 </button>
               </Link>
-              <div className="h-6 w-px bg-border mx-1" />
+              <div className="h-6 w-px bg-white/15 mx-1" />
               {!isAuthenticated && !DEMO_MODE && (
-                <Link href="/match">
-                  <button className="bg-[#00CED1] text-[#0B1117] px-5 py-2 rounded font-bold text-sm glow-cyan hover:brightness-110 active:scale-95 transition-all">
-                    Get Match Report
+                <Link href="/swipe">
+                  <button className="bg-[#2DE2D2] text-[#040B12] px-5 py-2 rounded-xl font-bold text-sm hover:brightness-110 active:scale-95 transition-all">
+                    Start Swiping
                   </button>
                 </Link>
               )}
@@ -222,28 +226,34 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* Mobile slide-down menu */}
         {isMobileMenuOpen && (
-          <div className="md:hidden border-t border-white/10 bg-[#0B1117] absolute w-full shadow-2xl z-50">
+          <div className="md:hidden border-t border-white/10 bg-[#040B12] absolute w-full shadow-2xl z-50">
             <div className="px-4 pt-3 pb-6 space-y-1">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={cn(
-                    "flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-semibold transition-colors",
-                    location === link.href ? "bg-white/10 text-[#00CED1]" : "text-white/70 hover:bg-white/5 hover:text-white"
-                  )}
-                >
-                  {link.label}
-                  {link.badge && (
-                    <span className={cn(
-                      "text-xs px-2 py-0.5 rounded-full font-bold",
-                      location === link.href ? "bg-white/20 text-white" : "bg-accent text-accent-foreground"
-                    )}>
-                      {link.badge}
-                    </span>
-                  )}
-                </Link>
-              ))}
+              {navLinks.map((link) => {
+                const cls = cn(
+                  "flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-semibold transition-colors",
+                  location === link.href ? "bg-white/10 text-[#2DE2D2]" : "text-white/70 hover:bg-white/5 hover:text-white"
+                );
+                if (link.hardLink) {
+                  return (
+                    <a key={link.href} href={link.href} className={cls}>
+                      {link.label}
+                    </a>
+                  );
+                }
+                return (
+                  <Link key={link.href} href={link.href} className={cls}>
+                    {link.label}
+                    {link.badge && (
+                      <span className={cn(
+                        "text-xs px-2 py-0.5 rounded-full font-bold",
+                        location === link.href ? "bg-white/20 text-white" : "bg-accent text-accent-foreground"
+                      )}>
+                        {link.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
 
               <div className="pt-3 mt-2 border-t border-white/10 space-y-1">
                 {isAuthenticated ? (
@@ -314,69 +324,68 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      <footer className="bg-[#0B1117] w-full py-16 px-4 sm:px-8 mt-auto hidden md:block">
+      <footer className="bg-[#040B12] border-t border-white/10 w-full py-16 px-4 sm:px-8 mt-auto hidden md:block">
         <div className="grid grid-cols-2 md:grid-cols-6 gap-10 max-w-7xl mx-auto">
           <div className="col-span-2 space-y-5">
             <img src="/matchrv-logo-dark.png" alt="MatchRV" className="h-14 w-auto object-contain" />
-            <p className="text-white/60 text-sm leading-relaxed">Search live dealer inventory in your own words, compare RVs, and ask the dealer. Dealership tools live at dealer.matchrv.com.</p>
+            <p className="text-[#A3B5C1] text-sm leading-relaxed">
+              Search live nationwide RV inventory in your own words, verify tow fit, compare finalists side by side, and ask the dealer directly.
+            </p>
           </div>
           {!DEMO_MODE && (
             <>
           <div>
-            <h6 className="font-display font-bold text-[#00CED1] mb-5 text-sm uppercase tracking-widest">Browse by Type</h6>
-            <ul className="space-y-3 text-sm text-white/60">
-              <li><Link href="/rvs-for-sale" className="hover:text-[#00CED1] transition">All RVs for Sale</Link></li>
-              <li><Link href="/travel-trailers-for-sale" className="hover:text-[#00CED1] transition">Travel Trailers</Link></li>
-              <li><Link href="/fifth-wheels-for-sale" className="hover:text-[#00CED1] transition">Fifth Wheels</Link></li>
-              <li><Link href="/class-a-rvs-for-sale" className="hover:text-[#00CED1] transition">Class A Motorhomes</Link></li>
-              <li><Link href="/class-b-rvs-for-sale" className="hover:text-[#00CED1] transition">Class B Campervans</Link></li>
-              <li><Link href="/class-c-rvs-for-sale" className="hover:text-[#00CED1] transition">Class C Motorhomes</Link></li>
-              <li><Link href="/toy-haulers-for-sale" className="hover:text-[#00CED1] transition">Toy Haulers</Link></li>
+            <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Browse by Type</h6>
+            <ul className="space-y-3 text-sm text-[#A3B5C1]">
+              <li><Link href="/rvs-for-sale" className="hover:text-[#2DE2D2] transition">All RVs for Sale</Link></li>
+              <li><a href="/rvs" className="hover:text-[#2DE2D2] transition">RVs by State</a></li>
+              <li><Link href="/travel-trailers-for-sale" className="hover:text-[#2DE2D2] transition">Travel Trailers</Link></li>
+              <li><Link href="/fifth-wheels-for-sale" className="hover:text-[#2DE2D2] transition">Fifth Wheels</Link></li>
+              <li><Link href="/class-a-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class A Motorhomes</Link></li>
+              <li><Link href="/class-b-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class B Camper Vans</Link></li>
+              <li><Link href="/class-c-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class C Motorhomes</Link></li>
+              <li><Link href="/toy-haulers-for-sale" className="hover:text-[#2DE2D2] transition">Toy Haulers</Link></li>
             </ul>
           </div>
           <div>
-            <h6 className="font-display font-bold text-[#00CED1] mb-5 text-sm uppercase tracking-widest">Buyer Resources</h6>
-            <ul className="space-y-3 text-sm text-white/60">
-              <li><Link href="/match" className="hover:text-[#00CED1] transition">Match Report</Link></li>
-              <li><Link href="/find-the-right-rv-for-your-tow-vehicle" className="hover:text-[#00CED1] transition">Tow Match</Link></li>
-              <li><Link href="/guides" className="hover:text-[#00CED1] transition">Buyer Guides</Link></li>
-              <li><Link href="/guides/how-to-buy-a-used-rv" className="hover:text-[#00CED1] transition">How to Buy a Used RV</Link></li>
-              <li><Link href="/guides/best-rvs-for-families" className="hover:text-[#00CED1] transition">Best RVs for Families</Link></li>
-              <li><Link href="/guides/motorhome-vs-travel-trailer" className="hover:text-[#00CED1] transition">Motorhome vs Trailer</Link></li>
-              <li><Link href="/rv-financing" className="hover:text-[#00CED1] transition">RV Financing</Link></li>
-              <li><Link href="/guides/towing-guide" className="hover:text-[#00CED1] transition">Towing Guide</Link></li>
-              <li><Link href="/rv-dealers" className="hover:text-[#00CED1] transition">RV Dealers</Link></li>
+            <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Buyer Tools</h6>
+            <ul className="space-y-3 text-sm text-[#A3B5C1]">
+              <li><Link href="/swipe" className="hover:text-[#2DE2D2] transition">Swipe Inventory</Link></li>
+              <li><Link href="/outfitter" className="hover:text-[#2DE2D2] transition">AI Outfitter</Link></li>
+              <li><Link href="/match" className="hover:text-[#2DE2D2] transition">Match Report</Link></li>
+              <li><Link href="/tow-guide" className="hover:text-[#2DE2D2] transition">Tow-Fit Guide</Link></li>
+              <li><Link href="/guides" className="hover:text-[#2DE2D2] transition">Buyer Guides</Link></li>
+              <li><Link href="/rv-financing" className="hover:text-[#2DE2D2] transition">RV Financing</Link></li>
+              <li><Link href="/mcp-setup" className="hover:text-[#2DE2D2] transition">Connect ChatGPT / Claude</Link></li>
             </ul>
           </div>
             </>
           )}
           <div>
-            <h6 className="font-display font-bold text-[#00CED1] mb-5 text-sm uppercase tracking-widest">Company</h6>
-            <ul className="space-y-3 text-sm text-white/60">
-              <li><Link href="/about" className="hover:text-[#00CED1] transition">About Us</Link></li>
-              <li><Link href="/outfitter" className="hover:text-[#00CED1] transition">AI Outfitter</Link></li>
+            <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Company</h6>
+            <ul className="space-y-3 text-sm text-[#A3B5C1]">
+              <li><Link href="/about" className="hover:text-[#2DE2D2] transition">About MatchRV</Link></li>
+              <li><Link href="/contact" className="hover:text-[#2DE2D2] transition">Contact</Link></li>
               {!DEMO_MODE && (
                 <>
-                  <li><Link href="/contact" className="hover:text-[#00CED1] transition">Contact</Link></li>
-                  <li><a href="https://dealer.matchrv.com/" className="hover:text-[#00CED1] transition">For Dealerships</a></li>
-                  <li><Link href="/trips" className="hover:text-[#00CED1] transition">Trip Planner</Link></li>
-                  <li><Link href="/campgrounds" className="hover:text-[#00CED1] transition">Campgrounds</Link></li>
-                  <li><Link href="/sell" className="hover:text-[#00CED1] transition">Sell Your RV</Link></li>
+                  <li><Link href="/rv-dealers" className="hover:text-[#2DE2D2] transition">RV Dealer Directory</Link></li>
+                  <li><Link href="/campgrounds" className="hover:text-[#2DE2D2] transition">Campgrounds</Link></li>
+                  <li><Link href="/sell" className="hover:text-[#2DE2D2] transition">Sell Your RV</Link></li>
                 </>
               )}
             </ul>
           </div>
           <div>
-            <h6 className="font-display font-bold text-[#00CED1] mb-5 text-sm uppercase tracking-widest">Newsletter</h6>
-            <p className="text-sm text-white/60 mb-4">New listings, deal alerts, and RV tips — straight to your inbox.</p>
+            <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">App &amp; Alerts</h6>
+            <p className="text-sm text-[#A3B5C1] mb-4">Get notified on MatchRV app launches, new listings, and price drops.</p>
             <div className="relative">
               <input
                 type="email"
                 placeholder="Your email"
                 aria-label="Newsletter email"
-                className="w-full bg-white/10 border border-white/20 text-white placeholder-white/40 rounded px-5 py-3 focus:ring-2 focus:ring-[#00CED1] outline-none text-sm"
+                className="w-full bg-[#07131D] border border-white/15 text-white placeholder-white/40 rounded-xl px-4 py-3 focus:border-[#2DE2D2] outline-none text-sm"
               />
-              <button className="absolute right-2 top-1.5 bg-[#00CED1] text-[#0B1117] px-4 py-1.5 rounded text-xs font-bold hover:bg-[#009fa2] transition-colors">
+              <button className="absolute right-2 top-1.5 bg-[#2DE2D2] text-[#040B12] px-4 py-1.5 rounded-lg text-xs font-bold hover:brightness-110 transition-all">
                 Join
               </button>
             </div>
@@ -384,22 +393,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
         <div className="max-w-7xl mx-auto border-t border-white/10 mt-14 pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-white/40 gap-4">
           <span>&copy; {new Date().getFullYear()} MatchRV. All rights reserved.</span>
-          <div className="flex gap-6">
-            <Link href="/terms" className="hover:text-[#00CED1]">Terms of Service</Link>
-            <Link href="/privacy" className="hover:text-[#00CED1]">Privacy</Link>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/terms" className="hover:text-[#2DE2D2]">Terms of Service</Link>
+            <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
+            {!DEMO_MODE && (
+              <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2] transition-colors">
+                For dealerships
+              </a>
+            )}
           </div>
         </div>
       </footer>
 
       {/* Mobile footer (compact) */}
-      <footer className="md:hidden bg-[#0B1117] w-full py-8 px-4 mb-16">
+      <footer className="md:hidden bg-[#040B12] border-t border-white/10 w-full py-8 px-4 mb-16">
         <img src="/matchrv-logo-dark.png" alt="MatchRV" className="h-10 w-auto object-contain mb-3" />
-        <p className="text-white/50 text-xs mb-4">Search, compare, and ask the dealer about real RVs.</p>
-        <div className="flex gap-4 text-xs text-white/50">
-          <Link href="/terms" className="hover:text-[#00CED1]">Terms</Link>
-          <Link href="/privacy" className="hover:text-[#00CED1]">Privacy</Link>
-          <Link href="/about" className="hover:text-[#00CED1]">About</Link>
-          <Link href="/contact" className="hover:text-[#00CED1]">Contact</Link>
+        <p className="text-[#A3B5C1] text-xs mb-4">Search, swipe, compare, and ask the dealer about real RVs.</p>
+        <div className="flex flex-wrap gap-4 text-xs text-[#A3B5C1]">
+          <Link href="/terms" className="hover:text-[#2DE2D2]">Terms</Link>
+          <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
+          <Link href="/about" className="hover:text-[#2DE2D2]">About</Link>
+          <Link href="/contact" className="hover:text-[#2DE2D2]">Contact</Link>
+          {!DEMO_MODE && (
+            <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
+          )}
         </div>
         <p className="text-[10px] text-white/30 mt-3">&copy; {new Date().getFullYear()} MatchRV</p>
       </footer>

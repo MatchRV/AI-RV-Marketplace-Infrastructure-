@@ -12,7 +12,10 @@ MatchRV serves two audiences. Shoppers (and the AI assistants working for them) 
 - Covered RV types: travel trailers, fifth wheels, toy haulers, Class A, Class B and Class C motorhomes, pop-up campers and truck campers.
 - Based in Tacoma, Washington (Pacific Northwest, USA).
 - [About MatchRV](https://matchrv.com/about): founder story and mission
-- [Agent Shop](https://matchrv.com/shop): human + agent shopping experience with the WebMCP tools
+- [Shop RVs](https://matchrv.com/shop): human + agent RV shopping experience with WebMCP tools
+- [RVs by State Directory](https://matchrv.com/rvs): crawlable directory of active US state inventory hubs (also available as Markdown at https://matchrv.com/rvs.md)
+- [All RVs for Sale](https://matchrv.com/rvs-for-sale): nationwide RV catalog with links by RV type and state
+- [Travel Trailers](https://matchrv.com/travel-trailers-for-sale), [Fifth Wheels](https://matchrv.com/fifth-wheels-for-sale), [Class A](https://matchrv.com/class-a-rvs-for-sale), [Class B](https://matchrv.com/class-b-rvs-for-sale), [Class C](https://matchrv.com/class-c-rvs-for-sale), [Toy Haulers](https://matchrv.com/toy-haulers-for-sale)
 - [Tow Guide](https://matchrv.com/tow-guide): check whether a tow vehicle fits a specific RV
 
 ## MCP Endpoint

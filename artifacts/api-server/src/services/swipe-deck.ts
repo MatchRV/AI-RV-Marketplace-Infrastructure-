@@ -9,12 +9,17 @@
  */
 import { createHash } from "node:crypto";
 import { dealerVideoUrl, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto, usablePhotoUrl } from "./search-ready";
 import { isBoilerplateDescription } from "../lib/description-boilerplate";
 
 export const DECK_POOL_SIZE = 60;
 export const DECK_PER_DEALER_CAP = 6;
+export const CATALOG_DEFAULT_LIMIT = 24;
+export const CATALOG_MAX_LIMIT = 60;
+export const CATALOG_SORTS = ["best_match", "price_asc", "price_desc", "newest", "length_asc", "length_desc"] as const;
+export type CatalogSort = (typeof CATALOG_SORTS)[number];
 export const DEFAULT_DECK_ZIP = "98444";
 export const DEFAULT_DECK_RADIUS_MILES = 150;
 /** The shopper's travel distance runs from 5 miles to nationwide. Nationwide is the search engine's widest radius. */
@@ -169,6 +174,188 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
     appliedConstraints: constraints,
     locationResolution: outcome.locationResolution ?? null,
     stats: { matched: ranked.length, photoRejected },
+  };
+}
+
+export interface CatalogQuery extends DeckQuery {
+  condition?: "new" | "used";
+  search?: string;
+  sort?: CatalogSort;
+  offset?: number;
+  limit?: number;
+}
+
+interface CatalogRow {
+  unit: CanonicalUnit;
+  distanceMiles: number | null;
+  score: number;
+}
+
+const CATALOG_CACHE_MAX = 48;
+
+/**
+ * Shared per-snapshot catalog cache. Stores ONLY public, anonymous filter+sort
+ * lists — never personal state (likes, passes, excludeIds, cookies, or session ids).
+ */
+const catalogCache = perSnapshot((inv) => {
+  const screened = getScreenedInventory();
+  const eligible = screened.units.filter(deckEligible);
+  return {
+    snapshotVersion: inv.snapshot.builtAt || "unknown",
+    eligible,
+    lists: new Map<string, CatalogRow[]>(),
+  };
+});
+
+function sortCatalogRows(rows: CatalogRow[], sort: CatalogSort): CatalogRow[] {
+  const out = rows.slice();
+  const cmpId = (a: CatalogRow, b: CatalogRow) => a.unit.id.localeCompare(b.unit.id);
+  const priceOf = (r: CatalogRow) => publishedPrice(r.unit) ?? 0;
+  const lenOf = (r: CatalogRow) => knownSpec(r.unit.lengthFt) ?? null;
+  switch (sort) {
+    case "price_asc":
+      out.sort((a, b) => priceOf(a) - priceOf(b) || cmpId(a, b));
+      break;
+    case "price_desc":
+      out.sort((a, b) => priceOf(b) - priceOf(a) || cmpId(a, b));
+      break;
+    case "newest":
+      out.sort((a, b) => b.unit.year - a.unit.year || priceOf(b) - priceOf(a) || cmpId(a, b));
+      break;
+    case "length_asc":
+      out.sort((a, b) => {
+        const la = lenOf(a), lb = lenOf(b);
+        if (la == null && lb == null) return cmpId(a, b);
+        if (la == null) return 1;
+        if (lb == null) return -1;
+        return la - lb || cmpId(a, b);
+      });
+      break;
+    case "length_desc":
+      out.sort((a, b) => {
+        const la = lenOf(a), lb = lenOf(b);
+        if (la == null && lb == null) return cmpId(a, b);
+        if (la == null) return 1;
+        if (lb == null) return -1;
+        return lb - la || cmpId(a, b);
+      });
+      break;
+    default:
+      out.sort((a, b) => b.score - a.score || b.unit.year - a.unit.year || priceOf(a) - priceOf(b) || cmpId(a, b));
+      break;
+  }
+  return out;
+}
+
+function matchesCatalogExtra(u: CanonicalUnit, q: CatalogQuery): boolean {
+  if (q.condition && u.condition !== q.condition) return false;
+  if (q.search) {
+    const tokens = q.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (tokens.length > 0) {
+      const hay = [
+        String(u.year),
+        displayMake(u) ?? "",
+        u.model ?? "",
+        u.title ?? "",
+        u.rvType.replace(/_/g, " "),
+        u.dealer.city ?? "",
+        u.dealer.state ?? "",
+      ].join(" ").toLowerCase();
+      for (const tok of tokens) if (!hay.includes(tok)) return false;
+    }
+  }
+  return true;
+}
+
+function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: CatalogRow[]; appliedConstraints: Constraints } {
+  const sort: CatalogSort = q.sort && (CATALOG_SORTS as readonly string[]).includes(q.sort) ? q.sort : "best_match";
+  const constraints = deckConstraints(q);
+  const place = (q.place || q.zip || "").trim();
+
+  let matched: CatalogRow[];
+  if (place) {
+    const outcome = runSearch(eligible, constraints, null, { skipRadiusExpand: true });
+    matched = outcome.results
+      .filter((m) => m.hardStatus === "pass" && matchesCatalogExtra(m.unit, q))
+      .map((m) => ({ unit: m.unit, distanceMiles: m.distanceMiles, score: m.score }));
+  } else {
+    matched = [];
+    for (const u of eligible) {
+      if (q.rvTypes?.length && !q.rvTypes.includes(u.rvType)) continue;
+      const p = publishedPrice(u);
+      if (p == null) continue;
+      if (q.priceMinUsd && p < q.priceMinUsd) continue;
+      if (q.priceMaxUsd && p > q.priceMaxUsd) continue;
+      const len = knownSpec(u.lengthFt);
+      if (q.lengthMinFt && (len == null || len < q.lengthMinFt)) continue;
+      if (q.lengthMaxFt && (len == null || len > q.lengthMaxFt)) continue;
+      const sl = knownSpec(u.sleeps);
+      if (q.sleepsMin && (sl == null || sl < q.sleepsMin)) continue;
+      if (!matchesCatalogExtra(u, q)) continue;
+      matched.push({ unit: u, distanceMiles: null, score: 0 });
+    }
+  }
+  return { rows: sortCatalogRows(matched, sort), appliedConstraints: constraints };
+}
+
+/**
+ * Shared, deterministic, full-coverage paged catalog over deckEligible screened inventory.
+ * Every eligible unit matching the filters appears exactly once across pages (zero duplicates,
+ * zero skips) because ordering carries a total-order id tie-breaker.
+ */
+export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: CanonicalUnit[] } = {}) {
+  const sort: CatalogSort = q.sort && (CATALOG_SORTS as readonly string[]).includes(q.sort) ? q.sort : "best_match";
+  const limit = Math.max(1, Math.min(CATALOG_MAX_LIMIT, Number.isInteger(q.limit) ? (q.limit as number) : CATALOG_DEFAULT_LIMIT));
+  const offset = Math.max(0, Number.isInteger(q.offset) ? (q.offset as number) : 0);
+  const normalizedSearch = q.search?.trim() ? q.search.trim().slice(0, 120) : undefined;
+  const normalizedQ: CatalogQuery = { ...q, sort, search: normalizedSearch };
+
+  let rows: CatalogRow[];
+  let snapshotVersion: string;
+  if (opts.corpus) {
+    const eligible = opts.corpus.filter(deckEligible);
+    rows = buildCatalogRows(eligible, normalizedQ).rows;
+    snapshotVersion = "custom";
+  } else {
+    const state = catalogCache();
+    snapshotVersion = state.snapshotVersion;
+    const cacheKey = JSON.stringify([
+      sort,
+      normalizedQ.rvTypes ? [...normalizedQ.rvTypes].sort() : null,
+      normalizedQ.condition ?? null,
+      normalizedQ.priceMinUsd ?? null,
+      normalizedQ.priceMaxUsd ?? null,
+      normalizedQ.lengthMinFt ?? null,
+      normalizedQ.lengthMaxFt ?? null,
+      normalizedQ.sleepsMin ?? null,
+      (normalizedQ.place || normalizedQ.zip || "").trim().toLowerCase() || null,
+      normalizedQ.place || normalizedQ.zip ? (normalizedQ.radiusMiles || DEFAULT_DECK_RADIUS_MILES) : null,
+      normalizedSearch?.toLowerCase() ?? null,
+    ]);
+    const hit = state.lists.get(cacheKey);
+    if (hit) {
+      state.lists.delete(cacheKey);
+      state.lists.set(cacheKey, hit);
+      rows = hit;
+    } else {
+      rows = buildCatalogRows(state.eligible, normalizedQ).rows;
+      state.lists.set(cacheKey, rows);
+      if (state.lists.size > CATALOG_CACHE_MAX) state.lists.delete(state.lists.keys().next().value!);
+    }
+  }
+
+  const total = rows.length;
+  const slice = rows.slice(offset, offset + limit);
+  const items = slice.map((r) => toCard(r.unit, r.distanceMiles));
+  const hasMore = offset + items.length < total;
+  return {
+    items,
+    total,
+    offset,
+    limit,
+    hasMore,
+    nextOffset: hasMore ? offset + items.length : null,
+    snapshotVersion,
   };
 }
 

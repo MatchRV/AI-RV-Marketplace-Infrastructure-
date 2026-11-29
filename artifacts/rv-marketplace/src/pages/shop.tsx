@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
+import { ShopExplorer } from "@/components/shop-explorer";
 import { OUTFITTER_PROMPT_KEY } from "@/lib/site-host";
 import { ArrowRight, GitCompare, MapPin, MessageCircle, Scale, Search, Sparkles } from "lucide-react";
 
@@ -75,7 +76,16 @@ export function Shop() {
   function shopPlace(event: FormEvent) {
     event.preventDefault();
     const value = place.trim();
-    navigate(value ? `/swipe?place=${encodeURIComponent(value)}` : "/swipe");
+    if (!value) {
+      navigate("/shop");
+    } else if (/^\d{5}$/.test(value)) {
+      navigate(`/shop?zip=${encodeURIComponent(value)}`);
+    } else {
+      navigate(`/shop?place=${encodeURIComponent(value)}`);
+    }
+    if (typeof document !== "undefined") {
+      document.getElementById("shop-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   return (
@@ -119,6 +129,8 @@ export function Shop() {
         </div>
       </section>
 
+      <ShopExplorer basePath="/shop" defaultView="grid" sectionId="shop-explorer" />
+
       <section className="bg-[#07131D] text-[#EAF2F5] px-4 py-16 border-b border-white/10" aria-labelledby="type-title">
         <div className="max-w-6xl mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -159,7 +171,12 @@ export function Shop() {
             {BUDGETS.map((amount) => (
               <Link
                 key={amount}
-                href={`/swipe?price_max=${amount}`}
+                href={`/shop?price_max=${amount}`}
+                onClick={() => {
+                  if (typeof document !== "undefined") {
+                    document.getElementById("shop-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }
+                }}
                 className="rounded-full border border-white/15 bg-[#07131D] px-4 py-2 font-bold text-sm text-[#EAF2F5] hover:border-[#2DE2D2] hover:text-[#2DE2D2] transition-colors"
               >
                 Under ${amount.toLocaleString("en-US")}

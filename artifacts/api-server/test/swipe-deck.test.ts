@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type { CanonicalUnit } from "@workspace/agent-core";
-import { buildDeckPool, deckConstraints, deckCoverage, deckEligible, deckRadius, toCard, unitDetail, withUtm, DECK_PER_DEALER_CAP, NATIONWIDE_RADIUS_MILES } from "../src/services/swipe-deck";
+import { buildDeckPool, deckConstraints, deckCoverage, deckEligible, deckRadius, queryEligibleCatalog, toCard, unitDetail, withUtm, DECK_PER_DEALER_CAP, NATIONWIDE_RADIUS_MILES } from "../src/services/swipe-deck";
 import { getScreenedInventory } from "../src/services/screened-inventory";
 import { inventoryQualityIssues } from "../src/services/mcp-inventory-quality";
 import { outboundSummary, resetOutboundClicks } from "../src/services/outbound-clicks";
@@ -238,4 +238,78 @@ describe("travel distance", () => {
     expect(pool.cards.map((c) => c.id)).not.toContain("far-1");
     for (const c of pool.cards) expect(c.distanceMiles ?? 0).toBeLessThanOrEqual(25);
   }, 60000);
+});
+
+describe("paged eligible catalog (GET /api/swipe/catalog)", () => {
+  it("pages every matching eligible row without duplicates or skips across deterministic sorts", () => {
+    // Pick a filtered slice large enough to span multiple pages (e.g. popup_camper)
+    const first = queryEligibleCatalog({ rvTypes: ["popup_camper"], sort: "price_asc", offset: 0, limit: 25 });
+    expect(first.total).toBeGreaterThan(25);
+
+    const collected: string[] = [];
+    const prices: number[] = [];
+    let offset = 0;
+    let pages = 0;
+    while (true) {
+      const page = queryEligibleCatalog({ rvTypes: ["popup_camper"], sort: "price_asc", offset, limit: 25 });
+      expect(page.total).toBe(first.total);
+      for (const item of page.items) {
+        collected.push(item.id);
+        prices.push(item.priceUsd);
+      }
+      pages++;
+      if (!page.hasMore) {
+        expect(page.nextOffset).toBeNull();
+        break;
+      }
+      expect(page.nextOffset).toBe(offset + page.items.length);
+      offset = page.nextOffset!;
+      expect(pages).toBeLessThan(100);
+    }
+
+    // Zero duplicates and zero skips against the full eligible popup_camper set
+    const expectedIds = new Set(inv().units.filter((u) => deckEligible(u) && u.rvType === "popup_camper").map((u) => u.id));
+    expect(collected.length).toBe(expectedIds.size);
+    expect(new Set(collected).size).toBe(expectedIds.size);
+    for (const id of collected) expect(expectedIds.has(id)).toBe(true);
+    // Monotonic non-decreasing prices
+    for (let i = 1; i < prices.length; i++) {
+      expect(prices[i]).toBeGreaterThanOrEqual(prices[i - 1]);
+    }
+  });
+
+  it("serves GET /api/swipe/catalog with public cache headers and rejects invalid ranges", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", swipeRouter);
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const base = `http://127.0.0.1:${port}`;
+
+      const res1 = await fetch(`${base}/api/swipe/catalog?type=popup_camper&limit=12&offset=0&sort=price_desc`);
+      expect(res1.status).toBe(200);
+      expect(res1.headers.get("cache-control")).toBe("public, max-age=60");
+      expect(res1.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const page1 = (await res1.json()) as { items: Array<{ id: string; priceUsd: number }>; total: number; hasMore: boolean; nextOffset: number | null };
+      expect(page1.items.length).toBe(12);
+      expect(page1.total).toBeGreaterThan(12);
+      expect(page1.hasMore).toBe(true);
+      expect(page1.nextOffset).toBe(12);
+
+      const res2 = await fetch(`${base}/api/swipe/catalog?type=popup_camper&limit=12&offset=12&sort=price_desc`);
+      expect(res2.status).toBe(200);
+      const page2 = (await res2.json()) as { items: Array<{ id: string; priceUsd: number }> };
+      const page1Ids = new Set(page1.items.map((x) => x.id));
+      for (const item of page2.items) {
+        expect(page1Ids.has(item.id)).toBe(false);
+        expect("dealerName" in item).toBe(false);
+      }
+
+      const badRange = await fetch(`${base}/api/swipe/catalog?price_min=80000&price_max=40000`);
+      expect(badRange.status).toBe(422);
+    } finally {
+      server.close();
+    }
+  });
 });

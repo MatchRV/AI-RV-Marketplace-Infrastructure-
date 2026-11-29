@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sendDealerInquiry } from "@/lib/dealer-inquiry";
 import {
-  cardFacts, cardPlace, DECK_LIMIT, defaultInquiryMessage, emptyPrefs, inquiryFormValid, inquiryPayload, isComplete,
+  cardFacts, cardPlace, continueDeck, DECK_LIMIT, deckTargetLimit, defaultInquiryMessage, emptyPrefs, inquiryFormValid, inquiryPayload, isComplete,
   pickNext, skipBroken, startDeck, swipe, updatePrefs, fitScore, type SwipeCard,
   RADIUS_STOPS, initialTravelRadius, radiusLabel, radiusStopIndex,
 } from "@/lib/swipe-deck";
@@ -176,5 +176,39 @@ describe("travel distance slider", () => {
     expect(RADIUS_STOPS[radiusStopIndex(3000)]).toBe(3000);
     expect(initialTravelRadius(30)).toBe(30);
     expect(initialTravelRadius(null)).toBe(150);
+  });
+});
+
+describe("continuation after 20 swipes", () => {
+  it("extends roundLimit past 20 cards without duplicates and merges fresh cards", () => {
+    const firstBatch = Array.from({ length: 30 }, (_, i) => card({ id: `u-${i}`, dealerKey: `d-${i % 15}` }));
+    let s = startDeck(firstBatch, 150);
+    for (let i = 0; i < DECK_LIMIT; i++) s = swipe(s, i % 3 === 0);
+    expect(isComplete(s)).toBe(true);
+    expect(s.shown.length).toBe(20);
+    expect(deckTargetLimit(s)).toBe(20);
+
+    // Continue with fresh overlapping + new cards
+    const freshBatch = [
+      firstBatch[0], // duplicate already shown
+      firstBatch[25], // duplicate already in pool
+      ...Array.from({ length: 20 }, (_, i) => card({ id: `u-fresh-${i}`, dealerKey: `df-${i % 10}` })),
+    ];
+    s = continueDeck(s, freshBatch, DECK_LIMIT);
+    expect(isComplete(s)).toBe(false);
+    expect(deckTargetLimit(s)).toBe(40);
+    expect(s.shown.length).toBe(21);
+
+    // Swipe another 20 cards -> reaches 40 without duplicates
+    for (let i = 0; i < DECK_LIMIT; i++) s = swipe(s, false);
+    expect(isComplete(s)).toBe(true);
+    expect(s.shown.length).toBe(40);
+    expect(new Set(s.shown.map((c) => c.id)).size).toBe(40);
+
+    // Can continue again past 40
+    s = continueDeck(s, [], DECK_LIMIT);
+    expect(isComplete(s)).toBe(false);
+    expect(deckTargetLimit(s)).toBe(60);
+    expect(s.shown.length).toBe(41);
   });
 });

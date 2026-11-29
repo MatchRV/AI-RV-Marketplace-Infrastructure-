@@ -177,6 +177,12 @@ export interface DeckState {
   passStreak: number;
   /** RV Outfitter check-ins shown in this deck. */
   checkIns: number;
+  /** Stop ceiling for the current round (defaults to DECK_LIMIT = 20; raised by continueDeck). */
+  roundLimit?: number;
+}
+
+export function deckTargetLimit(s: Pick<DeckState, "roundLimit">): number {
+  return s.roundLimit ?? DECK_LIMIT;
 }
 
 export function startDeck(pool: SwipeCard[], radiusMiles: number, liked: SwipeCard[] = []): DeckState {
@@ -188,24 +194,43 @@ export function startDeck(pool: SwipeCard[], radiusMiles: number, liked: SwipeCa
   const savedIds = new Set(saved.map((c) => c.id));
   const prefs = emptyPrefs();
   const current = pickNext(unique.filter((c) => !savedIds.has(c.id)), [], prefs, radiusMiles);
-  return { pool: unique, shown: current ? [current] : [], liked: saved, prefs, current, radiusMiles, passStreak: 0, checkIns: 0 };
+  return { pool: unique, shown: current ? [current] : [], liked: saved, prefs, current, radiusMiles, passStreak: 0, checkIns: 0, roundLimit: DECK_LIMIT };
 }
 
 export function isComplete(s: DeckState): boolean {
   return s.current === null;
 }
 
-/** Record a swipe on the current card and move on. Stops after DECK_LIMIT cards. */
+/** Record a swipe on the current card and move on. Stops after the current round limit (20 by default; extendable via continueDeck). */
 export function swipe(s: DeckState, liked: boolean): DeckState {
   if (!s.current) return s;
   const card = s.current;
   const prefs = updatePrefs(s.prefs, card, liked);
   const likedList = liked ? [...s.liked, card] : s.liked;
-  if (s.shown.length >= DECK_LIMIT) return { ...s, prefs, liked: likedList, current: null, passStreak: liked ? 0 : s.passStreak + 1 };
+  if (s.shown.length >= deckTargetLimit(s)) return { ...s, prefs, liked: likedList, current: null, passStreak: liked ? 0 : s.passStreak + 1 };
   const shownIds = new Set(s.shown.map((c) => c.id));
   const remaining = s.pool.filter((c) => !shownIds.has(c.id));
   const next = pickNext(remaining, s.shown, prefs, s.radiusMiles);
   return { ...s, prefs, liked: likedList, current: next, shown: next ? [...s.shown, next] : s.shown, passStreak: liked ? 0 : s.passStreak + 1 };
+}
+
+/** Continue swiping past the 20-card round limit, merging any newly fetched unseen cards without duplicates. */
+export function continueDeck(s: DeckState, fresh: SwipeCard[] = [], step = DECK_LIMIT): DeckState {
+  const shownIds = new Set(s.shown.map((c) => c.id));
+  const seen = new Set(s.pool.map((c) => c.id));
+  const added = fresh.filter((c) => c.photo && !shownIds.has(c.id) && !seen.has(c.id) && seen.add(c.id));
+  const pool = added.length > 0 ? [...s.pool, ...added] : s.pool;
+  const remaining = pool.filter((c) => !shownIds.has(c.id));
+  const next = pickNext(remaining, s.shown, s.prefs, s.radiusMiles);
+  const roundLimit = Math.max(deckTargetLimit(s), s.shown.length) + Math.max(1, step);
+  return {
+    ...s,
+    pool,
+    current: next,
+    shown: next ? [...s.shown, next] : s.shown,
+    roundLimit,
+    passStreak: 0,
+  };
 }
 
 /** Drop a card whose photo failed to load (not a pass: no preference signal) and pick another. */

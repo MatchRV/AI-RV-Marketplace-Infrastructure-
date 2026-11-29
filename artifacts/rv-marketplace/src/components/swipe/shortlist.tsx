@@ -1,13 +1,29 @@
-import { Heart, MapPin, RotateCcw } from "lucide-react";
+import { ArrowRight, Heart, MapPin, RotateCcw } from "lucide-react";
 import { cardPlace, cardTitle, formatPrice, type SwipeCard } from "@/lib/swipe-deck";
 import { NAVY, TEAL, TEAL_DARK, LINE } from "./tokens";
 
-export function Shortlist({ liked, shown, onOpen, onRestart }: { liked: SwipeCard[]; shown: number; onOpen: (c: SwipeCard) => void; onRestart: () => void }) {
+export function Shortlist({
+  liked,
+  shown,
+  onOpen,
+  onRestart,
+  onContinue,
+  continuing = false,
+  hasMore = false,
+}: {
+  liked: SwipeCard[];
+  shown: number;
+  onOpen: (c: SwipeCard) => void;
+  onRestart: () => void;
+  onContinue?: () => void;
+  continuing?: boolean;
+  hasMore?: boolean;
+}) {
   return (
     <section aria-label="Your shortlist" data-testid="shortlist">
       <h2 className="text-2xl font-extrabold flex items-center gap-2" style={{ color: NAVY }}><Heart fill={TEAL} color={TEAL} /> Your shortlist</h2>
       <p className="mt-1 text-sm text-slate-600">You liked {liked.length} of {shown} RVs. Tap one to see who sells it and set up a visit.</p>
-      {liked.length === 0 && <p className="mt-6 text-base" style={{ color: NAVY }}>No likes this round. Try a different type, budget or ZIP.</p>}
+      {liked.length === 0 && <p className="mt-6 text-base" style={{ color: NAVY }}>No likes this round. Keep swiping or try a different type, budget, or ZIP.</p>}
       <ul className="mt-4 flex flex-col gap-3">
         {liked.map((c) => (
           <li key={c.id}>
@@ -22,7 +38,19 @@ export function Shortlist({ liked, shown, onOpen, onRestart }: { liked: SwipeCar
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onRestart} className="mt-6 w-full flex items-center justify-center gap-2 rounded-full py-3 font-bold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }}>
+      {onContinue && hasMore && (
+        <button
+          type="button"
+          data-testid="continue-swiping"
+          disabled={continuing}
+          onClick={onContinue}
+          className="mt-6 w-full flex items-center justify-center gap-2 rounded-full py-3.5 font-extrabold disabled:opacity-50"
+          style={{ background: TEAL, color: NAVY }}
+        >
+          {continuing ? "Loading 20 more RVs…" : <>Continue swiping (20 more) <ArrowRight size={16} /></>}
+        </button>
+      )}
+      <button type="button" onClick={onRestart} className={`${onContinue && hasMore ? "mt-3" : "mt-6"} w-full flex items-center justify-center gap-2 rounded-full py-3 font-bold`} style={{ border: `1.5px solid ${NAVY}`, color: NAVY }}>
         <RotateCcw size={16} /> Start a new deck
       </button>
     </section>

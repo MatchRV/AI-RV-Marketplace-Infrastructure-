@@ -1,6 +1,19 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { ConstraintError, type CanonicalUnit, type RvType } from "@workspace/agent-core";
-import { buildDeckPool, deckRadius, outboundTarget, RV_TYPES, unitDetail, withUtm, deckEligible } from "../services/swipe-deck";
+import {
+  buildDeckPool,
+  CATALOG_DEFAULT_LIMIT,
+  CATALOG_MAX_LIMIT,
+  CATALOG_SORTS,
+  deckRadius,
+  outboundTarget,
+  queryEligibleCatalog,
+  RV_TYPES,
+  unitDetail,
+  withUtm,
+  deckEligible,
+  type CatalogSort,
+} from "../services/swipe-deck";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -51,7 +64,7 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
   try {
     const radius = deckRadius(b.radiusMiles);
     const sleeps = typeof b.sleepsMin === "number" && Number.isInteger(b.sleepsMin) && b.sleepsMin >= 1 && b.sleepsMin <= 12 ? b.sleepsMin : undefined;
-    const exclude = new Set(Array.isArray(b.excludeIds) ? b.excludeIds.filter((x): x is string => typeof x === "string").slice(0, 100) : []);
+    const exclude = new Set(Array.isArray(b.excludeIds) ? b.excludeIds.filter((x): x is string => typeof x === "string").slice(0, 1000) : []);
     const pool = await buildDeckPool({
       rvTypes: rvType ? [rvType] : undefined,
       priceMinUsd: priceMin, priceMaxUsd: priceMax, lengthMinFt: lengthMin, lengthMaxFt: lengthMax,
@@ -74,6 +87,107 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof ConstraintError) { res.status(422).json({ error: "unknown_location", guidance: "That ZIP code isn't in our table. Try a nearby ZIP." }); return; }
     console.error("[swipe] deck failed:", err);
+    res.status(500).json({ error: "internal_error" });
+  }
+});
+
+router.get("/swipe/catalog", (req: Request, res: Response) => {
+  noindex(res);
+  const str = (key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
+  const intParam = (keys: string[], min: number, max: number): number | undefined => {
+    for (const k of keys) {
+      const raw = str(k);
+      if (!raw) continue;
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= min && n <= max) return n;
+    }
+    return undefined;
+  };
+  const floatParam = (keys: string[], min: number, max: number): number | undefined => {
+    for (const k of keys) {
+      const raw = str(k);
+      if (!raw) continue;
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= min && n <= max) return n;
+    }
+    return undefined;
+  };
+
+  const rawType = str("type") || str("rvType");
+  const rvTypes = rawType
+    ? rawType.split(",").map((t) => t.trim()).filter((t): t is RvType => (RV_TYPES as string[]).includes(t))
+    : undefined;
+  const rawCond = str("condition").toLowerCase();
+  const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
+
+  const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
+  const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);
+  if (priceMinUsd != null && priceMaxUsd != null && priceMinUsd > priceMaxUsd) {
+    res.status(422).json({ error: "price_range", guidance: "The lowest price is higher than the highest price." });
+    return;
+  }
+
+  const lengthMinFt = floatParam(["length_min", "lengthMinFt", "minLength"], 8, 60);
+  const lengthMaxFt = floatParam(["length_max", "lengthMaxFt", "maxLength"], 8, 60);
+  if (lengthMinFt != null && lengthMaxFt != null && lengthMinFt > lengthMaxFt) {
+    res.status(422).json({ error: "length_range", guidance: "The shortest length is longer than the longest length." });
+    return;
+  }
+
+  const sleepsMin = intParam(["sleeps_min", "sleepsMin", "minSleeps"], 1, 12);
+  const rawZip = str("zip");
+  const zip = /^\d{5}$/.test(rawZip) ? rawZip : undefined;
+  const rawPlace = str("place");
+  let place = !zip && rawPlace.length >= 2 && rawPlace.length <= 80 && /^[A-Za-z0-9 .,'-]+$/.test(rawPlace) ? rawPlace : undefined;
+  if (!zip && !place) {
+    const lat = floatParam(["lat"], -90, 90);
+    const lng = floatParam(["lng"], -180, 180);
+    if (lat != null && lng != null) {
+      const near = nearestZip(lat, lng);
+      if (!near) {
+        res.status(422).json({ error: "location_outside_coverage", guidance: "Enter a US city or ZIP instead." });
+        return;
+      }
+      place = near;
+    }
+  }
+  const radiusRaw = str("radius_miles") || str("radiusMiles");
+  const radiusMiles = /^(?:any|nationwide)$/i.test(radiusRaw)
+    ? 3000
+    : deckRadius(radiusRaw ? Number(radiusRaw) : undefined);
+
+  const rawSort = str("sort");
+  const sort: CatalogSort = (CATALOG_SORTS as readonly string[]).includes(rawSort) ? (rawSort as CatalogSort) : "best_match";
+  const search = (str("q") || str("search")).slice(0, 120) || undefined;
+  const limit = intParam(["limit"], 1, CATALOG_MAX_LIMIT) ?? CATALOG_DEFAULT_LIMIT;
+  const offset = intParam(["offset"], 0, 1_000_000) ?? 0;
+
+  try {
+    const result = queryEligibleCatalog({
+      rvTypes: rvTypes?.length ? rvTypes : undefined,
+      condition,
+      priceMinUsd,
+      priceMaxUsd,
+      lengthMinFt,
+      lengthMaxFt,
+      sleepsMin,
+      place,
+      zip,
+      radiusMiles,
+      search,
+      sort,
+      offset,
+      limit,
+    });
+    // Public catalog response contains zero personal state — safe for shared caching.
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json(result);
+  } catch (err) {
+    if (err instanceof ConstraintError) {
+      res.status(422).json({ error: "unknown_location", guidance: "That ZIP code or city isn't in our table. Try a nearby ZIP." });
+      return;
+    }
+    console.error("[swipe] catalog failed:", err);
     res.status(500).json({ error: "internal_error" });
   }
 });

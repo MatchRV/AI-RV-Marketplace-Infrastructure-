@@ -131,6 +131,37 @@ describe("production host redirects", () => {
       }).on("error", reject);
     });
     expect(consumer).toContain("https://matchrv.com/shop");
+    expect(consumer).toContain("https://matchrv.com/travel-trailers-for-sale");
     expect(consumer).not.toContain("dealer.matchrv.com");
+  });
+
+  it("serves /rvs directory HTML, /rvs.md Markdown, and /api/hubs/summary on apex while 301ing /rvs off dealer host", async () => {
+    const dealerRvs = await hit("/rvs", "dealer.matchrv.com");
+    expect(dealerRvs.status).toBe(301);
+    expect(dealerRvs.location).toBe("https://matchrv.com/rvs");
+
+    const fetchBody = (path: string, host = "matchrv.com") =>
+      new Promise<{ status: number; body: string }>((resolve, reject) => {
+        http.get({ hostname: "127.0.0.1", port, path, headers: { Host: host } }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+        }).on("error", reject);
+      });
+
+    const htmlRes = await fetchBody("/rvs");
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.body).toContain("RVs for Sale by State");
+    expect(htmlRes.body).toContain('rel="canonical" href="https://matchrv.com/rvs"');
+
+    const mdRes = await fetchBody("/rvs.md");
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.body).toContain("# RVs for Sale by State — MatchRV");
+
+    const summaryRes = await fetchBody("/api/hubs/summary");
+    expect(summaryRes.status).toBe(200);
+    const parsed = JSON.parse(summaryRes.body);
+    expect(Array.isArray(parsed.states)).toBe(true);
+    expect(parsed.states.length).toBeGreaterThan(0);
   });
 });

@@ -1,101 +1,117 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
+import { AppShowcase } from "@/components/app-showcase";
 import { useGetListings } from "@workspace/api-client-react";
 import { trackEvent } from "@/lib/analytics";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
 import { useInventoryTotal } from "@/hooks/use-inventory-total";
 import { OUTFITTER_PROMPT_KEY } from "@/lib/site-host";
-import { RV_COUNT_PLACEHOLDER, RV_COUNT_LIVE_STATUS, RV_COUNT_UNAVAILABLE_STATUS, formatCount } from "@/config/site";
+import {
+  RV_COUNT_PLACEHOLDER,
+  RV_COUNT_LIVE_STATUS,
+  RV_COUNT_UNAVAILABLE_STATUS,
+  formatCount,
+} from "@/config/site";
 import {
   ArrowRight,
-  Sparkles,
   ChevronDown,
   ChevronUp,
-  Star,
-  Shield,
-  RefreshCw,
-  Search,
-  BadgeCheck,
-  Users,
+  Compass,
+  GitCompare,
+  Layers,
+  MapPin,
+  MessageSquare,
   Ruler,
   Scale,
-  Compass,
-  MapPin,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Truck,
+  Users,
 } from "lucide-react";
 
-const faqs = [
-  {
-    question: "What is the Match Report?",
-    answer: "It's a personalized report that narrows the entire RV market down to three specific RVs that fit your situation: a Best Overall pick, a Best Value pick, and an Upgrade Option worth considering. Each pick includes why it fits, honest tradeoffs, and a price-vs-market read.",
-  },
-  {
-    question: "Is it really free?",
-    answer: "Yes — completely free. Free to take the quiz, free to see your full report, free to browse every recommendation. We make money helping dealers connect with serious buyers, not by charging you.",
-  },
-  {
-    question: "How long does the quiz take?",
-    answer: "Just a few questions: how you'll use it, who's coming, towable vs. motorhome, your tow vehicle, budget, camping style, and any must-haves.",
-  },
-  {
-    question: "How is MatchRV different from RVTrader or Craigslist?",
-    answer: "Those are listing dumps — thousands of RVs and you do all the filtering yourself. MatchRV connects dealer inventory to buyers shopping through AI, and can also narrow it down to three picks worth your attention with a free Match Report.",
-  },
-  {
-    question: "Are the picks just the cheapest RVs?",
-    answer: "No. Best Overall is scored on fit — tow safety, sleeping capacity, camping style, features. Best Value is the strongest deal in your range. Upgrade is a stretch pick that might be worth the extra spend, with the tradeoffs spelled out. We never recommend on price alone.",
-  },
-  {
-    question: "Do I need an account to browse inventory?",
-    answer: "No. Browse all listings, view details, and compare RVs freely. An account lets you save favorites, set price alerts, and receive personalized recommendations.",
-  },
+const HERO_PROMPTS = [
+  "Bunkhouse trailer under $40,000 I can tow with a half-ton",
+  "Class C motorhome that sleeps 6 under $65,000",
+  "Lightweight couple's trailer under 25 ft",
 ];
 
-const TESTIMONIALS = [
+const SHOP_TYPES: Array<{
+  type: "travel_trailer" | "fifth_wheel" | "class_a" | "class_b" | "class_c" | "toy_hauler";
+  label: string;
+  tagline: string;
+  href: string;
+}> = [
+  { type: "travel_trailer", label: "Travel Trailers", tagline: "Unhitch at camp and explore", href: "/travel-trailers-for-sale" },
+  { type: "fifth_wheel", label: "Fifth Wheels", tagline: "Residential space & towing stability", href: "/fifth-wheels-for-sale" },
+  { type: "class_a", label: "Class A Motorhomes", tagline: "Coach comfort for long stretches", href: "/class-a-rvs-for-sale" },
+  { type: "class_b", label: "Class B Camper Vans", tagline: "Park anywhere, camp anywhere", href: "/class-b-rvs-for-sale" },
+  { type: "class_c", label: "Class C Motorhomes", tagline: "Drivable family floorplans", href: "/class-c-rvs-for-sale" },
+  { type: "toy_hauler", label: "Toy Haulers", tagline: "Garage bay for bikes, kayaks & gear", href: "/toy-haulers-for-sale" },
+];
+
+const BUDGET_LINKS = [
+  { cap: 20000, label: "Under $20k" },
+  { cap: 35000, label: "Under $35k" },
+  { cap: 50000, label: "Under $50k" },
+  { cap: 75000, label: "Under $75k" },
+  { cap: 100000, label: "Under $100k" },
+];
+
+const FAQS = [
   {
-    name: "Kevin M.",
-    initial: "K",
-    location: "Tacoma, WA",
-    text: "I was about to buy the wrong RV — the Match Report caught a tow weight issue with my truck that I had completely missed. Saved me from a very expensive mistake.",
-    stars: 5,
-    featured: false,
+    question: "How is MatchRV different from traditional RV listing websites?",
+    answer:
+      "Traditional classified sites hand you tens of thousands of unsorted listings and make you open dozens of tabs to check weights, sleeping capacity, and fair pricing. MatchRV structures live dealer inventory so you can describe your trip in plain English, swipe or browse in a clean grid, verify tow fit against your truck, compare finalists side by side, and ask the dealer directly.",
   },
   {
-    name: "Renee & Tom S.",
-    initial: "R",
-    location: "Bellevue, WA",
-    text: "We looked at RVTrader for weeks and felt overwhelmed. MatchRV pointed us to three specific units and explained exactly why each one fit our camping style. Bought the Best Overall pick!",
-    stars: 5,
-    featured: true,
+    question: "What is inside the new MatchRV mobile app?",
+    answer:
+      "The MatchRV app brings the full dark-first shopping flow to iOS and Android: Swipe and Grid discovery over live nationwide dealer inventory, Ask AI plain-language deck curation, Saved favorites with side-by-side spec comparison, Tow-Fit weight checks, and direct dealer inquiry tracking with price-drop alerts.",
   },
   {
-    name: "Doug H.",
-    initial: "D",
-    location: "Spokane, WA",
-    text: "The Best Value pick was $4,800 under market price. I never would have found it scrolling through listings on my own. Got a third-party inspection, bought it, love it.",
-    stars: 5,
-    featured: false,
+    question: "Is MatchRV free for RV shoppers?",
+    answer:
+      "Yes — searching live inventory, swiping, using AI Outfitter, checking tow fit, comparing units, and getting a Match Report are all free for shoppers with no account required to browse.",
+  },
+  {
+    question: "How does MatchRV handle missing specs or tow weights?",
+    answer:
+      "MatchRV never guesses or fills in missing manufacturer specs. Every critical number — dry weight, GVWR, hitch weight, length, sleeping capacity, and price — is tied to what the dealership or spec source actually published, and anything missing is clearly labeled unknown so you know what to confirm before visiting.",
+  },
+  {
+    question: "Can I use MatchRV inside ChatGPT or Claude too?",
+    answer:
+      "Yes. MatchRV publishes a public Model Context Protocol (MCP) server at matchrv.com/mcp so you can search live dealer inventory, compare RVs, and run tow-fit checks inside AI assistants like ChatGPT and Claude, or right here on matchrv.com.",
+  },
+  {
+    question: "What happens when I ask a dealer about an RV on MatchRV?",
+    answer:
+      "Your inquiry goes only to the specific dealership holding that stock unit — never blasted to unrelated lead farms. You preview every detail before sending, and prices and availability should always be confirmed directly with the dealership.",
   },
 ];
 
 function FAQItem({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border-b border-[#E2E8F0] last:border-0">
+    <div className="border-b border-white/10 last:border-0">
       <button
+        type="button"
         className="w-full flex items-center justify-between py-5 text-left gap-4"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
       >
-        <span className="font-semibold text-[#161d1d] text-base">{question}</span>
+        <span className="font-app-display font-semibold text-[#EAF2F5] text-base sm:text-lg">{question}</span>
         {open ? (
-          <ChevronUp className="w-5 h-5 text-[#00696b] flex-shrink-0" />
+          <ChevronUp className="w-5 h-5 text-[#2DE2D2] flex-shrink-0" />
         ) : (
-          <ChevronDown className="w-5 h-5 text-[#3b4949] flex-shrink-0" />
+          <ChevronDown className="w-5 h-5 text-[#A3B5C1] flex-shrink-0" />
         )}
       </button>
-      <div hidden={!open} className="pb-5 text-[#3b4949] text-sm leading-relaxed">
+      <div hidden={!open} className="pb-5 text-[#A3B5C1] text-sm sm:text-base leading-relaxed">
         {answer}
       </div>
     </div>
@@ -106,26 +122,40 @@ function formatType(t: string): string {
   return t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function HomepageListingCard({ listing }: { listing: {
-  id: number; title: string; make: string; model: string; year: number;
-  type: string; price: number; sleeps: number; dryWeight?: number | null;
-  length?: number | null; images: string[]; dealScore: string; isFeatured?: boolean;
-  location?: string;
-}}) {
+function HomepageListingCard({
+  listing,
+}: {
+  listing: {
+    id: number | string;
+    title: string;
+    make: string;
+    model: string;
+    year: number;
+    type: string;
+    price: number;
+    sleeps: number;
+    dryWeight?: number | null;
+    length?: number | null;
+    images: string[];
+    dealScore: string;
+    isFeatured?: boolean;
+    location?: string;
+  };
+}) {
   const hasImage = listing.images && listing.images.length > 0;
   const badgeLabel =
-    listing.dealScore === "great_deal" ? "Best Overall" :
-    listing.dealScore === "good_deal" ? "Best Value" :
-    listing.isFeatured ? "Featured" : null;
-  const badgeColor =
-    listing.dealScore === "great_deal" ? "bg-[#00CED1] text-[#0B1117]" :
-    listing.dealScore === "good_deal" ? "bg-[#ffe08b] text-[#241a00]" :
-    "bg-[#0B1117] text-white";
+    listing.dealScore === "great_deal"
+      ? "Great Value"
+      : listing.dealScore === "good_deal"
+        ? "Strong Match"
+        : listing.isFeatured
+          ? "Featured"
+          : null;
 
   return (
     <Link href={`/listing/${listing.id}`}>
-      <div className="glass-panel rounded-2xl overflow-hidden flex flex-col group h-full cursor-pointer hover:border-[#00CED1]/30 transition-colors">
-        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+      <article className="rounded-2xl bg-[#07131D] border border-white/12 overflow-hidden flex flex-col group h-full cursor-pointer hover:border-[#2DE2D2]/50 transition-all">
+        <div className="relative aspect-[4/3] overflow-hidden bg-[#0E2231]">
           {hasImage ? (
             <img
               src={listing.images[0]}
@@ -135,62 +165,53 @@ function HomepageListingCard({ listing }: { listing: {
               loading="lazy"
               decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-[#bac9c9]">
-              <Compass className="w-16 h-16" />
+            <div className="w-full h-full flex items-center justify-center text-[#A3B5C1]/40">
+              <Compass className="w-12 h-12" />
             </div>
           )}
           {badgeLabel && (
-            <div className={`absolute top-4 left-4 ${badgeColor} text-xs font-bold px-3 py-1 rounded uppercase tracking-wider`}>
+            <span className="absolute top-3 left-3 rounded-full bg-[#04211F]/95 border border-[#086A63] text-[#8FF5EA] font-app-mono text-[10px] font-medium px-2.5 py-1 uppercase tracking-wider">
               {badgeLabel}
-            </div>
+            </span>
           )}
         </div>
-        <div className="p-5 flex flex-col flex-grow">
-          <div className="flex justify-between items-start mb-1">
-            <h3 className="font-display font-bold text-[#161d1d] leading-tight text-base">
-              {listing.make} {listing.model}
-            </h3>
-            <span className="text-[#00696b] font-bold text-sm whitespace-nowrap ml-2">
-              ${listing.price.toLocaleString()}
-            </span>
-          </div>
-          <p className="text-[#3b4949] text-xs mb-4">{listing.year} · {formatType(listing.type)}</p>
-          <div className="mt-auto flex justify-between border-t border-[#E2E8F0] pt-4">
+        <div className="p-4 flex flex-col flex-grow">
+          <p className="font-app-mono text-[11px] text-[#A3B5C1] uppercase tracking-wider mb-1">
+            {listing.year} · {formatType(listing.type)}
+          </p>
+          <h3 className="font-app-display font-bold text-[#EAF2F5] leading-snug text-base line-clamp-2 mb-2">
+            {listing.make} {listing.model}
+          </h3>
+          <p className="font-app-display font-bold text-xl text-[#2DE2D2] mb-3">
+            ${listing.price.toLocaleString("en-US")}
+          </p>
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-white/10 pt-3 text-xs text-[#A3B5C1]">
             {listing.sleeps > 0 && (
-              <div className="flex flex-col items-center gap-1">
-                <Users className="w-4 h-4 text-[#00696b]" />
-                <span className="text-[10px] text-[#3b4949] uppercase">Sleeps {listing.sleeps}</span>
-              </div>
+              <span className="inline-flex items-center gap-1">
+                <Users className="w-3.5 h-3.5 text-[#2DE2D2]" /> Sleeps {listing.sleeps}
+              </span>
             )}
             {listing.dryWeight && (
-              <div className="flex flex-col items-center gap-1">
-                <Scale className="w-4 h-4 text-[#00696b]" />
-                <span className="text-[10px] text-[#3b4949] uppercase">{listing.dryWeight.toLocaleString()} lbs</span>
-              </div>
+              <span className="inline-flex items-center gap-1">
+                <Scale className="w-3.5 h-3.5 text-[#2DE2D2]" /> {listing.dryWeight.toLocaleString("en-US")} lbs
+              </span>
             )}
             {listing.length && (
-              <div className="flex flex-col items-center gap-1">
-                <Ruler className="w-4 h-4 text-[#00696b]" />
-                <span className="text-[10px] text-[#3b4949] uppercase">{listing.length}'</span>
-              </div>
+              <span className="inline-flex items-center gap-1">
+                <Ruler className="w-3.5 h-3.5 text-[#2DE2D2]" /> {listing.length} ft
+              </span>
             )}
           </div>
         </div>
-      </div>
+      </article>
     </Link>
   );
 }
-
-const SHOP_TYPES: Array<{ type: "travel_trailer" | "fifth_wheel" | "class_a" | "class_c" | "toy_hauler"; label: string; href: string }> = [
-  { type: "travel_trailer", label: "Travel trailers", href: "/travel-trailers-for-sale" },
-  { type: "fifth_wheel", label: "Fifth wheels", href: "/fifth-wheels-for-sale" },
-  { type: "class_a", label: "Class A", href: "/class-a-rvs-for-sale" },
-  { type: "class_c", label: "Class C", href: "/class-c-rvs-for-sale" },
-  { type: "toy_hauler", label: "Toy haulers", href: "/toy-haulers-for-sale" },
-];
 
 export function Home() {
   const [, navigate] = useLocation();
@@ -205,403 +226,438 @@ export function Home() {
     },
   );
   const featuredListings = listingsData?.listings ?? [];
-  const bgVideoRef = useRef<HTMLVideoElement>(null);
 
-  function askOutfitter(event: FormEvent) {
-    event.preventDefault();
-    const text = prompt.trim();
-    if (text) {
-      try { sessionStorage.setItem(OUTFITTER_PROMPT_KEY, text); } catch { /* private mode */ }
+  function launchOutfitter(text: string) {
+    const clean = text.trim();
+    if (clean) {
+      try {
+        sessionStorage.setItem(OUTFITTER_PROMPT_KEY, clean);
+      } catch {
+        /* private mode */
+      }
     }
     navigate("/outfitter");
   }
 
-  // Scroll-linked parallax on the fixed background video (no re-renders).
-  useEffect(() => {
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) return;
-    let raf = 0;
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const v = bgVideoRef.current;
-        if (!v) return;
-        const y = window.scrollY;
-        v.style.transform = `translateY(${y * 0.12}px) scale(${1.08 + Math.min(y / 6000, 0.08)})`;
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, []);
+  function askOutfitter(event: FormEvent) {
+    event.preventDefault();
+    launchOutfitter(prompt);
+  }
 
-  const organizationSchema = {
+  const appSchema = {
     "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "MatchRV",
-    "url": "https://matchrv.com",
-    "logo": { "@type": "ImageObject", "url": "https://matchrv.com/matchrv-logo.png", "width": 200, "height": 60 },
-    "description": "MatchRV is a consumer RV marketplace. Search dealer inventory in your own words, compare RVs, and ask the dealer.",
-    "foundingLocation": { "@type": "Place", "name": "Pacific Northwest, Washington State, USA" },
-    "sameAs": ["https://matchrv.com/about"],
-  };
-  const websiteSchema = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "MatchRV",
-    "url": "https://matchrv.com",
+    "@type": "SoftwareApplication",
+    name: "MatchRV",
+    applicationCategory: "ShoppingApplication",
+    operatingSystem: "iOS, Android, Web",
+    url: "https://matchrv.com/",
+    description:
+      "Swipe or browse nationwide live RV inventory, ask AI in plain words, verify tow-vehicle weight fit, compare saved RVs side by side, and message dealers directly.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
   };
 
   return (
     <Layout>
       <SEO
-        title="Find the RV that fits"
-        description="Search live dealer inventory in your own words. Browse by type, location, and budget, compare RVs, and ask the dealer. Free Match Report."
+        title="Search, Swipe & Compare Live RV Inventory"
+        description="Search live nationwide dealer RV inventory in your own words. Preview the new MatchRV app, swipe or browse by type and state, verify tow fit, compare RVs side by side, and ask the dealer directly."
         canonical="https://matchrv.com/"
-        jsonLd={[organizationSchema, websiteSchema]}
+        jsonLd={appSchema}
+        faqs={FAQS}
       />
-      {/* ── Full-page video backdrop (fixed; parallax on scroll) ─────── */}
-      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        <video
-          ref={bgVideoRef}
-          src={`${import.meta.env.BASE_URL}videos/home-bg.mp4`}
-          poster={`${import.meta.env.BASE_URL}images/hero-bg.jpg`}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="w-full h-full object-cover will-change-transform"
-          style={{ transform: "scale(1.08)" }}
-        />
-        <div className="absolute inset-0 bg-[#0B1117]/45" />
-      </div>
 
-      {/* ── Hero ──────────────────────────────────────────────────────── */}
-      <section className="relative z-10 min-h-screen flex items-center">
-        <div className="absolute inset-0 z-0">
-          <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, rgba(11,17,23,0) 55%, rgba(11,17,23,0.55) 100%)" }} />
-        </div>
-
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-16 py-20 sm:py-28">
-          <div className="max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#00CED1]/20 text-[#00CED1] rounded text-xs font-bold uppercase tracking-widest mb-5 sm:mb-6">
-              <span className="w-2 h-2 bg-[#00CED1] rounded-full animate-pulse" />
-              <strong data-rv-count="total">{liveTotal.value == null ? RV_COUNT_PLACEHOLDER : formatCount(liveTotal.value)}</strong>
-              <span>RVs in live inventory</span>
-            </div>
-            <p className="sr-only">
-              <span data-rv-count-status="total">{liveTotal.live ? RV_COUNT_LIVE_STATUS : RV_COUNT_UNAVAILABLE_STATUS}</span>
-            </p>
-
-            <h1 className="text-4xl sm:text-6xl md:text-7xl font-display font-black text-white tracking-tight mb-4 sm:mb-6">
-              Search in your own words.{" "}
-              <span className="text-[#00CED1]">Compare. Ask the dealer.</span>
-            </h1>
-
-            <p className="text-lg sm:text-xl text-white/70 mb-6 sm:mb-8 max-w-xl leading-relaxed">
-              Describe the trip, the people coming, and a budget. MatchRV searches dealer inventory, checks tow fit, and lets you ask the dealership about a specific RV. Free.
-            </p>
-
-            <form onSubmit={askOutfitter} className="flex flex-col sm:flex-row gap-3 max-w-xl mb-4">
-              <label className="sr-only" htmlFor="home-search">Describe the RV you want</label>
-              <input
-                id="home-search"
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                placeholder="Family bunkhouse I can tow with a half-ton"
-                className="flex-1 rounded-xl bg-white/10 border border-white/20 px-4 py-4 text-white placeholder:text-white/40 outline-none focus:border-[#00CED1]"
-              />
-              <button type="submit" className="rounded-xl bg-[#00CED1] text-[#0B1117] font-bold px-6 py-4 inline-flex items-center justify-center gap-2">
-                <Search className="w-5 h-5" /> Search
-              </button>
-            </form>
-
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Link href="/match">
-                <button
-                  onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "get_match_report" } })}
-                  className="w-full sm:w-auto bg-white/10 text-white px-8 py-4 min-h-[52px] rounded font-bold flex items-center justify-center gap-3 hover:bg-white/15 active:scale-95 transition-all text-base"
-                >
-                  Get a Match Report
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </Link>
-              <Link href="/swipe" className="w-full sm:w-auto px-8 py-4 min-h-[52px] rounded font-bold flex items-center justify-center border border-white/20 text-white">
-                Swipe inventory
-              </Link>
-            </div>
-
-            <p className="mt-4 text-white/40 text-sm">No sign-up required · The count above is the live total from MatchRV inventory</p>
-          </div>
-        </div>
-
-        {/* Trust bar */}
-        <div className="absolute bottom-0 left-0 right-0 bg-[#0B1117]/80 backdrop-blur-sm border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-16 min-h-[3.5rem] py-2 flex flex-wrap items-center justify-center sm:justify-between gap-x-5 gap-y-1">
-            {[
-              { icon: Sparkles, label: "Free Match Report" },
-              { icon: Scale, label: "Side-by-side compare" },
-              { icon: BadgeCheck, label: "Ask the dealer from the listing" },
-            ].map(({ icon: Icon, label }) => (
-              <div key={label} className="flex items-center gap-2 text-white/60 text-xs font-medium whitespace-nowrap">
-                <Icon className="w-4 h-4 text-[#00CED1] flex-shrink-0" />
-                {label}
+      {/* ── Section 1: Dark App-First Poster Hero + Interactive App Sneak Peek ── */}
+      <section className="relative overflow-hidden mrv-app-glow text-[#EAF2F5] border-b border-white/10">
+        <div className="absolute inset-0 mrv-poster-grid pointer-events-none" aria-hidden="true" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 lg:px-10 pt-12 pb-16 sm:pt-16 sm:pb-24">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            {/* Left column: Poster headline + live AI search + CTAs */}
+            <div className="lg:col-span-7">
+              <div className="flex flex-wrap items-center gap-2.5 mb-6">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#04211F] border border-[#086A63] text-[#8FF5EA] font-app-mono text-xs uppercase tracking-wider">
+                  <span className="w-2 h-2 bg-[#2DE2D2] rounded-full animate-pulse" />
+                  <strong data-rv-count="total">
+                    {liveTotal.value == null ? RV_COUNT_PLACEHOLDER : formatCount(liveTotal.value)}
+                  </strong>
+                  <span>live dealer RVs</span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0A1A27] border border-white/12 text-[#FFB561] font-app-mono text-xs uppercase tracking-wider">
+                  <Smartphone className="w-3.5 h-3.5" /> New MatchRV App Experience
+                </span>
               </div>
-            ))}
-            <div className="hidden lg:flex items-center gap-2 text-white/60 text-xs font-medium whitespace-nowrap">
-              <Search className="w-4 h-4 text-[#00CED1] flex-shrink-0" />
-              Live inventory, updated daily
-            </div>
-            <div className="hidden lg:flex items-center gap-2 text-white/60 text-xs font-medium whitespace-nowrap">
-              <Shield className="w-4 h-4 text-[#00CED1] flex-shrink-0" />
-              Free to use
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className="relative z-10 bg-[#0B1117] text-white border-y border-white/10 px-4 py-12" aria-labelledby="browse-title">
-        <div className="max-w-7xl mx-auto sm:px-12">
-          <h2 id="browse-title" className="font-display font-black text-2xl sm:text-3xl mb-6">Browse by type, then narrow it</h2>
-          <ul className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
-            {SHOP_TYPES.map((item) => (
-              <li key={item.type}>
-                <Link href={item.href} className="block rounded-xl bg-white/5 border border-white/10 p-4 hover:border-[#00CED1]">
-                  <span className="block font-bold">{item.label}</span>
-                  <span className="block text-xs text-white/60 mt-1"><TypeCount type={item.type} /> listed</span>
+              <p className="sr-only">
+                <span data-rv-count-status="total">
+                  {liveTotal.live ? RV_COUNT_LIVE_STATUS : RV_COUNT_UNAVAILABLE_STATUS}
+                </span>
+              </p>
+
+              <h1 className="font-app-display font-extrabold text-4xl sm:text-6xl xl:text-[4.25rem] leading-[1.03] tracking-tight text-[#EAF2F5] mb-5">
+                Search in your own words.{" "}
+                <span className="text-[#2DE2D2]">Swipe. Compare. Ask the dealer.</span>
+              </h1>
+
+              <p className="text-base sm:text-xl text-[#A3B5C1] max-w-2xl leading-relaxed mb-7">
+                RV shopping rebuilt from the hitch up. Describe your trip, who’s coming, and what you tow — MatchRV
+                turns live nationwide dealer stock into a fast, honest shortlist on the web and in the new MatchRV app.
+              </p>
+
+              {/* Plain-English AI Search Bar */}
+              <form onSubmit={askOutfitter} className="flex flex-col sm:flex-row gap-3 max-w-2xl mb-3">
+                <label className="sr-only" htmlFor="home-search">
+                  Describe the RV you want
+                </label>
+                <input
+                  id="home-search"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  placeholder="Family bunkhouse under $40k I can tow with a half-ton"
+                  className="flex-1 rounded-2xl bg-[#07131D] border border-white/15 px-4 py-4 text-[#EAF2F5] placeholder:text-[#A3B5C1]/55 outline-none focus:border-[#2DE2D2] transition-colors"
+                />
+                <button
+                  type="submit"
+                  className="rounded-2xl bg-[#2DE2D2] text-[#040B12] font-app-display font-bold px-6 py-4 inline-flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all shadow-[0_0_28px_rgba(45,226,210,0.28)]"
+                >
+                  <Search className="w-5 h-5" /> Ask MatchRV AI
+                </button>
+              </form>
+
+              {/* Quick prompt chips modeled on MatchRV-APP Ask AI */}
+              <div className="flex flex-wrap gap-2 mb-7">
+                {HERO_PROMPTS.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => launchOutfitter(example)}
+                    className="rounded-full bg-[#0A1A27]/90 border border-white/10 px-3 py-1.5 text-xs text-[#A3B5C1] hover:border-[#2DE2D2]/50 hover:text-[#EAF2F5] transition-colors text-left"
+                  >
+                    ✦ {example}
+                  </button>
+                ))}
+              </div>
+
+              {/* Primary consumer CTAs */}
+              <div className="flex flex-wrap gap-3">
+                <Link href="/swipe">
+                  <button
+                    type="button"
+                    onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "start_swiping" } })}
+                    className="rounded-xl bg-[#0E2231] border border-[#2DE2D2]/50 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-[#16303F] transition-colors"
+                  >
+                    <Layers className="w-4 h-4 text-[#2DE2D2]" /> Start Swiping Live RVs
+                  </button>
                 </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap gap-3 text-sm font-bold">
-            <Link href="/shop" className="rounded-full bg-[#00CED1] text-[#0B1117] px-4 py-2">Shop by budget and location</Link>
-            <Link href="/tow-guide" className="rounded-full border border-white/20 px-4 py-2">Check tow fit</Link>
-            <Link href="/swipe" className="rounded-full border border-white/20 px-4 py-2">Compare favorites</Link>
-            <a href="https://dealer.matchrv.com/" className="rounded-full border border-white/20 px-4 py-2">For dealerships</a>
+                <a
+                  href="/rvs"
+                  className="rounded-xl border border-white/15 bg-[#07131D]/80 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:border-[#2DE2D2]/50 transition-colors"
+                >
+                  <MapPin className="w-4 h-4 text-[#2DE2D2]" /> Browse by State
+                </a>
+                <Link href="/match">
+                  <button
+                    type="button"
+                    onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "get_match_report" } })}
+                    className="rounded-xl border border-white/15 bg-transparent text-[#A3B5C1] px-5 py-3.5 font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:text-white hover:border-white/30 transition-colors"
+                  >
+                    Free Match Report <ArrowRight className="w-4 h-4" />
+                  </button>
+                </Link>
+              </div>
+
+              <p className="mt-4 text-xs text-[#A3B5C1]/70">
+                Free for shoppers · No account required to browse · Live count comes directly from MatchRV inventory
+              </p>
+            </div>
+
+            {/* Right column: Interactive animated MatchRV App sneak peek */}
+            <div className="lg:col-span-5">
+              <AppShowcase liveListings={featuredListings} />
+            </div>
           </div>
-          <div className="mt-8 text-white/80">
+
+          {/* Live network coverage bar */}
+          <div className="mt-14 pt-8 border-t border-white/10">
             <InventoryCoverage />
           </div>
         </div>
       </section>
-      {/* ── How It Works ──────────────────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 bg-[#f4fbfa]/90 backdrop-blur-md overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-16 text-center mb-16">
-          <span className="text-[#00696b] font-bold text-xs tracking-widest uppercase mb-4 block">AI Shopping Assistant</span>
-          <h2 className="text-3xl sm:text-4xl font-display font-black text-[#161d1d] tracking-tight">
-            Stop scrolling. Start matching.
-          </h2>
-        </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-16 grid grid-cols-1 md:grid-cols-3 gap-6 relative">
-          <div className="hidden md:block absolute top-1/2 left-0 w-full h-px -translate-y-1/2" style={{ background: "linear-gradient(to right, transparent, rgba(11,17,23,0.08), transparent)" }} />
-          {[
-            { n: 1, title: "Answer 7 questions", desc: "Lifestyle, who's coming, tow vehicle, budget, camping style, and must-haves." },
-            { n: 2, title: "We score every listing", desc: "Tow safety, deal score, sleeping capacity, features, and your specific situation." },
-            { n: 3, title: "Get your 3-pick report", desc: "Best Overall, Best Value, Upgrade — with honest tradeoffs and clear next steps." },
-          ].map((s) => (
-            <div key={s.n} className="glass-panel p-8 rounded-2xl relative z-10 flex flex-col items-center text-center hover:border-[#00CED1]/30 transition-colors">
-              <div className="w-12 h-12 bg-[#00CED1] text-[#0B1117] rounded-full flex items-center justify-center font-bold text-xl mb-6">
-                {s.n}
-              </div>
-              <h3 className="font-display font-bold text-[#161d1d] text-xl mb-3">{s.title}</h3>
-              <p className="text-[#3b4949] text-sm leading-relaxed">{s.desc}</p>
-            </div>
-          ))}
-        </div>
+      {/* ── Section 2: Posterizing the New RV Shopping Experience ── */}
+      <section className="bg-[#07131D] text-[#EAF2F5] py-20 sm:py-24 px-4 sm:px-8 border-b border-white/10" aria-labelledby="poster-title">
+        <div className="max-w-7xl mx-auto">
+          <div className="max-w-3xl mb-14">
+            <p className="font-app-mono text-xs uppercase tracking-[0.2em] text-[#2DE2D2] mb-3">
+              Built like the MatchRV app
+            </p>
+            <h2 id="poster-title" className="font-app-display font-extrabold text-3xl sm:text-5xl tracking-tight text-[#EAF2F5] mb-4">
+              Stop opening 40 tabs just to buy one RV.
+            </h2>
+            <p className="text-base sm:text-lg text-[#A3B5C1] leading-relaxed">
+              Most RV websites dump raw inventory into cluttered tables and leave you to figure out tow ratings, real
+              floorplans, and missing specs alone. MatchRV puts every decision tool in one place.
+            </p>
+          </div>
 
-        <div className="text-center mt-14">
-          <Link href="/match">
-            <button
-              onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "how_it_works" } })}
-              className="bg-[#00CED1] text-[#0B1117] px-8 py-4 rounded font-bold text-base inline-flex items-center gap-3 glow-cyan hover:brightness-110 active:scale-95 transition-all"
-            >
-              <Sparkles className="w-5 h-5" />
-              Find My Perfect RV
-              <ArrowRight className="w-5 h-5" />
-            </button>
-          </Link>
-          <p className="text-[#3b4949] text-xs mt-3">Free · No account needed</p>
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[
+              {
+                num: "01",
+                icon: Layers,
+                title: "Swipe or Grid",
+                accent: "#2DE2D2",
+                desc: "Flip through real dealer stock one clean card at a time — or switch to Grid view with price, sleeps, length, and weight up front.",
+                href: "/swipe",
+                cta: "Try Swipe now",
+              },
+              {
+                num: "02",
+                icon: Sparkles,
+                title: "Ask AI in Plain Words",
+                accent: "#8FF5EA",
+                desc: "Type what you actually need (“bunkhouse under 30 ft for an F-150”) and let AI curate your shortlist from live inventory.",
+                href: "/outfitter",
+                cta: "Open AI Outfitter",
+              },
+              {
+                num: "03",
+                icon: Truck,
+                title: "Real Tow-Fit Math",
+                accent: "#FFB561",
+                desc: "Verify dry weight, estimated hitch load, and payload margins against your truck before you ever drive to a lot.",
+                href: "/tow-guide",
+                cta: "Check your tow vehicle",
+              },
+              {
+                num: "04",
+                icon: MessageSquare,
+                title: "Compare & Ask Direct",
+                accent: "#2DE2D2",
+                desc: "Line up your favorites side by side with unknowns clearly marked, then message the exact dealer holding the rig.",
+                href: "/shop",
+                cta: "Explore Shop tools",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.num}
+                  className="rounded-3xl bg-[#0A1A27] border border-white/10 p-6 flex flex-col hover:border-[#2DE2D2]/40 transition-colors"
+                >
+                  <div className="flex items-center justify-between mb-6">
+                    <div className="w-11 h-11 rounded-2xl bg-[#04211F] border border-[#086A63] flex items-center justify-center">
+                      <Icon className="w-5 h-5" style={{ color: item.accent }} />
+                    </div>
+                    <span className="font-app-mono text-xs text-[#A3B5C1]/60">{item.num}</span>
+                  </div>
+                  <h3 className="font-app-display font-bold text-xl text-[#EAF2F5] mb-2.5">{item.title}</h3>
+                  <p className="text-sm text-[#A3B5C1] leading-relaxed mb-6 flex-1">{item.desc}</p>
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA] transition-colors"
+                  >
+                    {item.cta} <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
-      {/* ── Inventory Preview ─────────────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 bg-[#e9f5f4]/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-16">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
+
+      {/* ── Section 3: Nationwide Browse by Type, State & Budget (SEO + Discovery) ── */}
+      <section className="bg-[#040B12] text-[#EAF2F5] py-20 sm:py-24 px-4 sm:px-8 border-b border-white/10" aria-labelledby="browse-title">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
             <div>
-              <span className="text-[#00696b] font-bold text-xs tracking-widest uppercase mb-4 block">Real Inventory</span>
-              <h2 className="text-3xl sm:text-4xl font-display font-black text-[#161d1d] tracking-tight">
+              <p className="font-app-mono text-xs uppercase tracking-[0.2em] text-[#2DE2D2] mb-2">
+                Nationwide Inventory
+              </p>
+              <h2 id="browse-title" className="font-app-display font-extrabold text-3xl sm:text-4xl text-[#EAF2F5]">
+                Browse by RV type, budget, or state
+              </h2>
+            </div>
+            <a
+              href="/rvs"
+              className="inline-flex items-center gap-2 text-sm font-bold text-[#2DE2D2] hover:text-[#8FF5EA] transition-colors"
+            >
+              Browse all states directory <ArrowRight className="w-4 h-4" />
+            </a>
+          </div>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
+            {SHOP_TYPES.map((item) => (
+              <li key={item.type}>
+                <Link
+                  href={item.href}
+                  className="group block rounded-2xl bg-[#07131D] border border-white/10 p-5 hover:border-[#2DE2D2]/50 hover:bg-[#0A1A27] transition-all"
+                >
+                  <div className="flex items-center justify-between gap-3 mb-1.5">
+                    <h3 className="font-app-display font-bold text-lg text-[#EAF2F5] group-hover:text-[#2DE2D2] transition-colors">
+                      {item.label}
+                    </h3>
+                    <ArrowRight className="w-4 h-4 text-[#A3B5C1] group-hover:text-[#2DE2D2] group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                  <p className="text-xs text-[#A3B5C1] mb-3">{item.tagline}</p>
+                  <p className="font-app-mono text-xs text-[#8FF5EA]">
+                    <TypeCount type={item.type} /> listed now
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          {/* Budget & Location strip */}
+          <div className="rounded-3xl bg-[#07131D] border border-white/10 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div>
+              <h3 className="font-app-display font-bold text-xl text-[#EAF2F5] mb-1.5">
+                Start from your budget or state
+              </h3>
+              <p className="text-sm text-[#A3B5C1]">
+                Jump straight into price-filtered inventory or open our crawlable state hubs for median prices and local dealers.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {BUDGET_LINKS.map((b) => (
+                <Link
+                  key={b.cap}
+                  href={`/swipe?price_max=${b.cap}`}
+                  className="rounded-full bg-[#0A1A27] border border-white/15 px-4 py-2 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2] hover:text-[#2DE2D2] transition-colors"
+                >
+                  {b.label}
+                </Link>
+              ))}
+              <a
+                href="/rvs"
+                className="rounded-full bg-[#2DE2D2] text-[#040B12] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110 transition-all"
+              >
+                <MapPin className="w-3.5 h-3.5" /> Shop by State
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Section 4: Live Inventory Preview Strip ── */}
+      <section className="bg-[#07131D] text-[#EAF2F5] py-20 sm:py-24 px-4 sm:px-8 border-b border-white/10" aria-labelledby="live-strip-title">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+            <div>
+              <p className="font-app-mono text-xs uppercase tracking-[0.2em] text-[#2DE2D2] mb-2">Live Dealer Units</p>
+              <h2 id="live-strip-title" className="font-app-display font-extrabold text-3xl sm:text-4xl text-[#EAF2F5]">
                 RVs on MatchRV right now
               </h2>
             </div>
-            <Link href="/browse" className="text-[#00696b] flex items-center gap-2 hover:underline text-sm font-medium flex-shrink-0">
-              View all inventory <ArrowRight className="w-4 h-4" />
+            <Link
+              href="/rvs-for-sale"
+              className="inline-flex items-center gap-2 text-sm font-bold text-[#2DE2D2] hover:text-[#8FF5EA] transition-colors"
+            >
+              Browse all RVs for sale <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
           {featuredListings.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {featuredListings.map((listing) => (
-                <HomepageListingCard key={listing.id} listing={listing as Parameters<typeof HomepageListingCard>[0]["listing"]} />
+                <HomepageListingCard
+                  key={listing.id}
+                  listing={listing as Parameters<typeof HomepageListingCard>[0]["listing"]}
+                />
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="glass-panel rounded-2xl aspect-[3/4] animate-pulse" />
-              ))}
+            <div className="rounded-3xl bg-[#0A1A27] border border-white/10 p-8 sm:p-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+              <div>
+                <p className="font-app-display font-bold text-xl text-[#EAF2F5] mb-1">
+                  Explore live nationwide RV stock
+                </p>
+                <p className="text-sm text-[#A3B5C1]">
+                  Open the swipe deck, browse by state, or ask MatchRV AI to pull units that match your exact budget and tow vehicle.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <Link
+                  href="/swipe"
+                  className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold text-sm px-5 py-3 inline-flex items-center gap-2"
+                >
+                  Open Swipe Deck <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href="/shop"
+                  className="rounded-xl border border-white/15 bg-[#07131D] text-[#EAF2F5] font-bold text-sm px-5 py-3"
+                >
+                  Open Shop
+                </Link>
+              </div>
             </div>
           )}
-
-          <div className="flex justify-center mt-12">
-            <Link href="/browse">
-              <button className="px-8 py-3 rounded border-2 border-[#0B1117] text-[#0B1117] font-medium text-sm hover:bg-[#0B1117]/5 transition-colors">
-                Browse RVs
-              </button>
-            </Link>
-          </div>
         </div>
       </section>
-      {/* ── Trust / Buyer Protection ───────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 bg-[#f4fbfa]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-16 grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-          <div>
-            <span className="text-[#00696b] font-bold text-xs tracking-widest uppercase mb-4 block">Buyer Protection</span>
-            <h2 className="text-3xl sm:text-4xl font-display font-black text-[#161d1d] mb-6 tracking-tight">
-              How we help you shop safely
-            </h2>
-            <p className="text-[#3b4949] text-lg mb-10 leading-relaxed">
-              RV scams, stale listings, and misleading pricing are real problems. Here's how MatchRV protects you through every step of the journey.
-            </p>
 
-            <div className="space-y-6">
+      {/* ── Section 5: Shop Everywhere (Web + Mobile App + ChatGPT/Claude MCP) ── */}
+      <section className="bg-[#040B12] text-[#EAF2F5] py-20 sm:py-24 px-4 sm:px-8 border-b border-white/10" aria-labelledby="everywhere-title">
+        <div className="max-w-7xl mx-auto">
+          <div className="rounded-[2rem] bg-gradient-to-br from-[#0A1A27] via-[#07131D] to-[#04211F] border border-[#2DE2D2]/25 p-8 sm:p-12 grid lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7">
+              <p className="font-app-mono text-xs uppercase tracking-[0.2em] text-[#8FF5EA] mb-3">
+                Web · Mobile App · ChatGPT &amp; Claude
+              </p>
+              <h2 id="everywhere-title" className="font-app-display font-extrabold text-3xl sm:text-4xl text-[#EAF2F5] mb-4">
+                One honest RV inventory brain — wherever you shop.
+              </h2>
+              <p className="text-base text-[#A3B5C1] leading-relaxed mb-6">
+                Every spec on MatchRV carries its source, and missing numbers stay clearly marked unknown. Shop right
+                here on matchrv.com, preview the new iOS &amp; Android app above, or connect MatchRV directly to
+                ChatGPT and Claude via our public MCP server.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/outfitter"
+                  className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold text-sm px-5 py-3 inline-flex items-center gap-2 hover:brightness-110 transition-all"
+                >
+                  <Sparkles className="w-4 h-4" /> Start with AI Outfitter
+                </Link>
+                <Link
+                  href="/mcp-setup"
+                  className="rounded-xl border border-white/15 bg-[#040B12]/60 text-[#EAF2F5] font-bold text-sm px-5 py-3 inline-flex items-center gap-2 hover:border-[#2DE2D2]/50 transition-colors"
+                >
+                  Connect to ChatGPT / Claude <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {[
-                {
-                  icon: RefreshCw,
-                  title: "Live Inventory Only",
-                  desc: "Every listing is actively for sale. We flag or remove sold units daily so you never fall in love with a ghost.",
-                },
-                {
-                  icon: BadgeCheck,
-                  title: "Vetted Dealers",
-                  desc: "We only work with established, verified dealerships with proven track records for honesty and service.",
-                },
-                {
-                  icon: Shield,
-                  title: "Transparent Pricing",
-                  desc: "No hidden fees or bait-and-switch. We show you the deal score and market comparison on every listing.",
-                },
-              ].map(({ icon: Icon, title, desc }) => (
-                <div key={title} className="flex gap-4">
-                  <div className="w-12 h-12 bg-[#00CED1]/10 rounded-xl flex items-center justify-center shrink-0">
-                    <Icon className="w-5 h-5 text-[#00696b]" />
-                  </div>
-                  <div>
-                    <h4 className="text-[#161d1d] font-bold mb-1">{title}</h4>
-                    <p className="text-[#3b4949] text-sm leading-relaxed">{desc}</p>
-                  </div>
+                { icon: ShieldCheck, title: "No guessed specs", body: "Missing weights or prices are called out as unknown." },
+                { icon: GitCompare, title: "Honest comparisons", body: "Line up 2–4 rigs with real specs and dealer locations." },
+                { icon: Truck, title: "Tow-weight guardrails", body: "Catch half-ton payload limits before you visit a lot." },
+                { icon: MessageSquare, title: "Direct to the dealer", body: "Ask the exact lot holding that stock unit — never spam." },
+              ].map(({ icon: Icon, title, body }) => (
+                <div key={title} className="rounded-2xl bg-[#040B12]/75 border border-white/10 p-4">
+                  <Icon className="w-4 h-4 text-[#2DE2D2] mb-2" />
+                  <h3 className="font-app-display font-bold text-sm text-[#EAF2F5] mb-1">{title}</h3>
+                  <p className="text-xs text-[#A3B5C1] leading-relaxed">{body}</p>
                 </div>
               ))}
             </div>
           </div>
-
-          <div className="relative">
-            <div className="absolute inset-0 bg-[#00CED1]/10 blur-[100px] rounded-full pointer-events-none" />
-            <div className="glass-panel p-2 rounded-3xl relative overflow-hidden">
-              <img
-                src={`${import.meta.env.BASE_URL}images/hero-bg.jpg`}
-                alt="RV interior"
-                width={1920}
-                height={1280}
-                loading="lazy"
-                decoding="async"
-                className="w-full h-80 object-cover rounded-2xl object-[50%_40%]"
-              />
-            </div>
-          </div>
         </div>
       </section>
-      {/* ── Testimonials ──────────────────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 bg-[#e9f5f4]/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-16 text-center mb-16">
-          <span className="text-[#00696b] font-bold text-xs tracking-widest uppercase mb-4 block">Real Buyers</span>
-          <h2 className="text-3xl sm:text-4xl font-display font-black text-[#161d1d] tracking-tight">
-            What our users are saying
-          </h2>
-        </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-16 grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map((t) => (
-            <div
-              key={t.name}
-              className={`glass-panel p-8 rounded-2xl flex flex-col ${t.featured ? "border-[#00CED1]/20 bg-[#00CED1]/5" : ""}`}
-            >
-              <div className="flex gap-1 mb-6">
-                {Array.from({ length: t.stars }).map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-[#00696b] text-[#00696b]" />
-                ))}
-              </div>
-              <p className="text-[#3b4949] text-sm leading-relaxed flex-grow mb-8 italic">"{t.text}"</p>
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-[#00CED1]/20 flex items-center justify-center font-bold text-[#00696b] text-sm">
-                  {t.initial}
-                </div>
-                <div>
-                  <p className="text-[#161d1d] font-bold text-sm">{t.name}</p>
-                  <p className="text-[#3b4949] text-xs flex items-center gap-1">
-                    <MapPin className="w-3 h-3" /> {t.location}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      {/* ── FAQ ───────────────────────────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 bg-[#f4fbfa]/90 backdrop-blur-md">
-        <div className="max-w-3xl mx-auto px-4 sm:px-16">
+      {/* ── Section 6: Nationwide Shopper FAQ (Google / AI Citation Ready) ── */}
+      <section className="bg-[#07131D] text-[#EAF2F5] py-20 sm:py-24 px-4 sm:px-8" aria-labelledby="faq-title">
+        <div className="max-w-3xl mx-auto">
           <div className="text-center mb-10">
-            <span className="text-[#00696b] font-bold text-xs tracking-widest uppercase mb-4 block">FAQ</span>
-            <h2 className="text-3xl sm:text-4xl font-display font-black text-[#161d1d] tracking-tight">
-              Common questions
+            <p className="font-app-mono text-xs uppercase tracking-[0.2em] text-[#2DE2D2] mb-2">Shopper FAQ</p>
+            <h2 id="faq-title" className="font-app-display font-extrabold text-3xl sm:text-4xl text-[#EAF2F5]">
+              Questions about shopping on MatchRV
             </h2>
           </div>
-          <div className="glass-panel rounded-2xl px-6 sm:px-8" role="list">
-            {faqs.map((f) => <FAQItem key={f.question} {...f} />)}
-          </div>
-        </div>
-      </section>
-      {/* ── Final CTA ─────────────────────────────────────────────────── */}
-      <section className="relative z-10 py-20 sm:py-28 overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <div className="absolute inset-0 bg-[#0B1117]/70" />
-        </div>
-
-        <div className="relative z-10 max-w-3xl mx-auto px-4 text-center">
-          <Compass className="w-12 h-12 text-[#00CED1] mx-auto mb-6" />
-          <h2 className="text-3xl sm:text-5xl font-display font-black text-white tracking-tight mb-6 leading-tight">
-            Ready to find your perfect RV?
-          </h2>
-          <p className="text-white/60 text-lg mb-10 leading-relaxed">
-            Browse live dealer inventory, or get a free Match Report — no account needed.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/match">
-              <button
-                onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "final_cta" } })}
-                className="bg-[#00CED1] text-[#0B1117] px-10 py-4 rounded font-bold text-lg glow-cyan active:scale-95 transition-all"
-              >
-                Find My Perfect RV
-              </button>
-            </Link>
-            <Link href="/browse">
-              <button className="px-10 py-4 rounded border border-white/15 bg-white/5 text-white font-medium text-lg hover:bg-white/10 transition-colors">
-                Browse RVs
-              </button>
-            </Link>
+          <div className="rounded-3xl bg-[#040B12] border border-white/10 px-6 sm:px-8 py-2">
+            {FAQS.map((faq) => (
+              <FAQItem key={faq.question} question={faq.question} answer={faq.answer} />
+            ))}
           </div>
         </div>
       </section>

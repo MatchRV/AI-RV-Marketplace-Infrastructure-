@@ -2,12 +2,18 @@ import { Link } from "wouter";
 import { SiteLayout } from "@/components/site/site-layout";
 import { SEO } from "@/components/seo";
 import { Icon } from "@/components/site/icon";
-import { DEALER_ORIGIN, currentSite } from "@/lib/site-host";
+import { currentSite } from "@/lib/site-host";
 
 export function About() {
   const dealer = currentSite() === "dealer";
   return <SiteLayout>
-    <SEO title="About MatchRV — Built from Experience. Built by Jonathan." description="Jonathan Kitchel founded MatchRV after eight years in the RV industry to help dealerships prepare their inventory for AI-powered discovery." canonical="/about"/>
+    <SEO
+      title={dealer ? "About MatchRV — Built from Experience. Built by Jonathan." : "About MatchRV — Honest, AI-Powered RV Shopping"}
+      description={dealer
+        ? "Jonathan Kitchel founded MatchRV after eight years in the RV industry to help dealerships prepare their inventory for AI-powered discovery."
+        : "Jonathan Kitchel built MatchRV after eight years in the RV industry so shoppers can search real dealer inventory in plain words, verify tow fit, and compare RVs without guesswork."}
+      canonical="/about"
+    />
     <section className="page-hero page-hero--split" aria-labelledby="page-title">
       <div className="page-hero__bg" aria-hidden="true">
         <div className="grain"></div>
@@ -24,8 +30,8 @@ export function About() {
               </>
             ) : (
               <>
-                <Link className="btn btn--primary btn--lg" href="/match">Get a Match Report <Icon name="arrow"/></Link>
-                <a className="btn btn--ghost btn--lg" href={DEALER_ORIGIN}>For dealerships</a>
+                <Link className="btn btn--primary btn--lg" href="/swipe">Start swiping RVs <Icon name="arrow"/></Link>
+                <Link className="btn btn--ghost btn--lg" href="/shop">Browse inventory</Link>
               </>
             )}
           </div>

@@ -101,10 +101,12 @@ ${urls.join("\n")}
 `;
 }
 
-/** State and state × type × price shopping hubs (see inventory-hubs.ts). */
+/** State directory (/rvs) and state × type × price shopping hubs (see inventory-hubs.ts). */
 export function renderHubSitemap(): string {
   const lastmod = snapshotDay();
-  const urls = listHubUrls().map(
+  const hubUrls = listHubUrls();
+  const allUrls = hubUrls.length > 0 ? [`${SITE}/rvs`, ...hubUrls] : hubUrls;
+  const urls = allUrls.map(
     (loc) => `  <url>
     <loc>${escapeXml(loc)}</loc>
     <lastmod>${lastmod}</lastmod>

@@ -22,7 +22,7 @@ import {
   renderHubSitemap,
 } from "./lib/sitemap";
 import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
-import { hubPageData, parseHubPath, renderHubPage } from "./lib/inventory-hubs";
+import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPage } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
 import { renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
@@ -281,7 +281,7 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 /** Paths that answer when DISABLE_DB=1. The write-freeze route must stay up in that mode. */
 export function apiPathAllowedWithoutDatabase(method: string, path: string): boolean {
   if (path === "/admin/data-dir") return true;
-  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution)(\/|$)/.test(path)) return true;
+  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs)(\/|$)/.test(path)) return true;
   if (method === "POST" && (path === "/funnel/events" || path === "/analytics/event" || path === "/analytics/product" || path === "/dealer-tools/quick-report" || path === "/dealer-tools/quick-report/email")) return true;
   if (method === "GET" && (path === "/dealer-tools/quick-report/status" || path.startsWith("/dealer-tools/quick-report/pdf/"))) return true;
   return false;
@@ -431,7 +431,7 @@ app.get(/^\/listing\/(.+)$/, (req: Request, res: Response, next: NextFunction) =
   sendMarkdown(res, 200, renderListingMarkdown(unit), listingCanonicalUrl(unit.id));
 });
 
-app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response, next: NextFunction) => {
+app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction) => {
   const variant = req.path.endsWith(".md");
   if (!variant && !prefersMarkdown(req.get("accept"))) {
     res.vary("Accept");
@@ -439,6 +439,20 @@ app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response, next: NextFunction) => {
     return;
   }
   const path = variant ? req.path.slice(0, -3) : req.path;
+  if (path === "/rvs" || path === "/rvs/") {
+    try {
+      const md = renderHubDirectoryMarkdown();
+      if (!md) {
+        sendMarkdown(res, 404, renderNotFoundMarkdown("page"), null);
+        return;
+      }
+      sendMarkdown(res, 200, md, "https://matchrv.com/rvs");
+    } catch (err) {
+      console.error("[hubs-md] directory failed:", err);
+      res.status(503).vary("Accept").type("text/plain").send("temporarily unavailable");
+    }
+    return;
+  }
   const rawPage = typeof req.query.page === "string" ? req.query.page : undefined;
   const page = rawPage === undefined ? 1 : /^[1-9]\d{0,3}$/.test(rawPage) ? Number(rawPage) : NaN;
   try {
@@ -454,11 +468,30 @@ app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
-// Shopping hubs (/rvs/{state}[/{type}[/under-{price}]]): server-rendered,
-// standalone HTML. A known hub shape with too few units is a real 404.
+// Shopping hubs (/rvs directory and /rvs/{state}[/{type}[/under-{price}]]):
+// server-rendered standalone HTML. A known hub shape with too few units is a real 404.
 const HUB_NOT_FOUND =
-  '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found | MatchRV</title><p>No listings here yet. <a href="/shop">Shop RVs on MatchRV</a>.</p>';
+  '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found | MatchRV</title><p>No listings here yet. <a href="/rvs">Browse active states</a> or <a href="/shop">shop RVs on MatchRV</a>.</p>';
 app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response) => {
+  if (req.path === "/rvs/") {
+    res.redirect(301, "/rvs");
+    return;
+  }
+  if (req.path === "/rvs") {
+    try {
+      const html = renderHubDirectory();
+      if (!html) {
+        res.status(404).type("html").send(HUB_NOT_FOUND);
+        return;
+      }
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.type("html").send(html);
+    } catch (err) {
+      console.error("[hubs] directory render failed:", err);
+      res.status(503).type("text/plain").send("temporarily unavailable");
+    }
+    return;
+  }
   // The SPA has no /rvs routes, so anything that isn't a hub is a real 404
   // rather than the shell's soft 404.
   if (!parseHubPath(req.path)) {
@@ -515,10 +548,21 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
   // The dealer visibility homepage works with both database and snapshot deployments.
   app.use(express.static(webDist, { maxAge: "1h", index: false }));
 
-  const liveCountPaths = new Set(["/", "/shop", "/mcp-setup"]);
+  const liveCountPaths = new Set([
+    "/",
+    "/shop",
+    "/mcp-setup",
+    "/rvs-for-sale",
+    "/travel-trailers-for-sale",
+    "/fifth-wheels-for-sale",
+    "/class-a-rvs-for-sale",
+    "/class-b-rvs-for-sale",
+    "/class-c-rvs-for-sale",
+    "/toy-haulers-for-sale",
+  ]);
   app.get(/^\/(?!api\/).*/, async (req: Request, res: Response) => {
     const sendPage = async (html: string, status = 200) => {
-      res.setHeader("Vary", "Host");
+      res.vary("Host");
       if (liveCountPaths.has(req.path)) res.setHeader("Cache-Control", "public, max-age=60");
       const body = await withLiveInventory(html);
       res.status(status).type("html").send(body);

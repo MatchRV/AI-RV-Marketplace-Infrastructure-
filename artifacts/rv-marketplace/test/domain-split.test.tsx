@@ -7,7 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "../src/contexts/auth-context";
 import { Home } from "../src/pages/home";
 import { Shop } from "../src/pages/shop";
-import { migrationTarget } from "../src/lib/site-host";
+import { DealerHome } from "../src/pages/dealer-home";
+import { migrationTarget, setPrerenderSite } from "../src/lib/site-host";
 
 function render(node: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -32,23 +33,46 @@ describe("consumer and dealer host routing", () => {
     expect(migrationTarget("dealer.matchrv.local", "/", "")).toBeNull();
   });
 
-  it("renders a shopper homepage with a live-count placeholder and no dealer snapshot pitch", () => {
-    const html = render(<Home />);
-    expect(html).toContain("Search in your own words");
-    expect(html).toContain("Ask the dealer");
-    expect(html).toContain('data-rv-count="total"');
-    expect(html).toContain("https://matchrv.com/");
-    expect(html).toContain("https://dealer.matchrv.com/");
-    expect(html).not.toContain("Get my free snapshot");
-    expect(html).not.toContain("129,000");
-    expect(html).not.toContain("$599");
-    expect(html).not.toContain("$1,499");
+  it("renders a shopper homepage with interactive app sneak peek, live-count placeholder, and subtle footer-only dealer link", () => {
+    setPrerenderSite("consumer");
+    try {
+      const html = render(<Home />);
+      expect(html).toContain("Search in your own words");
+      expect(html).toContain("Ask the dealer");
+      expect(html).toContain("MatchRV App · Interactive Sneak Peek");
+      expect(html).toContain('data-rv-count="total"');
+      expect(html).toContain("https://matchrv.com/");
+      expect(html).toContain("https://dealer.matchrv.com/");
+      expect(html).toContain('href="/rvs"');
+      expect(html).not.toContain("Get my free snapshot");
+      expect(html).not.toContain("129,000");
+      expect(html).not.toContain("$599");
+      expect(html).not.toContain("$1,499");
+    } finally {
+      setPrerenderSite(null);
+    }
+  });
+
+  it("keeps dealer.matchrv.com purely dealer-focused with only a subtle footer shopper link", () => {
+    setPrerenderSite("dealer");
+    try {
+      const html = render(<DealerHome />);
+      expect(html).toContain("AI visibility for RV dealerships");
+      expect(html).toContain("Dealer Resources");
+      expect(html).not.toContain("Shopping for an RV?");
+      expect(html).not.toContain(">Shop RVs<");
+      expect(html).toContain("Shopper site");
+      expect(html).toContain("https://matchrv.com/");
+    } finally {
+      setPrerenderSite(null);
+    }
   });
 
   it("keeps /shop on shopping, not dealer-infrastructure marketing", () => {
     const html = render(<Shop />);
     expect(html).toContain("Swipe to find");
     expect(html).toContain('href="/swipe"');
+    expect(html).toContain('href="/rvs"');
     expect(html).toContain('data-rv-count="travel_trailer"');
     expect(html).not.toContain("inventory infrastructure");
     expect(html).not.toContain("129,000");

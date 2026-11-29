@@ -201,7 +201,7 @@ const catalogCache = perSnapshot((inv) => {
   const screened = getScreenedInventory();
   const eligible = screened.units.filter(deckEligible);
   return {
-    snapshotVersion: inv.version ?? "unknown",
+    snapshotVersion: inv.snapshot.builtAt || "unknown",
     eligible,
     lists: new Map<string, CatalogRow[]>(),
   };

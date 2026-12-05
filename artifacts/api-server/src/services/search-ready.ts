@@ -2,11 +2,19 @@ import { runSearch, type CanonicalUnit, type Constraints, type Fact } from "@wor
 import { getInventory, perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 
+/** Price: the dealer's own published number only. A manufacturer spec is never a price. */
 const published = (fact: Fact<number>) => fact.value !== null && fact.value > 0 && (fact.source === "dealer_listing" || fact.source === "derived_text");
+/**
+ * Spec fields (length, sleeps, weights): the dealer's published value, or a manufacturer_spec fact for the exact
+ * year + series + floorplan that carries its own sourceUrl. Computed, model-code, learned and unsourced values
+ * still do not count.
+ */
+const publishedSpec = (fact: Fact<number>) =>
+  published(fact) || (fact.value !== null && fact.value > 0 && fact.source === "manufacturer_spec" && !!fact.sourceUrl);
 /** Motorhomes are not towables. A missing GVWR/dry weight stays unknown; it does not hide the coach. */
 const MOTORHOME_TYPES = new Set(["class_a", "class_b", "class_c"]);
 export const SEARCHABLE_UNITS_NOTE =
-  "In-page WebMCP search_inventory only: a published price, length, sleeps, and photo, plus a published weight on towables. A motorhome is not withheld only because that weight is unpublished. This count is not the listing total and not the ChatGPT search_rvs corpus.";
+  "In-page WebMCP search_inventory only: a published price, length, sleeps, and photo, plus a published weight on towables. Length, sleeps and weight count when the dealer published them or the manufacturer's own source-linked spec for the exact floorplan states them; price is always the dealer's. A motorhome is not withheld only because that weight is unpublished. This count is not the listing total and not the ChatGPT search_rvs corpus.";
 export function usablePhotoUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -20,8 +28,8 @@ export function usablePhotoUrl(value: string): boolean {
 export function isSearchReady(unit: CanonicalUnit): boolean {
   return unit.status === "available" && unit.year > 1980 &&
     !!unit.make && !!unit.model && !/unknown|unspecified/i.test(`${unit.make} ${unit.model}`) &&
-    published(unit.priceUsd) && published(unit.lengthFt) && published(unit.sleeps) &&
-    (MOTORHOME_TYPES.has(unit.rvType) || published(unit.gvwrLbs) || published(unit.dryWeightLbs)) &&
+    published(unit.priceUsd) && publishedSpec(unit.lengthFt) && publishedSpec(unit.sleeps) &&
+    (MOTORHOME_TYPES.has(unit.rvType) || publishedSpec(unit.gvwrLbs) || publishedSpec(unit.dryWeightLbs)) &&
     !!unit.dealer.name && !!unit.dealer.city && !!unit.dealer.state &&
     unit.images.some(usablePhotoUrl);
 }

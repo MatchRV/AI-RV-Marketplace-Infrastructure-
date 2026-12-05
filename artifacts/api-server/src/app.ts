@@ -327,6 +327,31 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.redirect(301, target);
 });
 
+// ── Buyer app at /app ───────────────────────────────────────────────────────
+// The MatchRV phone app (MatchRV/MatchRV-APP, Expo) exported for the web, so
+// buyers can use the exact app in a browser before the store launch. The files
+// in artifacts/api-server/buyer-app are a build output: regenerate them with
+// scripts/sync-buyer-app.sh, never edit them by hand. Served from matchrv.com so
+// the app's calls to /mcp are same-origin. Kept out of search indexes like the
+// /swipe pilot until launch.
+const buyerAppDir = resolvePath(import.meta.dirname, "../buyer-app");
+const buyerAppIndex = resolvePath(buyerAppDir, "index.html");
+if (existsSync(buyerAppIndex)) {
+  app.use("/app", (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
+  // Hashed bundles never change, so they can be cached for a long time.
+  app.use("/app/_expo", express.static(resolvePath(buyerAppDir, "_expo"), { maxAge: "365d", immutable: true, index: false }));
+  app.use("/app/assets", express.static(resolvePath(buyerAppDir, "assets"), { maxAge: "365d", immutable: true, index: false }));
+  app.use("/app", express.static(buyerAppDir, { maxAge: "1h", index: false }));
+  // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
+  app.get(/^\/app(\/.*)?$/, (_req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(buyerAppIndex);
+  });
+}
+
 // ── Dynamic sitemaps (must be registered BEFORE express.static so a leftover
 //    public/sitemap.xml cannot shadow them) ─────────────────────────────────
 app.get("/sitemap.xml", (req: Request, res: Response) => {

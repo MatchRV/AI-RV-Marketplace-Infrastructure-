@@ -34,6 +34,23 @@ describe("search readiness gate", () => {
     expect(llms).not.toContain("84,000");
     expect(llms).toContain("not the ChatGPT corpus");
   });
+  it("counts a source-linked manufacturer_spec fact for specs but never for price", () => {
+    const unit = readyUnits()[0];
+    const none = { value: null, source: null, confidence: null } as const;
+    const spec = (value: number, sourceUrl?: string) => ({ value, source: "manufacturer_spec" as const, confidence: "high" as const, ...(sourceUrl ? { sourceUrl } : {}) });
+    const url = "https://www.example-maker.com/brochures/2026-series.pdf";
+    // Dealer omitted length, sleeps and weights; sourced manufacturer specs fill them.
+    const filled = { ...unit, rvType: "travel_trailer" as const, lengthFt: spec(28, url), sleeps: spec(6, url), gvwrLbs: spec(7600, url), dryWeightLbs: none };
+    expect(isSearchReady(filled)).toBe(true);
+    // The same facts without a sourceUrl do not count.
+    expect(isSearchReady({ ...filled, lengthFt: spec(28) })).toBe(false);
+    expect(isSearchReady({ ...filled, sleeps: spec(6) })).toBe(false);
+    expect(isSearchReady({ ...filled, gvwrLbs: spec(7600), dryWeightLbs: none })).toBe(false);
+    // Price is never satisfied by a manufacturer spec.
+    expect(isSearchReady({ ...filled, priceUsd: spec(35000, url) })).toBe(false);
+    // Other non-dealer sources still do not count.
+    expect(isSearchReady({ ...filled, lengthFt: { value: 28, source: "derived_model_code", confidence: "low", sourceUrl: url } })).toBe(false);
+  });
   it("shows a Class A near Tacoma when its weight was never published", async () => {
     const base = readyUnits()[0];
     const noWeight = { value: null, source: null, confidence: null } as const;

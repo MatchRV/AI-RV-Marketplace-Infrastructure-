@@ -24,6 +24,7 @@ const DEALER_PATHS = new Set([
   "/book",
   "/dealer-tools",
   "/dealer-visibility",
+  "/dealers",
   "/dealers/login",
   "/dealers/chatgpt-advertising",
 ]);

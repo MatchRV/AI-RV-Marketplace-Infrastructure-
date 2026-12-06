@@ -74,7 +74,7 @@ export function DealerLogin() {
       <SEO
         title="Dealer Login - MatchRV"
         description="Sign in to the MatchRV dealer portal to manage leads, quotes, CRM routing, and performance reporting."
-        canonical="https://matchrv.com/dealers/login"
+        canonical="/dealers/login"
       />
       <section className="min-h-[calc(100vh-80px)] bg-[#f4fbfa] px-4 py-10 sm:px-6 lg:px-8">
         <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-start">

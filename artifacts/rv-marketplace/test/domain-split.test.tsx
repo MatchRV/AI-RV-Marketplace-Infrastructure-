@@ -30,6 +30,8 @@ describe("consumer and dealer host routing", () => {
     expect(migrationTarget("matchrv.com", "/mcp", "")).toBeNull();
     expect(migrationTarget("dealer.matchrv.com", "/api/out", "?unit=1")).toBeNull();
     expect(migrationTarget("localhost", "/lotai", "")).toBeNull();
+    expect(migrationTarget("dealer.matchrv.com", "/dealers", "")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/dealers", "")).toBe("https://dealer.matchrv.com/dealers");
     expect(migrationTarget("dealer.matchrv.local", "/", "")).toBeNull();
   });
 

@@ -517,7 +517,7 @@ export function MatchReport() {
                 <div className="text-sm text-[#3b4949] mt-1">Have questions about your picks or anything RV-related? Ask away.</div>
               </button>
             </Link>
-            <Link href="/browse">
+            <Link href="/shop">
               <button className="w-full h-full bg-white border border-[#E2E8F0] rounded-2xl p-6 text-left hover:border-[#0B1117] transition-colors">
                 <ArrowRight className="w-6 h-6 text-[#0B1117] mb-3" />
                 <div className="font-bold text-[#161d1d]">Browse all inventory</div>

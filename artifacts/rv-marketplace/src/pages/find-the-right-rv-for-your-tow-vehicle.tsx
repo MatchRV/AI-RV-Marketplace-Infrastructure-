@@ -287,8 +287,8 @@ export function FindTheRightRvForYourTowVehicle() {
             {[
               { href: "/guides", title: "First-time RV buyer guide", blurb: "Beginner-friendly help choosing the right RV type and avoiding costly mistakes." },
               { href: "/tow-guide", title: "Tow vehicle compatibility", blurb: "Check what your truck or SUV can safely tow before you shop." },
-              { href: "/browse", title: "Browse RVs that match your truck", blurb: "Explore travel trailers and RVs that fit your towing capacity and budget." },
-              { href: "/dealers", title: "Washington RV dealers", blurb: "See how MatchRV connects dealers with better-qualified buyers." },
+              { href: "/shop", title: "Browse RVs that match your truck", blurb: "Explore travel trailers and RVs that fit your towing capacity and budget." },
+              { href: "/rv-dealers", title: "RV dealers on MatchRV", blurb: "See the dealerships whose inventory you can search on MatchRV." },
             ].map((l) => (
               <Link
                 key={l.href}

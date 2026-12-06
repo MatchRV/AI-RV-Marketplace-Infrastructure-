@@ -117,7 +117,7 @@ export function TowGuide() {
           </section>
 
           <div className="text-center">
-            <Link href="/browse?type=travel_trailer">
+            <Link href="/shop">
               <Button size="lg" className="gap-2">
                 Browse Towable RVs <ArrowRight className="w-4 h-4" />
               </Button>

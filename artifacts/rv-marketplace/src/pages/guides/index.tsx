@@ -141,7 +141,7 @@ export function GuidesIndex() {
           <h2 className="font-display font-black text-2xl text-[#161d1d] mb-3">Ready to start shopping?</h2>
           <p className="text-[#3b4949] text-sm mb-6 max-w-md mx-auto">Browse our full inventory with AI-powered deal scoring on every listing. Find your perfect RV at the right price.</p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link href="/browse">
+            <Link href="/shop">
               <button className="bg-[#0B1117] text-white px-7 py-3.5 rounded-2xl font-bold text-sm hover:bg-[#002829] transition-colors">
                 Browse All RVs
               </button>

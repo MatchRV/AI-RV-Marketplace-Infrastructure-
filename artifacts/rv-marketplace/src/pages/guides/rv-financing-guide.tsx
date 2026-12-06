@@ -149,7 +149,7 @@ export function RvFinancingGuide() {
           <h2 className="font-display font-black text-2xl mb-3">Find an RV worth financing</h2>
           <p className="text-white/80 mb-6">Use MatchRV's AI deal scoring to find listings priced below market value — so you're financing the right amount from the start.</p>
           <div className="flex flex-col sm:flex-row gap-3">
-            <Link href="/browse">
+            <Link href="/shop">
               <button className="bg-white text-[#0B1117] px-7 py-3.5 rounded-2xl font-black text-sm hover:bg-[#eef5f4] transition-colors inline-flex items-center gap-2">
                 Browse All RVs <ArrowRight className="w-4 h-4" />
               </button>

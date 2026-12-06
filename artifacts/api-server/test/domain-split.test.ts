@@ -44,6 +44,13 @@ describe("host migration targets", () => {
     );
   });
 
+  it("keeps the dealer portal and its login on the dealer host so sign-in does not bounce between hosts", () => {
+    expect(migrationTarget("dealer.matchrv.com", "/dealers", "")).toBeNull();
+    expect(migrationTarget("dealer.matchrv.com", "/dealers/login", "")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/dealers", "")).toBe("https://dealer.matchrv.com/dealers");
+    expect(migrationTarget("matchrv.com", "/rv-dealers", "")).toBeNull();
+  });
+
   it("sends inventory and shopper pages from the dealer host back to the apex", () => {
     expect(migrationTarget("dealer.matchrv.com", "/listing/vin:TESTVIN123456789", "?utm=1")).toBe(
       "https://matchrv.com/listing/vin:TESTVIN123456789?utm=1",

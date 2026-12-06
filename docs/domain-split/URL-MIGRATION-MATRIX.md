@@ -44,6 +44,7 @@ A request for those listing or hub paths on `dealer.matchrv.com` 301s to the sam
 | `/dealer-tools` | `https://dealer.matchrv.com/dealer-tools` | 301 |
 | `/dealer-visibility` | `https://dealer.matchrv.com/dealer-visibility` | 301 |
 | `/dealers/chatgpt-advertising` | `https://dealer.matchrv.com/dealers/chatgpt-advertising` | 301 |
+| `/dealers` (dealer portal, signed-in demo) | `https://dealer.matchrv.com/dealers` | 301 |
 | `/dealers/login` | `https://dealer.matchrv.com/dealers/login` | 301 |
 | `/dealer-login` | `https://dealer.matchrv.com/dealers/login` | 301 |
 | `/dealers/ai` | `https://dealer.matchrv.com/for-dealers` | 301 |
@@ -82,7 +83,7 @@ These 301 from `dealer.matchrv.com` to `https://matchrv.com` plus the same path 
 | `/rvs-for-sale`, `/travel-trailers-for-sale`, `/fifth-wheels-for-sale`, `/class-a-rvs-for-sale`, `/class-b-rvs-for-sale`, `/class-c-rvs-for-sale`, `/toy-haulers-for-sale` | stays |
 | `/rv/*` legacy paths | 301 to the matching `*-for-sale` path on the same host |
 | `/rv-dealers` | stays |
-| `/dealers` | stays (directory). Child paths in the dealer table above do not. |
+| `/rv-dealers` (the shopper dealer directory) | stays. `/dealers` is the dealer portal and moved to the dealer host. |
 | `/account`, `/saved`, `/searches`, `/alerts`, `/messages`, `/admin` | stays |
 | `/sign-in`, `/sign-up` | stays |
 | `/trips`, `/trips/:id`, `/ar` | stays |

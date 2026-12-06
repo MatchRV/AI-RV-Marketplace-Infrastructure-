@@ -349,7 +349,7 @@ export function ListingDetail() {
               <ArrowLeft className="w-4 h-4" /> Go Back
             </button>
             <a
-              href="/browse"
+              href="/shop"
               className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#0B1117] text-white font-bold text-sm hover:bg-[#002829] transition-colors"
             >
               Browse All RVs

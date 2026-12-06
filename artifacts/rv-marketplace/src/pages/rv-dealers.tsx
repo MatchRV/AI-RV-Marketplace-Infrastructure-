@@ -97,7 +97,7 @@ export function RvDealers() {
             <p className="text-[#3b4949] text-base leading-relaxed mb-6">
               Every listing is processed through our AI deal scoring engine, which compares each unit's price against recent comparable sales in the same region. This means buyers always know whether they're looking at a great deal, a fair price, or an overpriced unit — before they ever contact a dealer.
             </p>
-            <Link href="/browse">
+            <Link href="/shop">
               <button className="inline-flex items-center gap-2 bg-[#0B1117] text-white px-6 py-3.5 rounded-2xl font-bold text-sm hover:bg-[#002829] transition-colors">
                 Search All Dealer Inventory <ArrowRight className="w-4 h-4" />
               </button>
@@ -129,7 +129,7 @@ export function RvDealers() {
               Get your inventory in front of serious RV buyers. MatchRV delivers qualified, intent-driven traffic from buyers who are actively searching — not just browsing. Join our dealer network to list your inventory, access buyer insights, and grow your leads.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
-              <Link href="/dealers">
+              <Link href="/for-dealers">
                 <button className="bg-white text-[#924c00] px-7 py-3.5 rounded-2xl font-black text-sm hover:bg-[#fff8f0] transition-colors">
                   Learn About Dealer Tools
                 </button>

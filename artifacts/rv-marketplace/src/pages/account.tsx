@@ -419,7 +419,7 @@ export function Account() {
               Start saving listings, setting price alerts, and building trip plans. It all lives here.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
-              <Link href="/browse">
+              <Link href="/shop">
                 <Button size="sm">Browse RVs</Button>
               </Link>
               <Link href="/trips">

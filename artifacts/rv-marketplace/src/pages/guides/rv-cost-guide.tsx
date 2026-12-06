@@ -356,7 +356,7 @@ export function RvCostGuide() {
                 Get Your Free Match Report — It's Free <ArrowRight className="w-4 h-4" />
               </button>
             </Link>
-            <Link href="/browse">
+            <Link href="/shop">
               <button className="border-2 border-white/50 text-white px-7 py-3.5 rounded-2xl font-bold text-sm hover:border-white hover:bg-white/10 transition-colors">
                 Browse All RVs
               </button>

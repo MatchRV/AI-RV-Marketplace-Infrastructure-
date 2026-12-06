@@ -282,7 +282,8 @@ export function Dealers() {
       <SEO
         title="Dealer Portal - MatchRV Lead Management"
         description="MatchRV dealer portal for lead management, performance reporting, CRM integration, and billing."
-        canonical="https://matchrv.com/dealers"
+        canonical="/dealers"
+        noIndex
       />
       <div className="flex min-h-[calc(100vh-80px)] bg-[#f4fbfa]">
         <DealerSidebar

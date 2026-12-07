@@ -11,6 +11,7 @@ import { matchRvMcpV1NodeHandler } from "./mcp-v1";
 import { getMcpDocsHtml } from "./lib/mcp-docs";
 import opsLeadsPage from "./routes/ops-leads-page";
 import leadPages from "./routes/lead-pages";
+import formLeadsRouter from "./routes/form-leads";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { injectListingIntoShell } from "./lib/listing-seo";
@@ -290,6 +291,9 @@ export function apiPathAllowedWithoutDatabase(method: string, path: string): boo
 }
 
 if (DB_MODE === "none") {
+  // Website lead forms keep working without a database: saved to the data disk and pushed to ops
+  // (routes/form-leads.ts). Must stay ahead of the 503 guard below.
+  app.use("/api", formLeadsRouter);
   // listings + search/filters: served from inventory snapshot when DB is off
   // (see routes/listings.ts + services/snapshot-listings.ts).
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {

@@ -73,6 +73,13 @@ verify() { # port
   check "$p" dealer.matchrv.com /book 200 || bad=1
   check "$p" dealer.matchrv.com /for-dealers 200 || bad=1
   check "$p" dealer.matchrv.com /shop 301 https://matchrv.com/shop || bad=1
+  # Lead forms must be live (400 for an empty form saves nothing; 503 means leads are being dropped).
+  local lf code
+  # (/api/leads has no required fields, so any probe would be saved as a lead; it is covered by tests instead.)
+  for lf in /api/contact /api/match-report/lead /api/sell /api/price-alerts; do
+    code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' -X POST -H 'Host: dealer.matchrv.com' -H 'Content-Type: application/json' -d '{"probe":true}' "http://127.0.0.1:$p$lf") || true
+    if [ "$code" = "400" ]; then echo "ok   dealer.matchrv.com$lf empty form -> 400"; else echo "FAIL dealer.matchrv.com$lf empty form -> $code (want 400)"; bad=1; fi
+  done
   # MCP: initialize must answer on the apex, not redirect.
   local mcp
   mcp=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'Host: matchrv.com' -H 'Content-Type: application/json' \

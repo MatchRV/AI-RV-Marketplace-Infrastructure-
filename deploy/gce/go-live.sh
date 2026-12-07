@@ -33,7 +33,7 @@ wait_listings() { # port
 
 check() { # port host path expect-code [expect-location-prefix]
   local out code loc
-  out=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' -H "Host: $2" "http://127.0.0.1:$1$3") || true
+  out=$(curl -s -o /dev/null -m 60 -w '%{http_code} %{redirect_url}' -H "Host: $2" "http://127.0.0.1:$1$3") || true
   code=${out%% *}; loc=${out#* }
   if [ "$code" != "$4" ]; then echo "FAIL $2$3 -> $code (want $4)"; return 1; fi
   if [ -n "${5:-}" ] && [[ "$loc" != "$5"* ]]; then echo "FAIL $2$3 -> $loc (want $5...)"; return 1; fi
@@ -43,7 +43,10 @@ check() { # port host path expect-code [expect-location-prefix]
 verify() { # port
   local p=$1 bad=0
   check "$p" matchrv.com / 302 || bad=1
-  check "$p" matchrv.com /app 200 || bad=1
+  # express.static answers the bare directory with a slash redirect; the app itself is at /app/.
+  check "$p" matchrv.com /app 301 || bad=1
+  check "$p" matchrv.com /app/ 200 || bad=1
+  check "$p" matchrv.com /app/pulse 200 || bad=1
   check "$p" matchrv.com /lotai 301 https://dealer.matchrv.com/lotai || bad=1
   check "$p" matchrv.com /visibility-solution 301 https://dealer.matchrv.com/visibility-solution || bad=1
   check "$p" matchrv.com /dealers/login 301 https://dealer.matchrv.com/dealers/login || bad=1

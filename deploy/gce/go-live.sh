@@ -114,7 +114,8 @@ case "${1:-}" in
   caddy)
     cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.pre-dealer-split"
     # Keep the ACME contact already on the server instead of committing it to git.
-    EMAIL=$(awk '/^\s*email /{print $2; exit}' /etc/caddy/Caddyfile)
+    EMAIL=$(awk '$1 == "email" { print $2; exit }' /etc/caddy/Caddyfile)
+    [ -n "$EMAIL" ] || die "no ACME email in the current Caddyfile"
     sed "s|{\$ACME_EMAIL}|${EMAIL}|" "$HERE/Caddyfile" > /etc/caddy/Caddyfile.next
     caddy validate --config /etc/caddy/Caddyfile.next --adapter caddyfile
     mv -f /etc/caddy/Caddyfile.next /etc/caddy/Caddyfile

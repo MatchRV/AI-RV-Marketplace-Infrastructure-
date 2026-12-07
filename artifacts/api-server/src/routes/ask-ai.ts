@@ -77,7 +77,7 @@ export async function parseShopperQueryWithGemini(
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
-  const model = opts.model ?? process.env.GEMINI_ASK_AI_MODEL ?? process.env.GEMINI_OUTFITTER_MODEL ?? "gemini-2.5-flash";
+  const model = opts.model ?? process.env.GEMINI_ASK_AI_MODEL ?? process.env.GEMINI_OUTFITTER_MODEL ?? "gemini-3.5-flash-lite";
   const fetchImpl = opts.fetchImpl ?? fetch;
 
   const response = await fetchImpl(

@@ -362,7 +362,8 @@ export function buildMarketReport(condition: ConditionFilter) {
     history_built_at: history?.builtAt ?? null,
     tracking_since: history?.trackingSince ?? null,
     methodology: {
-      lane: "Dealer asking prices from MatchRV's live inventory. No verified sale prices yet.",
+      lane:
+        "Dealer asking prices from MatchRV's live inventory, including units a dealer marks sale-pending (their asking price still stands); sold and removed units are left out. No verified sale prices yet.",
       k_anonymity_rule: `Verified closing prices appear only once at least ${K_ANONYMITY_MIN_DEALERS} different dealers contribute them. Today none do.`,
       anti_gaming:
         "Days listed count from the first day MatchRV saw the unit (by VIN when the dealer lists one), so a new stock number does not reset it. Tracking began on the tracking-since date, so older units show at least that many days.",

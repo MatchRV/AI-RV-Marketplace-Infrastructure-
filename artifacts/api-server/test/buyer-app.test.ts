@@ -53,10 +53,10 @@ function hit(path: string, host: string): Promise<{ status: number; location?: s
 }
 
 describe("matchrv.com/ opens the shopper app", () => {
-  it("302s the consumer homepage to /app, keeping the query string", async () => {
+  it("302s the consumer homepage straight to /app/, keeping the query string", async () => {
     const res = await hit("/?utm_source=test", "matchrv.com");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("/app?utm_source=test");
+    expect(res.location).toBe("/app/?utm_source=test");
     expect((await hit("/", "www.matchrv.com")).status).toBe(302);
   });
 

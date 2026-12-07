@@ -367,7 +367,8 @@ if (existsSync(buyerAppIndex)) {
       return;
     }
     res.setHeader("Cache-Control", "no-store");
-    res.redirect(302, `/app${requestSearch(req)}`);
+    // Straight to /app/ — /app itself answers with a slash redirect, which would cost a second hop.
+    res.redirect(302, `/app/${requestSearch(req)}`);
   });
   app.use("/app", (req: Request, res: Response, next: NextFunction) => {
     // The entry page is the homepage now, so it is indexable; inner app screens are not.

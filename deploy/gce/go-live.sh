@@ -42,7 +42,7 @@ check() { # port host path expect-code [expect-location-prefix]
 
 verify() { # port
   local p=$1 bad=0
-  check "$p" matchrv.com / 302 || bad=1
+  check "$p" matchrv.com / 302 "http://127.0.0.1:$p/app/" || bad=1
   # express.static answers the bare directory with a slash redirect; the app itself is at /app/.
   check "$p" matchrv.com /app 301 || bad=1
   check "$p" matchrv.com /app/ 200 || bad=1
@@ -86,8 +86,22 @@ case "${1:-}" in
     SHA=${2:?sha}; REL=$ROOT/releases/$SHA
     [ -d "$REL" ] || die "stage $SHA first"
     systemctl stop matchrv-smoke 2>/dev/null || true
-    # EnvironmentFile= beats Environment=, so the port override goes in a second, later file.
-    printf 'PORT=10002\nPULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz\n' > /run/matchrv-smoke.env
+    # The smoke copy needs ~1.5 GB next to the live process; on this 4 GB VM an OOM here
+    # could take the live site down with it, so refuse to start when memory is short.
+    AVAIL_MB=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    [ "$AVAIL_MB" -ge "${SMOKE_MIN_FREE_MB:-2000}" ] || die "only ${AVAIL_MB} MB available (need ${SMOKE_MIN_FREE_MB:-2000}); try again after the inventory restart settles"
+    # EnvironmentFile= beats Environment=, so these overrides go in a second, later file.
+    # The smoke copy must never reach a person: dry-run inquiries, no safety sweep, and every
+    # email/SMS/push/webhook setting blanked (the senders treat empty as "not configured").
+    {
+      printf 'PORT=10002\nPULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz\n'
+      printf 'INQUIRY_DRY_RUN=1\nINQUIRY_SAFETY_SWEEP=0\n'
+      for v in SMTP_HOST SMTP_FROM SMTP_USER SMTP_PASSWORD GMAIL_USER GMAIL_APP_PASSWORD NTFY_TOPIC NTFY_URL \
+               TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER LOTLINK_CRM_WEBHOOK_URL; do
+        printf '%s=\n' "$v"
+      done
+    } > /run/matchrv-smoke.env
+    chmod 600 /run/matchrv-smoke.env
     systemd-run --unit=matchrv-smoke --uid=matchrv --gid=matchrv \
       -p WorkingDirectory="$REL" -p EnvironmentFile=/etc/matchrv/matchrv.env -p EnvironmentFile=/run/matchrv-smoke.env \
       -p MemoryMax=1800M -p ReadOnlyPaths=/var/data -p PrivateTmp=yes -p NoNewPrivileges=yes \

@@ -60,6 +60,15 @@ verify() { # port
   # express.static answers the bare directory with a slash redirect; the app itself is at /app/.
   check "$p" matchrv.com /app 301 || bad=1
   check "$p" matchrv.com /app/ 200 || bad=1
+  # The app's scripts must load from /app/_expo/ (a Windows Git Bash export once rewrote /app into a local path).
+  local app_body app_js
+  app_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/app/") || true
+  app_js=$(grep -o 'src="/app/_expo/static/js/web/entry-[0-9a-f]*\.js"' <<<"$app_body" | head -1 | sed 's/^src="//; s/"$//') || true
+  if [ -n "$app_js" ] && [ "$(curl -s -o /dev/null -m 60 -w '%{http_code}' -H 'Host: matchrv.com' "http://127.0.0.1:$p$app_js")" = "200" ]; then
+    echo "ok   matchrv.com/app/ scripts load ($app_js)"
+  else
+    echo "FAIL matchrv.com/app/ script paths are broken"; bad=1
+  fi
   check "$p" matchrv.com /app/pulse 200 || bad=1
   check "$p" matchrv.com /lotai 301 https://dealer.matchrv.com/lotai || bad=1
   check "$p" matchrv.com /visibility-solution 301 https://dealer.matchrv.com/visibility-solution || bad=1

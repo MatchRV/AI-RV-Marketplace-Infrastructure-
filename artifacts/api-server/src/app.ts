@@ -281,7 +281,8 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 /** Paths that answer when DISABLE_DB=1. The write-freeze route must stay up in that mode. */
 export function apiPathAllowedWithoutDatabase(method: string, path: string): boolean {
   if (path === "/admin/data-dir") return true;
-  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs)(\/|$)/.test(path)) return true;
+  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs|pulse)(\/|$)/.test(path)) return true;
+  if (method === "GET" && /^\/market-pulse\/(health|listings\/match)$/.test(path)) return true;
   if (method === "POST" && (path === "/funnel/events" || path === "/analytics/event" || path === "/analytics/product" || path === "/dealer-tools/quick-report" || path === "/dealer-tools/quick-report/email")) return true;
   if (method === "GET" && (path === "/dealer-tools/quick-report/status" || path.startsWith("/dealer-tools/quick-report/pdf/"))) return true;
   return false;
@@ -336,9 +337,41 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // /swipe pilot until launch.
 const buyerAppDir = resolvePath(import.meta.dirname, "../buyer-app");
 const buyerAppIndex = resolvePath(buyerAppDir, "index.html");
+
+/**
+ * matchrv.com/ opens the shopper app (Jonathan, 2026-12-06). A 302, not a 301,
+ * so going back is one env change: CONSUMER_HOME=site serves the old consumer
+ * homepage again. The dealer host's "/" is never touched.
+ */
+export function consumerHomeIsApp(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.CONSUMER_HOME ?? "app").trim().toLowerCase() !== "site";
+}
+
+/** The app shell with a description and canonical for its entry page, which is now the homepage. */
+let buyerAppEntryHtml: string | null = null;
+function buyerAppEntry(): string {
+  if (buyerAppEntryHtml == null) {
+    const html = readFileSync(buyerAppIndex, "utf8");
+    const head =
+      '<meta name="description" content="Shop RVs from real dealer inventory with MatchRV: search, swipe, compare and see how each asking price stacks up against comparable listings.">' +
+      '<link rel="canonical" href="https://matchrv.com/app">';
+    buyerAppEntryHtml = html.includes('name="description"') ? html : html.replace("</head>", `${head}</head>`);
+  }
+  return buyerAppEntryHtml;
+}
+
 if (existsSync(buyerAppIndex)) {
-  app.use("/app", (_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  app.get("/", (req: Request, res: Response, next: NextFunction) => {
+    if (!consumerHomeIsApp() || requestSite(req) !== "consumer") {
+      next();
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, `/app${requestSearch(req)}`);
+  });
+  app.use("/app", (req: Request, res: Response, next: NextFunction) => {
+    // The entry page is the homepage now, so it is indexable; inner app screens are not.
+    if (!(consumerHomeIsApp() && (req.path === "/" || req.path === ""))) res.setHeader("X-Robots-Tag", "noindex, nofollow");
     next();
   });
   // Hashed bundles never change, so they can be cached for a long time.
@@ -346,8 +379,12 @@ if (existsSync(buyerAppIndex)) {
   app.use("/app/assets", express.static(resolvePath(buyerAppDir, "assets"), { maxAge: "365d", immutable: true, index: false }));
   app.use("/app", express.static(buyerAppDir, { maxAge: "1h", index: false }));
   // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
-  app.get(/^\/app(\/.*)?$/, (_req: Request, res: Response) => {
+  app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
+    if (req.path === "/app" || req.path === "/app/") {
+      res.type("html").send(buyerAppEntry());
+      return;
+    }
     res.sendFile(buyerAppIndex);
   });
 }

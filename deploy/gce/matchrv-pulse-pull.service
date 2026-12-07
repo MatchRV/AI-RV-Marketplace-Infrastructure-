@@ -1,0 +1,12 @@
+[Unit]
+Description=Pull the RV Market Pulse history export into MatchRV (validated, atomic)
+After=network-online.target var-data.mount
+Wants=network-online.target
+RequiresMountsFor=/var/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/node /usr/local/sbin/matchrv-pulse-pull.mjs
+TimeoutStartSec=300
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -141,7 +141,7 @@ function conditionLabel(unit: CanonicalUnit): string {
 }
 
 /** Group key for comparable units: same make, model family and floorplan. */
-export function compKey(unit: CanonicalUnit): string | null {
+export function compKey(unit: Pick<CanonicalUnit, "make" | "model" | "floorplanCode">): string | null {
   const make = norm(unit.make);
   const fp = norm(unit.floorplanCode);
   let model = norm(unit.model);
@@ -353,6 +353,38 @@ function compsFor(unit: CanonicalUnit, idx: Indexes, yearWindow: number): Canoni
   return (idx.groups.get(k) ?? []).filter(
     (c) => c.id !== unit.id && Math.abs(c.year - unit.year) <= yearWindow && !idx.screenIssues.has(c.id) && c.status !== "removed",
   );
+}
+
+/** The listing being compared: a unit in the snapshot, or just its identity when it is not. */
+export type CompSubject = Pick<CanonicalUnit, "make" | "model" | "floorplanCode" | "year" | "condition"> & { id?: string };
+
+/**
+ * Asking-price comparables under the same rule as the listing page's price
+ * context: same make, model family and floorplan, within one model year,
+ * same condition, not withheld by the inventory screen, price not
+ * contradicted by the dealer's own text. Market Pulse uses exactly this set,
+ * so the two never disagree.
+ */
+export function priceComparables(subject: CompSubject): CanonicalUnit[] {
+  if (subject.condition === "unknown") return [];
+  const idx = indexes();
+  const k = compKey(subject);
+  if (!k) return [];
+  return (idx.groups.get(k) ?? []).filter(
+    (c) =>
+      c.id !== subject.id &&
+      Math.abs(c.year - subject.year) <= COMP_YEAR_WINDOW &&
+      c.condition === subject.condition &&
+      c.status !== "removed" &&
+      !idx.screenIssues.has(c.id) &&
+      priceOf(c) != null &&
+      !priceConflictsWithDescription(c),
+  );
+}
+
+/** True when the inventory screen withholds this unit (stale, implausible price, category conflict). */
+export function isScreenedOut(unitId: string): boolean {
+  return indexes().screenIssues.has(unitId);
 }
 
 export function buildPriceContext(unit: CanonicalUnit): PriceContext | null {

@@ -42,7 +42,18 @@ check() { # port host path expect-code [expect-location-prefix]
 
 verify() { # port
   local p=$1 bad=0
-  check "$p" matchrv.com / 302 "http://127.0.0.1:$p/app/" || bad=1
+  # matchrv.com/ depends on CONSUMER_HOME: gateway (default) landing page, app = 302 into /app/, site = old homepage.
+  local home_mode
+  home_mode=$(sed -n 's/^CONSUMER_HOME=//p' /etc/matchrv/matchrv.env | tail -1)
+  case "${home_mode:-gateway}" in
+    app) check "$p" matchrv.com / 302 "http://127.0.0.1:$p/app/" || bad=1 ;;
+    site) check "$p" matchrv.com / 200 || bad=1 ;;
+    *)
+      check "$p" matchrv.com / 200 || bad=1
+      if curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/" | grep -q 'Unlock the New Way'; then echo "ok   matchrv.com/ is the gateway page"; else echo "FAIL matchrv.com/ is not the gateway page"; bad=1; fi
+      check "$p" matchrv.com /home-assets/hero-night.webp 200 || bad=1
+      ;;
+  esac
   # express.static answers the bare directory with a slash redirect; the app itself is at /app/.
   check "$p" matchrv.com /app 301 || bad=1
   check "$p" matchrv.com /app/ 200 || bad=1

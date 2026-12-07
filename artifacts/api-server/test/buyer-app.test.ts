@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import { request, type Server } from "node:http";
-import app, { consumerHomeIsApp } from "../src/app";
+import app, { consumerHomeIsApp, consumerHomeMode, renderConsumerHome } from "../src/app";
 
 let server: Server;
 let base = "";
@@ -52,21 +52,52 @@ function hit(path: string, host: string): Promise<{ status: number; location?: s
   });
 }
 
-describe("matchrv.com/ opens the shopper app", () => {
-  it("302s the consumer homepage straight to /app/, keeping the query string", async () => {
-    const res = await hit("/?utm_source=test", "matchrv.com");
-    expect(res.status).toBe(302);
-    expect(res.location).toBe("/app/?utm_source=test");
-    expect((await hit("/", "www.matchrv.com")).status).toBe(302);
+describe("matchrv.com/ home", () => {
+  it("serves the gateway landing page by default, with Enter and Sign in leading into the app", async () => {
+    const res = await hit("/", "matchrv.com");
+    expect(res.status).toBe(200);
+    expect(res.body).toContain("Unlock the New Way");
+    expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
+    expect(res.body).toContain('href="/app/"');
+    expect(res.body).toContain('href="/app/account">Sign in</a>');
+    // Count is either the live screened number or the generic wording — never a made-up figure.
+    expect(res.body).toMatch(/data-live-count>(\d{1,3}(,\d{3})* )?live dealer RVs</);
+    expect((await hit("/", "www.matchrv.com")).status).toBe(200);
+  });
+
+  it("renders the live count into the page", () => {
+    expect(renderConsumerHome(156377)).toContain("data-live-count>156,377 live dealer RVs<");
+    expect(renderConsumerHome(null)).toContain("data-live-count>live dealer RVs<");
+  });
+
+  it("serves the page's photo, logo and fonts", async () => {
+    for (const a of ["hero-night.webp", "matchrv-logo-light.png", "bricolage-grotesque.ttf", "inter.ttf", "jetbrains-mono.ttf"]) {
+      expect((await hit(`/home-assets/${a}`, "matchrv.com")).status, a).toBe(200);
+    }
+  });
+
+  it("CONSUMER_HOME=app 302s straight to /app/, keeping the query string", async () => {
+    process.env.CONSUMER_HOME = "app";
+    try {
+      const res = await hit("/?utm_source=test", "matchrv.com");
+      expect(res.status).toBe(302);
+      expect(res.location).toBe("/app/?utm_source=test");
+    } finally {
+      delete process.env.CONSUMER_HOME;
+    }
   });
 
   it("leaves the dealer homepage alone", async () => {
     const res = await hit("/", "dealer.matchrv.com");
     expect(res.status).toBe(200);
     expect(res.body).not.toContain('src="/app/_expo');
+    expect(res.body).not.toContain("Unlock the New Way");
   });
 
-  it("CONSUMER_HOME=site turns it off", () => {
+  it("reads the mode; CONSUMER_HOME=site turns the new home off", () => {
+    expect(consumerHomeMode({})).toBe("gateway");
+    expect(consumerHomeMode({ CONSUMER_HOME: "app" })).toBe("app");
+    expect(consumerHomeMode({ CONSUMER_HOME: "site" })).toBe("site");
     expect(consumerHomeIsApp({})).toBe(true);
     expect(consumerHomeIsApp({ CONSUMER_HOME: "site" })).toBe(false);
   });

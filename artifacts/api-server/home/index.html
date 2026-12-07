@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatchRV — Unlock the New Way to Find Your Next RV</title>
+<meta name="description" content="Shop live dealer RV inventory with MatchRV: an AI helper that decodes floorplans, Swipe or Grid search, and Market Pulse asking-price comps.">
+<link rel="canonical" href="https://matchrv.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://matchrv.com/">
+<meta property="og:title" content="MatchRV — Unlock the New Way to Find Your Next RV">
+<meta property="og:description" content="Shop live dealer RV inventory with an AI helper, Swipe or Grid search, and Market Pulse asking-price comps.">
+<meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
+<meta name="theme-color" content="#040B12">
+<link rel="icon" href="/favicon-96x96.png" sizes="96x96">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/home-assets/bricolage-grotesque.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+/* Each file is one regular weight (the app's own fonts), so declare 400 and let the browser draw bold. */
+@font-face { font-family: "Bricolage Grotesque"; src: url(/home-assets/bricolage-grotesque.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url(/home-assets/inter.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(/home-assets/jetbrains-mono.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+:root {
+  --ink: #040B12; --ink2: #07131D; --card: #0B171D; --line: rgba(255,255,255,.10);
+  --fg: #EAF2F5; --muted: #A3B5C1; --aqua: #2DE2D2; --aqua-hi: #45F0EA; --amber: #FFB561; --violet: #7D72E0;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--ink); color: var(--fg); font: 16px/1.55 var(--body); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+.mono { font-family: var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+.dots { height: 3px; background: repeating-linear-gradient(90deg, var(--violet) 0 2px, transparent 2px 5px); opacity: .9; }
+
+/* ── Top bar ── */
+header { position: sticky; top: 0; z-index: 10; background: rgba(4,11,18,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--violet); }
+.bar { max-width: 1180px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-tile { width: 36px; height: 36px; border-radius: 8px; background: #fff; overflow: hidden; display: grid; place-items: center; }
+.brand-tile img { width: 64px; height: auto; margin: 0 -14px; }
+.brand-label { font-size: 11px; color: var(--muted); }
+nav { margin-left: auto; display: flex; align-items: center; gap: 26px; font-size: 15px; color: #CFDADF; }
+nav a:hover { color: var(--aqua); }
+.btn-outline { border: 1.5px solid var(--aqua); color: var(--aqua); border-radius: 999px; padding: 7px 16px; font-weight: 600; font-size: 14px; }
+.btn-outline:hover { background: rgba(45,226,210,.1); color: var(--aqua); }
+.btn-solid { background: var(--aqua); color: var(--ink); border-radius: 999px; padding: 8px 18px; font-weight: 700; font-size: 14px; }
+.btn-solid:hover { background: var(--aqua-hi); color: var(--ink); }
+
+/* ── Hero ── */
+.hero { position: relative; overflow: hidden; border-bottom: 3px solid transparent; }
+.hero-bg { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,11,18,.70), rgba(4,11,18,.80) 70%, var(--ink)), url(/home-assets/hero-night.webp) center 70% / cover no-repeat; }
+.geo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rails { position: absolute; inset: 0; max-width: 980px; margin: 0 auto; border-left: 1px dashed rgba(163,181,193,.28); border-right: 1px dashed rgba(163,181,193,.28); pointer-events: none; }
+.hero-inner { position: relative; max-width: 900px; margin: 0 auto; padding: 64px 24px 72px; text-align: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(11,23,29,.9); border: 1px solid var(--line); font-size: 11px; color: var(--amber); }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); box-shadow: 0 0 10px var(--aqua); }
+.logo-card { width: min(300px, 80vw); aspect-ratio: 3 / 2; margin: 16px auto 0; border-radius: 22px; background: #fff; border: 2px solid var(--aqua); box-shadow: 0 0 0 6px rgba(45,226,210,.07), 0 20px 60px rgba(0,0,0,.5); overflow: hidden; }
+.logo-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+h1 { font: 800 clamp(40px, 6.4vw, 66px)/1.04 var(--display); letter-spacing: -.02em; margin: 34px 0 18px; color: #E3ECEE; }
+.lede { max-width: 680px; margin: 0 auto; font-size: 17px; color: #C3D0D6; }
+.cta { display: inline-flex; align-items: center; gap: 14px; margin-top: 34px; padding: 20px 56px; border-radius: 999px; background: var(--aqua-hi); color: var(--ink); font: 700 21px var(--display); box-shadow: 0 10px 40px rgba(45,226,210,.25); transition: transform .15s, box-shadow .15s; }
+.cta:hover { transform: translateY(-2px); box-shadow: 0 14px 50px rgba(45,226,210,.38); }
+.cta svg { width: 20px; height: 20px; }
+.hint { margin-top: 18px; font-size: 10.5px; color: var(--amber); }
+.count { color: var(--aqua); font-weight: 600; }
+
+/* ── Four tools ── */
+.tools { max-width: 1180px; margin: 0 auto; padding: 72px 24px 80px; }
+.tools-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap; margin-bottom: 30px; }
+.kicker { font-size: 11px; color: var(--amber); margin: 0 0 12px; }
+h2 { font: 800 clamp(30px, 4vw, 42px)/1.1 var(--display); letter-spacing: -.015em; margin: 0; color: #E3ECEE; }
+.tools-head > p { max-width: 360px; margin: 0; color: var(--muted); font-size: 15px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.card { background: linear-gradient(180deg, var(--card), var(--ink2)); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; scroll-margin-top: 90px; }
+.card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.icon { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.03); display: grid; place-items: center; }
+.icon svg { width: 20px; height: 20px; }
+.tag { font-size: 10.5px; }
+.tag.aqua { color: var(--aqua); } .tag.amber { color: var(--amber); }
+.tag.badge { border: 1px solid var(--amber); border-radius: 999px; padding: 4px 10px; color: var(--amber); }
+h3 { font: 700 21px/1.25 var(--display); margin: 0 0 10px; color: #E3ECEE; }
+.card p { margin: 0; color: #B9C7CE; font-size: 14.5px; }
+.card-foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; font-size: 10.5px; color: var(--muted); }
+.card-body { margin-bottom: 22px; }
+.foot-aqua { color: var(--aqua); } .foot-amber { color: var(--amber); }
+.soon { display: block; margin-top: 8px; color: var(--amber); font-size: 13px; }
+
+/* ── Bottom ── */
+.closing { text-align: center; padding: 0 24px 80px; }
+footer { border-top: 1px solid var(--line); padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+footer a { color: #CFDADF; margin: 0 10px; }
+footer a:hover { color: var(--aqua); }
+
+@media (max-width: 860px) {
+  nav .text-link { display: none; }
+  nav { gap: 10px; }
+  .brand-label { display: none; }
+  .grid { grid-template-columns: 1fr; }
+  .cta { padding: 18px 34px; font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .cta { transition: none; } }
+</style>
+</head>
+<body>
+<div class="dots"></div>
+<header>
+  <div class="bar">
+    <a class="brand" href="/" aria-label="MatchRV home">
+      <span class="brand-tile"><img src="/home-assets/matchrv-logo-light.png" alt=""></span>
+      <span class="brand-label mono">Gateway // matchrv.com</span>
+    </a>
+    <nav aria-label="Main">
+      <a class="text-link" href="#tools">What Lies Beyond</a>
+      <a class="text-link" href="#swipe-grid">Swipe Grid</a>
+      <a class="text-link" href="#compare">Compare</a>
+      <a class="btn-outline" href="/app/">Enter Site</a>
+      <a class="btn-solid" href="/app/account">Sign in</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-bg"></div>
+    <svg class="geo" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="rgba(45,226,210,.16)" stroke-width="1">
+        <circle cx="600" cy="390" r="330" stroke-dasharray="4 7"/>
+        <circle cx="600" cy="390" r="250"/>
+        <circle cx="600" cy="390" r="170" stroke-dasharray="2 6"/>
+        <line x1="600" y1="40" x2="600" y2="740" stroke-dasharray="3 8"/>
+        <line x1="230" y1="390" x2="970" y2="390" stroke-dasharray="3 8"/>
+      </g>
+      <g fill="none" stroke="rgba(255,181,97,.16)" stroke-width="1">
+        <polygon points="600,110 860,560 340,560"/>
+        <polygon points="600,670 860,220 340,220"/>
+      </g>
+    </svg>
+    <div class="rails"></div>
+    <div class="hero-inner">
+      <span class="pill mono"><i></i>AI co-pilot locked in // portal open</span>
+      <div class="logo-card"><img src="/home-assets/matchrv-logo-light.png" alt="MatchRV"></div>
+      <h1>Unlock the New Way<br>to Find Your Next RV</h1>
+      <p class="lede">Before you cross the threshold into MatchRV.com, see what awaits inside: your personal AI helper locked in to decode floorplans, your choice of Swipe Style or Grid Style search across <span class="count" data-live-count>live dealer RVs</span> — and, as free accounts open, side-by-side comparisons of your favorites and direct dealer contact.</p>
+      <a class="cta" href="/app/">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6zM19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>
+        Click Here to Enter
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <div class="hint mono">Scroll below to preview the four arcane tools inside</div>
+    </div>
+  </section>
+  <div class="dots"></div>
+
+  <section class="tools" id="tools">
+    <div class="tools-head">
+      <div>
+        <p class="kicker mono">The field guide // what lies beyond this point</p>
+        <h2>Four Tools Working Together<br>to Match You Faster</h2>
+      </div>
+      <p>No more 40-tab browser chaos. MatchRV turns RV discovery into a clear, guided sequence from first spark to dealer handshake.</p>
+    </div>
+
+    <div class="grid">
+      <article class="card" id="ai-helper">
+        <div class="card-top">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2DE2D2" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M10 22h4M12 8v4M10 10h4"/></svg></span>
+          <span class="tag aqua mono">Oracle // AI helper</span>
+        </div>
+        <div class="card-body">
+          <h3>AI Locked In as Your Personal Helper</h3>
+          <p>Share how you travel, who sleeps onboard, and what your tow vehicle can pull. Your AI co-pilot decodes complex RV specs, filters out mismatches, and explains why each rig fits your life.</p>
+        </div>
+        <div class="card-foot mono"><span>Smart spec translation</span><span class="foot-aqua">Always locked in</span></div>
+      </article>
+
+      <article class="card" id="swipe-grid">
+        <div class="card-top">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2DE2D2" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></span>
+          <span class="tag aqua mono">Ritual // swipe or grid</span>
+        </div>
+        <div class="card-body">
+          <h3>Choose Swipe Style or Grid Style Search</h3>
+          <p>Search your way: flip through rigs one-by-one in Swipe Style, or scan multiple matches at once in the preferred Grid Style. Pass on what doesn't fit and keep going.</p>
+          <span class="soon">Saving to your shortlist opens with free MatchRV accounts — coming soon.</span>
+        </div>
+        <div class="card-foot mono"><span>Swipe deck or grid view</span><span class="foot-aqua">Grid preferred</span></div>
+      </article>
+
+      <article class="card" id="compare">
+        <div class="card-top">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#FFB561" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h11M11 4l4 4-4 4M20 16H9M13 12l-4 4 4 4"/></svg></span>
+          <span class="tag amber mono">Altar // compare</span>
+        </div>
+        <div class="card-body">
+          <h3>Compare Every RV You Liked Side-by-Side</h3>
+          <p>Put 2 to 4 rigs in one clear matrix: price, length, sleeping capacity, dry weight, GVWR and dealer, all from live listings.</p>
+          <span class="soon">Opens with free MatchRV accounts — coming soon.</span>
+        </div>
+        <div class="card-foot mono"><span>Live spec matrix</span><span class="foot-amber">No guesswork</span></div>
+      </article>
+
+      <article class="card" id="contact">
+        <div class="card-top">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#FFB561" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h12v9H8l-4 3z"/><path d="M16 9h4v9l-3-2.5h-7V14"/></svg></span>
+          <span class="tag badge mono">Phone app coming soon</span>
+        </div>
+        <div class="card-body">
+          <h3>Contact Dealers Straight From the Site or App</h3>
+          <p>Ready to tour or ask about financing? Message dealers directly from MatchRV.com with your liked rigs attached — and soon from our dedicated iOS &amp; Android app.</p>
+          <span class="soon">Dealer messaging opens with free MatchRV accounts — coming soon.</span>
+        </div>
+        <div class="card-foot mono"><span>Direct dealer link</span><span class="foot-amber">Mobile app in orbit</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="closing">
+    <a class="cta" href="/app/">Enter MatchRV
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+  </section>
+</main>
+
+<footer>
+  <a href="/app/pulse">RV Market Pulse</a>
+  <a href="https://dealer.matchrv.com/">For dealers</a>
+  <a href="/privacy">Privacy</a>
+  <a href="/terms">Terms</a>
+  <div style="margin-top:10px">© MatchRV</div>
+</footer>
+
+</body>
+</html>

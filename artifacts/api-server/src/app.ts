@@ -1,5 +1,6 @@
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
+import { recheckForRecommend } from "./services/inventory-state-freshness";
 import { resolve as resolvePath } from "node:path";
 import cors from "cors";
 import { clerkMiddleware } from "@clerk/express";
@@ -339,12 +340,54 @@ const buyerAppDir = resolvePath(import.meta.dirname, "../buyer-app");
 const buyerAppIndex = resolvePath(buyerAppDir, "index.html");
 
 /**
- * matchrv.com/ opens the shopper app (Jonathan, 2026-12-06). A 302, not a 301,
- * so going back is one env change: CONSUMER_HOME=site serves the old consumer
- * homepage again. The dealer host's "/" is never touched.
+ * What matchrv.com/ shows. The dealer host's "/" is never touched.
+ *   gateway (default) — the "Unlock the New Way" landing page in ../home, whose buttons enter /app/ (Jonathan, 2026-12-07)
+ *   app               — 302 straight into the shopper app at /app/ (2026-12-06 launch)
+ *   site              — the old consumer homepage
+ * Switching is one env change (CONSUMER_HOME) and a restart.
  */
+export type ConsumerHome = "gateway" | "app" | "site";
+export function consumerHomeMode(env: NodeJS.ProcessEnv = process.env): ConsumerHome {
+  const v = (env.CONSUMER_HOME ?? "gateway").trim().toLowerCase();
+  return v === "app" || v === "site" ? v : "gateway";
+}
+/** True when the homepage leads into the shopper app (gateway or app), so the app entry is indexable. */
 export function consumerHomeIsApp(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.CONSUMER_HOME ?? "app").trim().toLowerCase() !== "site";
+  return consumerHomeMode(env) !== "site";
+}
+
+const homeDir = resolvePath(import.meta.dirname, "../home");
+const homeIndex = resolvePath(homeDir, "index.html");
+
+/**
+ * Live listing count for the landing page: the same screened, recommendable set that search_rvs
+ * reports as eligibleUnits, which the app shows as "N live dealer RVs", so the two always agree.
+ * Re-checked at most every five minutes; null (generic wording) if the check fails.
+ */
+let homeCount: { n: number | null; at: number } = { n: null, at: 0 };
+function liveListingCount(): number | null {
+  if (Date.now() - homeCount.at < 5 * 60_000) return homeCount.n;
+  let n: number | null = null;
+  try {
+    const eligible = recheckForRecommend().inventoryQuality.eligibleUnits;
+    n = Number.isFinite(eligible) && eligible > 0 ? eligible : null;
+  } catch (err) {
+    console.warn("[home] live count unavailable:", err instanceof Error ? err.message : "error");
+  }
+  homeCount = { n, at: Date.now() };
+  return n;
+}
+
+let homeHtml: string | null = null;
+export function renderConsumerHome(count: number | null): string {
+  homeHtml ??= readFileSync(homeIndex, "utf8");
+  return count == null
+    ? homeHtml
+    : homeHtml.replaceAll("data-live-count>live dealer RVs<", `data-live-count>${count.toLocaleString("en-US")} live dealer RVs<`);
+}
+
+if (existsSync(homeIndex)) {
+  app.use("/home-assets", express.static(resolvePath(homeDir, "assets"), { maxAge: "7d", index: false }));
 }
 
 /** The app shell with a description and canonical for its entry page, which is now the homepage. */
@@ -362,8 +405,14 @@ function buyerAppEntry(): string {
 
 if (existsSync(buyerAppIndex)) {
   app.get("/", (req: Request, res: Response, next: NextFunction) => {
-    if (!consumerHomeIsApp() || requestSite(req) !== "consumer") {
+    const mode = consumerHomeMode();
+    if (mode === "site" || requestSite(req) !== "consumer") {
       next();
+      return;
+    }
+    if (mode === "gateway" && existsSync(homeIndex)) {
+      res.setHeader("Cache-Control", "no-cache");
+      res.type("html").send(renderConsumerHome(liveListingCount()));
       return;
     }
     res.setHeader("Cache-Control", "no-store");

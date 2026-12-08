@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
-import app from "../src/app";
+import { request, type Server } from "node:http";
+import app, { consumerHomeIsApp, consumerHomeMode, renderConsumerHome } from "../src/app";
 
 let server: Server;
 let base = "";
@@ -15,11 +15,13 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 describe("buyer app at /app", () => {
-  it("serves the exported phone app shell for /app and its client routes, kept out of search", async () => {
+  it("serves the exported phone app shell for /app and its client routes; only the entry page is indexable", async () => {
     for (const path of ["/app", "/app/", "/app/ask", "/app/rv/vin%3AABC123"]) {
       const res = await fetch(`${base}${path}`);
       expect(res.status).toBe(200);
-      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const entry = path === "/app" || path === "/app/";
+      expect(res.headers.get("x-robots-tag")).toBe(entry ? null : "noindex, nofollow");
+      if (entry) expect(await res.clone().text()).toContain('<link rel="canonical" href="https://matchrv.com/app">');
       const html = await res.text();
       expect(html).toContain('<div id="root">');
       expect(html).toContain('src="/app/_expo/static/js/web/');
@@ -34,5 +36,69 @@ describe("buyer app at /app", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/javascript/);
     expect(res.headers.get("cache-control")).toMatch(/max-age=31536000/);
+  });
+});
+
+function hit(path: string, host: string): Promise<{ status: number; location?: string; body: string }> {
+  const port = (server.address() as AddressInfo).port;
+  return new Promise((resolve, reject) => {
+    const req = request({ hostname: "127.0.0.1", port, path, method: "GET", headers: { Host: host } }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+describe("matchrv.com/ home", () => {
+  it("serves the gateway landing page by default, with Enter and Sign in leading into the app", async () => {
+    const res = await hit("/", "matchrv.com");
+    expect(res.status).toBe(200);
+    expect(res.body).toContain("Unlock the New Way");
+    expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
+    expect(res.body).toContain('href="/app/"');
+    expect(res.body).toContain('href="/app/account">Sign in</a>');
+    // Count is either the live screened number or the generic wording — never a made-up figure.
+    expect(res.body).toMatch(/data-live-count>(\d{1,3}(,\d{3})* )?live dealer RVs</);
+    expect((await hit("/", "www.matchrv.com")).status).toBe(200);
+  });
+
+  it("renders the live count into the page", () => {
+    expect(renderConsumerHome(156377)).toContain("data-live-count>156,377 live dealer RVs<");
+    expect(renderConsumerHome(null)).toContain("data-live-count>live dealer RVs<");
+  });
+
+  it("serves the page's photo, logo and fonts", async () => {
+    for (const a of ["hero-night.webp", "matchrv-logo-light.png", "bricolage-grotesque.ttf", "inter.ttf", "jetbrains-mono.ttf"]) {
+      expect((await hit(`/home-assets/${a}`, "matchrv.com")).status, a).toBe(200);
+    }
+  });
+
+  it("CONSUMER_HOME=app 302s straight to /app/, keeping the query string", async () => {
+    process.env.CONSUMER_HOME = "app";
+    try {
+      const res = await hit("/?utm_source=test", "matchrv.com");
+      expect(res.status).toBe(302);
+      expect(res.location).toBe("/app/?utm_source=test");
+    } finally {
+      delete process.env.CONSUMER_HOME;
+    }
+  });
+
+  it("leaves the dealer homepage alone", async () => {
+    const res = await hit("/", "dealer.matchrv.com");
+    expect(res.status).toBe(200);
+    expect(res.body).not.toContain('src="/app/_expo');
+    expect(res.body).not.toContain("Unlock the New Way");
+  });
+
+  it("reads the mode; CONSUMER_HOME=site turns the new home off", () => {
+    expect(consumerHomeMode({})).toBe("gateway");
+    expect(consumerHomeMode({ CONSUMER_HOME: "app" })).toBe("app");
+    expect(consumerHomeMode({ CONSUMER_HOME: "site" })).toBe("site");
+    expect(consumerHomeIsApp({})).toBe(true);
+    expect(consumerHomeIsApp({ CONSUMER_HOME: "site" })).toBe(false);
   });
 });

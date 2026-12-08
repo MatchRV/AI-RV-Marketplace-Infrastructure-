@@ -1,5 +1,6 @@
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
+import { recheckForRecommend } from "./services/inventory-state-freshness";
 import { resolve as resolvePath } from "node:path";
 import cors from "cors";
 import { clerkMiddleware } from "@clerk/express";
@@ -10,6 +11,7 @@ import { matchRvMcpV1NodeHandler } from "./mcp-v1";
 import { getMcpDocsHtml } from "./lib/mcp-docs";
 import opsLeadsPage from "./routes/ops-leads-page";
 import leadPages from "./routes/lead-pages";
+import formLeadsRouter from "./routes/form-leads";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { injectListingIntoShell } from "./lib/listing-seo";
@@ -281,13 +283,17 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 /** Paths that answer when DISABLE_DB=1. The write-freeze route must stay up in that mode. */
 export function apiPathAllowedWithoutDatabase(method: string, path: string): boolean {
   if (path === "/admin/data-dir") return true;
-  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs)(\/|$)/.test(path)) return true;
+  if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs|pulse)(\/|$)/.test(path)) return true;
+  if (method === "GET" && /^\/market-pulse\/(health|listings\/match)$/.test(path)) return true;
   if (method === "POST" && (path === "/funnel/events" || path === "/analytics/event" || path === "/analytics/product" || path === "/dealer-tools/quick-report" || path === "/dealer-tools/quick-report/email")) return true;
   if (method === "GET" && (path === "/dealer-tools/quick-report/status" || path.startsWith("/dealer-tools/quick-report/pdf/"))) return true;
   return false;
 }
 
 if (DB_MODE === "none") {
+  // Website lead forms keep working without a database: saved to the data disk and pushed to ops
+  // (routes/form-leads.ts). Must stay ahead of the 503 guard below.
+  app.use("/api", formLeadsRouter);
   // listings + search/filters: served from inventory snapshot when DB is off
   // (see routes/listings.ts + services/snapshot-listings.ts).
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {
@@ -336,9 +342,90 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // /swipe pilot until launch.
 const buyerAppDir = resolvePath(import.meta.dirname, "../buyer-app");
 const buyerAppIndex = resolvePath(buyerAppDir, "index.html");
+
+/**
+ * What matchrv.com/ shows. The dealer host's "/" is never touched.
+ *   gateway (default) — the "Unlock the New Way" landing page in ../home, whose buttons enter /app/ (Jonathan, 2026-12-07)
+ *   app               — 302 straight into the shopper app at /app/ (2026-12-06 launch)
+ *   site              — the old consumer homepage
+ * Switching is one env change (CONSUMER_HOME) and a restart.
+ */
+export type ConsumerHome = "gateway" | "app" | "site";
+export function consumerHomeMode(env: NodeJS.ProcessEnv = process.env): ConsumerHome {
+  const v = (env.CONSUMER_HOME ?? "gateway").trim().toLowerCase();
+  return v === "app" || v === "site" ? v : "gateway";
+}
+/** True when the homepage leads into the shopper app (gateway or app), so the app entry is indexable. */
+export function consumerHomeIsApp(env: NodeJS.ProcessEnv = process.env): boolean {
+  return consumerHomeMode(env) !== "site";
+}
+
+const homeDir = resolvePath(import.meta.dirname, "../home");
+const homeIndex = resolvePath(homeDir, "index.html");
+
+/**
+ * Live listing count for the landing page: the same screened, recommendable set that search_rvs
+ * reports as eligibleUnits, which the app shows as "N live dealer RVs", so the two always agree.
+ * Re-checked at most every five minutes; null (generic wording) if the check fails.
+ */
+let homeCount: { n: number | null; at: number } = { n: null, at: 0 };
+function liveListingCount(): number | null {
+  if (Date.now() - homeCount.at < 5 * 60_000) return homeCount.n;
+  let n: number | null = null;
+  try {
+    const eligible = recheckForRecommend().inventoryQuality.eligibleUnits;
+    n = Number.isFinite(eligible) && eligible > 0 ? eligible : null;
+  } catch (err) {
+    console.warn("[home] live count unavailable:", err instanceof Error ? err.message : "error");
+  }
+  homeCount = { n, at: Date.now() };
+  return n;
+}
+
+let homeHtml: string | null = null;
+export function renderConsumerHome(count: number | null): string {
+  homeHtml ??= readFileSync(homeIndex, "utf8");
+  return count == null
+    ? homeHtml
+    : homeHtml.replaceAll("data-live-count>live dealer RVs<", `data-live-count>${count.toLocaleString("en-US")} live dealer RVs<`);
+}
+
+if (existsSync(homeIndex)) {
+  app.use("/home-assets", express.static(resolvePath(homeDir, "assets"), { maxAge: "7d", index: false }));
+}
+
+/** The app shell with a description and canonical for its entry page, which is now the homepage. */
+let buyerAppEntryHtml: string | null = null;
+function buyerAppEntry(): string {
+  if (buyerAppEntryHtml == null) {
+    const html = readFileSync(buyerAppIndex, "utf8");
+    const head =
+      '<meta name="description" content="Shop RVs from real dealer inventory with MatchRV: search, swipe, compare and see how each asking price stacks up against comparable listings.">' +
+      '<link rel="canonical" href="https://matchrv.com/app">';
+    buyerAppEntryHtml = html.includes('name="description"') ? html : html.replace("</head>", `${head}</head>`);
+  }
+  return buyerAppEntryHtml;
+}
+
 if (existsSync(buyerAppIndex)) {
-  app.use("/app", (_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  app.get("/", (req: Request, res: Response, next: NextFunction) => {
+    const mode = consumerHomeMode();
+    if (mode === "site" || requestSite(req) !== "consumer") {
+      next();
+      return;
+    }
+    if (mode === "gateway" && existsSync(homeIndex)) {
+      res.setHeader("Cache-Control", "no-cache");
+      res.type("html").send(renderConsumerHome(liveListingCount()));
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    // Straight to /app/ — /app itself answers with a slash redirect, which would cost a second hop.
+    res.redirect(302, `/app/${requestSearch(req)}`);
+  });
+  app.use("/app", (req: Request, res: Response, next: NextFunction) => {
+    // The entry page is the homepage now, so it is indexable; inner app screens are not.
+    if (!(consumerHomeIsApp() && (req.path === "/" || req.path === ""))) res.setHeader("X-Robots-Tag", "noindex, nofollow");
     next();
   });
   // Hashed bundles never change, so they can be cached for a long time.
@@ -346,8 +433,12 @@ if (existsSync(buyerAppIndex)) {
   app.use("/app/assets", express.static(resolvePath(buyerAppDir, "assets"), { maxAge: "365d", immutable: true, index: false }));
   app.use("/app", express.static(buyerAppDir, { maxAge: "1h", index: false }));
   // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
-  app.get(/^\/app(\/.*)?$/, (_req: Request, res: Response) => {
+  app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
+    if (req.path === "/app" || req.path === "/app/") {
+      res.type("html").send(buyerAppEntry());
+      return;
+    }
     res.sendFile(buyerAppIndex);
   });
 }

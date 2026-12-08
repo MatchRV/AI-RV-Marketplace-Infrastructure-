@@ -1,0 +1,193 @@
+#!/bin/bash
+# MatchRV go-live steps on matchrv-core (run as root on the VM). Each step is
+# separate, prints what it did, and has an undo. Nothing here touches DNS.
+#
+#   go-live.sh stage <sha>     unpack /opt/matchrv/staging-upload/matchrv-src-<sha>.tar.gz into
+#                              /opt/matchrv/releases/<sha>, install, build, link the live snapshot
+#   go-live.sh smoke <sha>     run that release on 127.0.0.1:10002 with /var/data READ-ONLY and check it
+#   go-live.sh switch <sha>    point /opt/matchrv/current at it and restart (same ~35 s pause as the
+#                              5-hourly inventory restart); remembers the previous release
+#   go-live.sh rollback        point current back at the remembered previous release and restart
+#   go-live.sh caddy           install deploy/gce/Caddyfile (adds dealer.matchrv.com), validate, reload
+#   go-live.sh caddy-rollback  restore the Caddyfile saved by `caddy`
+#   go-live.sh pulse-install   install the Market Pulse history pull (service + hourly timer) and run it once
+#   go-live.sh verify [port]   check the public contracts through Host headers on the local port
+set -euo pipefail
+
+ROOT=/opt/matchrv
+UPLOAD=$ROOT/staging-upload
+PREV_FILE=$ROOT/previous-release
+SNAP=/var/data/inventory/inventory.snapshot.json.gz
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+log() { echo "[go-live] $*"; }
+die() { echo "[go-live] ERROR: $*" >&2; exit 1; }
+
+wait_listings() { # port
+  for _ in $(seq 1 90); do
+    sleep 2
+    if curl -s -m 5 "http://127.0.0.1:$1/api/listings?limit=1" | grep -q '"total":[1-9]'; then return 0; fi
+  done
+  return 1
+}
+
+check() { # port host path expect-code [expect-location-prefix]
+  local out code loc
+  out=$(curl -s -o /dev/null -m 60 -w '%{http_code} %{redirect_url}' -H "Host: $2" "http://127.0.0.1:$1$3") || true
+  code=${out%% *}; loc=${out#* }
+  if [ "$code" != "$4" ]; then echo "FAIL $2$3 -> $code (want $4)"; return 1; fi
+  if [ -n "${5:-}" ] && [[ "$loc" != "$5"* ]]; then echo "FAIL $2$3 -> $loc (want $5...)"; return 1; fi
+  echo "ok   $2$3 -> $code ${loc}"
+}
+
+verify() { # port
+  local p=$1 bad=0
+  # matchrv.com/ depends on CONSUMER_HOME: gateway (default) landing page, app = 302 into /app/, site = old homepage.
+  local home_mode
+  home_mode=$(sed -n 's/^CONSUMER_HOME=//p' /etc/matchrv/matchrv.env | tail -1)
+  case "${home_mode:-gateway}" in
+    app) check "$p" matchrv.com / 302 "http://127.0.0.1:$p/app/" || bad=1 ;;
+    site) check "$p" matchrv.com / 200 || bad=1 ;;
+    *)
+      check "$p" matchrv.com / 200 || bad=1
+      # Read the whole body first: with pipefail, `curl | grep -q` fails when grep stops reading early.
+      local home_body
+      home_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/") || true
+      if [[ "$home_body" == *"Unlock the New Way"* ]]; then echo "ok   matchrv.com/ is the gateway page"; else echo "FAIL matchrv.com/ is not the gateway page"; bad=1; fi
+      check "$p" matchrv.com /home-assets/hero-night.webp 200 || bad=1
+      ;;
+  esac
+  # express.static answers the bare directory with a slash redirect; the app itself is at /app/.
+  check "$p" matchrv.com /app 301 || bad=1
+  check "$p" matchrv.com /app/ 200 || bad=1
+  # The app's scripts must load from /app/_expo/ (a Windows Git Bash export once rewrote /app into a local path).
+  local app_body app_js
+  app_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/app/") || true
+  app_js=$(grep -o 'src="/app/_expo/static/js/web/entry-[0-9a-f]*\.js"' <<<"$app_body" | head -1 | sed 's/^src="//; s/"$//') || true
+  if [ -n "$app_js" ] && [ "$(curl -s -o /dev/null -m 60 -w '%{http_code}' -H 'Host: matchrv.com' "http://127.0.0.1:$p$app_js")" = "200" ]; then
+    echo "ok   matchrv.com/app/ scripts load ($app_js)"
+  else
+    echo "FAIL matchrv.com/app/ script paths are broken"; bad=1
+  fi
+  check "$p" matchrv.com /app/pulse 200 || bad=1
+  check "$p" matchrv.com /lotai 301 https://dealer.matchrv.com/lotai || bad=1
+  check "$p" matchrv.com /visibility-solution 301 https://dealer.matchrv.com/visibility-solution || bad=1
+  check "$p" matchrv.com /dealers/login 301 https://dealer.matchrv.com/dealers/login || bad=1
+  check "$p" matchrv.com /swipe 200 || bad=1
+  check "$p" matchrv.com /api/pulse 200 || bad=1
+  check "$p" matchrv.com /api/market-pulse/health 200 || bad=1
+  check "$p" matchrv.com /sitemap.xml 200 || bad=1
+  check "$p" dealer.matchrv.com / 200 || bad=1
+  check "$p" dealer.matchrv.com /lotai 200 || bad=1
+  check "$p" dealer.matchrv.com /book 200 || bad=1
+  check "$p" dealer.matchrv.com /for-dealers 200 || bad=1
+  check "$p" dealer.matchrv.com /shop 301 https://matchrv.com/shop || bad=1
+  # Lead forms must be live (400 for an empty form saves nothing; 503 means leads are being dropped).
+  local lf code
+  # (/api/leads has no required fields, so any probe would be saved as a lead; it is covered by tests instead.)
+  for lf in /api/contact /api/match-report/lead /api/sell /api/price-alerts; do
+    code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' -X POST -H 'Host: dealer.matchrv.com' -H 'Content-Type: application/json' -d '{"probe":true}' "http://127.0.0.1:$p$lf") || true
+    if [ "$code" = "400" ]; then echo "ok   dealer.matchrv.com$lf empty form -> 400"; else echo "FAIL dealer.matchrv.com$lf empty form -> $code (want 400)"; bad=1; fi
+  done
+  # MCP: initialize must answer on the apex, not redirect.
+  local mcp
+  mcp=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'Host: matchrv.com' -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"go-live-check","version":"1"}}}' \
+    "http://127.0.0.1:$p/mcp") || true
+  if [ "$mcp" = "200" ]; then echo "ok   matchrv.com/mcp initialize -> 200"; else echo "FAIL matchrv.com/mcp initialize -> $mcp"; bad=1; fi
+  [ $bad = 0 ] && log "all checks passed on port $p" || die "checks failed on port $p"
+}
+
+case "${1:-}" in
+  stage)
+    SHA=${2:?sha}; TAR=$UPLOAD/matchrv-src-$SHA.tar.gz; REL=$ROOT/releases/$SHA
+    [ -f "$TAR" ] || die "missing $TAR"
+    [ -e "$REL" ] && die "$REL already exists"
+    mkdir -p "$REL"; tar -xzf "$TAR" -C "$REL"; chown -R matchrv:matchrv "$REL"
+    sudo -u matchrv -H bash -lc "cd '$REL' && CI=1 pnpm install --frozen-lockfile && pnpm run build:web && pnpm run build:api"
+    F=$REL/lib/agent-core/data/inventory.snapshot.json.gz
+    [ -f "$F" ] && [ ! -L "$F" ] && mv "$F" "$F.repo"
+    ln -sfn "$SNAP" "$F"; chown -h matchrv:matchrv "$F"
+    install -d -o matchrv -g matchrv -m 750 /var/data/pulse
+    log "staged $REL (snapshot linked to $SNAP)"
+    ;;
+  smoke)
+    SHA=${2:?sha}; REL=$ROOT/releases/$SHA
+    [ -d "$REL" ] || die "stage $SHA first"
+    systemctl stop matchrv-smoke 2>/dev/null || true
+    # The smoke copy needs ~1.5 GB next to the live process; on this 4 GB VM an OOM here
+    # could take the live site down with it, so refuse to start when memory is short.
+    AVAIL_MB=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    [ "$AVAIL_MB" -ge "${SMOKE_MIN_FREE_MB:-2000}" ] || die "only ${AVAIL_MB} MB available (need ${SMOKE_MIN_FREE_MB:-2000}); try again after the inventory restart settles"
+    # EnvironmentFile= beats Environment=, so these overrides go in a second, later file.
+    # The smoke copy must never reach a person: dry-run inquiries, no safety sweep, and every
+    # email/SMS/push/webhook setting blanked (the senders treat empty as "not configured").
+    {
+      printf 'PORT=10002\nPULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz\n'
+      printf 'INQUIRY_DRY_RUN=1\nINQUIRY_SAFETY_SWEEP=0\n'
+      for v in SMTP_HOST SMTP_FROM SMTP_USER SMTP_PASSWORD GMAIL_USER GMAIL_APP_PASSWORD NTFY_TOPIC NTFY_URL \
+               TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER LOTLINK_CRM_WEBHOOK_URL; do
+        printf '%s=\n' "$v"
+      done
+    } > /run/matchrv-smoke.env
+    chmod 600 /run/matchrv-smoke.env
+    systemd-run --unit=matchrv-smoke --uid=matchrv --gid=matchrv \
+      -p WorkingDirectory="$REL" -p EnvironmentFile=/etc/matchrv/matchrv.env -p EnvironmentFile=/run/matchrv-smoke.env \
+      -p MemoryMax=1800M -p ReadOnlyPaths=/var/data -p PrivateTmp=yes -p NoNewPrivileges=yes \
+      /usr/local/bin/node artifacts/api-server/dist/index.cjs
+    trap 'systemctl stop matchrv-smoke 2>/dev/null || true' EXIT
+    wait_listings 10002 || { journalctl -u matchrv-smoke -n 40 --no-pager; die "smoke instance never served listings"; }
+    verify 10002
+    ;;
+  switch)
+    SHA=${2:?sha}; REL=$ROOT/releases/$SHA
+    [ -d "$REL/artifacts/api-server/dist" ] || die "stage $SHA first"
+    readlink -f $ROOT/current > "$PREV_FILE"
+    grep -q '^PULSE_HISTORY_PATH=' /etc/matchrv/matchrv.env || echo 'PULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz' >> /etc/matchrv/matchrv.env
+    ln -sfn "$REL" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
+    systemctl restart matchrv
+    wait_listings 10000 || die "new release not serving; run: $0 rollback"
+    log "now serving $REL (previous: $(cat "$PREV_FILE"))"
+    verify 10000
+    ;;
+  rollback)
+    PREV=$(cat "$PREV_FILE" 2>/dev/null) || die "no previous release recorded"
+    [ -d "$PREV" ] || die "$PREV missing"
+    ln -sfn "$PREV" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
+    systemctl restart matchrv
+    wait_listings 10000 && log "rolled back to $PREV" || die "rollback release not serving; check journalctl -u matchrv"
+    ;;
+  caddy)
+    cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.pre-dealer-split"
+    # Keep the ACME contact already on the server instead of committing it to git.
+    EMAIL=$(awk '$1 == "email" { print $2; exit }' /etc/caddy/Caddyfile)
+    [ -n "$EMAIL" ] || die "no ACME email in the current Caddyfile"
+    sed "s|{\$ACME_EMAIL}|${EMAIL}|" "$HERE/Caddyfile" > /etc/caddy/Caddyfile.next
+    caddy validate --config /etc/caddy/Caddyfile.next --adapter caddyfile
+    mv -f /etc/caddy/Caddyfile.next /etc/caddy/Caddyfile
+    systemctl reload caddy
+    log "Caddy reloaded with dealer.matchrv.com; undo: $0 caddy-rollback"
+    for _ in $(seq 1 30); do sleep 4; curl -s -o /dev/null -m 10 -w '%{http_code}' https://dealer.matchrv.com/ | grep -q 200 && { log "https://dealer.matchrv.com/ answers 200"; exit 0; }; done
+    die "dealer.matchrv.com HTTPS not answering yet; check: journalctl -u caddy -n 50"
+    ;;
+  caddy-rollback)
+    [ -f /etc/caddy/Caddyfile.pre-dealer-split ] || die "no saved Caddyfile"
+    cp -a /etc/caddy/Caddyfile.pre-dealer-split /etc/caddy/Caddyfile
+    systemctl reload caddy; log "Caddyfile restored"
+    ;;
+  pulse-install)
+    install -m 755 "$HERE/matchrv-pulse-pull.mjs" /usr/local/sbin/matchrv-pulse-pull.mjs
+    install -m 644 "$HERE/matchrv-pulse-pull.service" "$HERE/matchrv-pulse-pull.timer" /etc/systemd/system/
+    install -d -o matchrv -g matchrv -m 750 /var/data/pulse
+    systemctl daemon-reload
+    systemctl start matchrv-pulse-pull.service
+    systemctl enable --now matchrv-pulse-pull.timer
+    log "Pulse history pull installed; undo: systemctl disable --now matchrv-pulse-pull.timer"
+    ;;
+  verify)
+    verify "${2:-10000}"
+    ;;
+  *)
+    sed -n '2,16p' "$0"; exit 2 ;;
+esac

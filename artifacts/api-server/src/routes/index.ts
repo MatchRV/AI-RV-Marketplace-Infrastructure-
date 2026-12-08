@@ -14,6 +14,7 @@ import leadsRouter from "./leads";
 import importRouter from "./import";
 import generateDescriptionRouter from "./generate-description";
 import agentRouter from "./agent";
+import askAiRouter from "./ask-ai";
 import webmcpEventsRouter from "./webmcp-events";
 import dealerToolsRouter from "./dealer-tools";
 import shopOutfitterRouter from "./shop-outfitter";
@@ -23,6 +24,7 @@ import productAnalyticsRouter from "./product-analytics";
 import attributionRouter from "./attribution";
 import leadFunnelRouter from "./lead-funnel";
 import hubsRouter from "./hubs";
+import marketPulseRouter from "./market-pulse";
 
 const router: IRouter = Router();
 
@@ -41,6 +43,7 @@ router.use(leadsRouter);
 router.use(importRouter);
 router.use(generateDescriptionRouter);
 router.use(agentRouter);
+router.use(askAiRouter);
 router.use(shopOutfitterRouter);
 router.use(webmcpEventsRouter);
 router.use(dealerToolsRouter);
@@ -50,5 +53,6 @@ router.use(productAnalyticsRouter);
 router.use(attributionRouter);
 router.use(leadFunnelRouter);
 router.use(hubsRouter);
+router.use(marketPulseRouter);
 
 export default router;

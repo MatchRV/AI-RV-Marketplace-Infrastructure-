@@ -1,0 +1,29 @@
+# PRODUCTION Caddyfile for matchrv-core (34.171.66.221), with dealer.matchrv.com.
+# Install: deploy/gce/go-live.sh caddy   Roll back: deploy/gce/go-live.sh caddy-rollback
+# Both names reach the same Node process; the app picks the consumer or dealer
+# site from the Host header. /mcp, /api/*, /.well-known/* and /ops/* answer on
+# whichever host received them and are never redirected here.
+{
+	admin localhost:2019
+	email {$ACME_EMAIL}
+}
+
+(matchrv_app) {
+	encode zstd gzip
+	# Admin routes stay off the public internet (localhost freeze handoff only).
+	@admin path /api/admin /api/admin/*
+	respond @admin 404
+	import /etc/caddy/matchrv-upstream.caddy
+}
+
+matchrv.com {
+	import matchrv_app
+}
+
+dealer.matchrv.com {
+	import matchrv_app
+}
+
+www.matchrv.com {
+	redir https://matchrv.com{uri} permanent
+}

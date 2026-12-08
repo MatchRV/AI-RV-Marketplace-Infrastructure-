@@ -42,6 +42,7 @@ import { buildCreditSummary, wrongNumberFlags, WRONG_NUMBER_FLAG_DAYS, WRONG_NUM
 import { getClickMatch, recordClickMatch, recordClickMatchReview } from "../services/click-matches";
 import { outboundSummary } from "../services/outbound-clicks";
 import { dashboardToken, leadTrackingEnabled } from "../services/lead-tracking-config";
+import { FORM_LEAD_LABEL, listFormLeads, summarizeDetails, type FormLead } from "../services/form-leads";
 
 const router: IRouter = Router();
 
@@ -376,6 +377,7 @@ export function renderDashboard(report: ReturnType<typeof buildLeadReport>, rece
 <section><form method="get" action="/ops/leads-dashboard">From <input type="date" name="from" value="${esc(r.range.from)}"> to <input type="date" name="to" value="${esc(r.range.to)}">
 <select name="granularity"><option value="day"${r.range.granularity === "day" ? " selected" : ""}>By day</option><option value="week"${r.range.granularity === "week" ? " selected" : ""}>By week</option></select>
 <label><input type="checkbox" name="include_tests" value="1"${r.range.includeTests ? " checked" : ""}> include test leads</label> <button type="submit">Show</button></form>
+<p><b><a href="/ops/leads-dashboard/forms">Website form leads (contact, Match Report, sell, price alerts) →</a></b></p>
 <p class="muted">Days are UTC. <a href="/ops/leads-dashboard.csv?${csvQuery}">Download CSV</a> · <a href="/ops/leads-dashboard.csv?${csvQuery}&amp;include_contact=1">CSV with contact details</a></p>
 <form method="post" action="/ops/leads-dashboard/logout"><button type="submit">Sign out</button></form></section>
 ${wrongNumberSection(opts.creditSummary?.wrongNumberFlags ?? wrongNumberFlags({ includeTests: r.range.includeTests }))}
@@ -409,6 +411,24 @@ router.get(["/ops/leads-dashboard", "/ops/leads-dashboard/"], (req: Request, res
   const token = dashboardToken();
   const creditCsrf = cookie && token ? creditFormToken(cookie, token) : null;
   res.type("html").send(renderDashboard(report, recent, { creditCsrf }));
+});
+
+/** Website form leads saved without a database (services/form-leads.ts). Owner only; shows contact details. */
+export function renderFormLeads(leads: FormLead[]): string {
+  const rows = leads.map((l) => `<tr><td>${esc(l.at.slice(0, 16).replace("T", " "))}</td><td>${esc(FORM_LEAD_LABEL[l.kind] ?? l.kind)}${l.source ? `<br><span class="muted">${esc(l.source)}</span>` : ""}</td>
+<td>${esc(l.name ?? "—")}</td><td>${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : "—"}</td><td>${l.phone ? `<a href="tel:${esc(l.phone)}">${esc(l.phone)}</a>` : "—"}</td>
+<td>${l.message ? `<div class="msg">${esc(l.message)}</div>` : ""}${summarizeDetails(l).map((d) => `<div class="muted">${esc(d)}</div>`).join("")}${l.page ? `<div class="muted">Page: ${esc(l.page)}</div>` : ""}</td></tr>`).join("");
+  return page("MatchRV website form leads", `<section><p><a href="/ops/leads-dashboard">← Leads dashboard</a></p>
+<p class="muted">Contact, contact-a-dealer, Match Report, sell-my-RV and price-alert forms. Newest first, last ${leads.length}. Times are UTC.</p>
+<table><tr><th>When (UTC)</th><th>Form</th><th>Name</th><th>Email</th><th>Phone</th><th>Message and details</th></tr>${rows || `<tr><td colspan="6" class="muted">No form leads yet.</td></tr>`}</table></section>`);
+}
+
+router.get(["/ops/leads-dashboard/forms", "/ops/leads-dashboard/forms/"], (req: Request, res: Response) => {
+  privateHeaders(res);
+  const auth = dashboardAuth(req);
+  if (auth === "disabled") { notFound(res); return; }
+  if (auth === "none" || auth === "bad_bearer") { res.status(401).type("html").send(loginPage(auth === "bad_bearer" ? "That token was not accepted." : null)); return; }
+  res.type("html").send(renderFormLeads(listFormLeads(500)));
 });
 
 router.get("/ops/leads-dashboard.csv", (req: Request, res: Response) => {

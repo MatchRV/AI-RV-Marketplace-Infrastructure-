@@ -1,0 +1,10 @@
+{
+  "name": "matchrv-pulse-export",
+  "private": true,
+  "description": "Cloud Run job: export RV Market Pulse history from BigQuery to the inventory bucket.",
+  "type": "module",
+  "engines": { "node": "22" },
+  "scripts": {
+    "start": "node export-pulse-history.mjs --out /tmp/pulse-history.json.gz --upload"
+  }
+}

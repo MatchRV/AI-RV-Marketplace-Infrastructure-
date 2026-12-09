@@ -103,7 +103,7 @@ describe("matchrv.com/ home", () => {
   });
 
   it("says plainly what MatchRV is, answers the FAQ with schema, and shows a real freshness date", () => {
-    const html = renderConsumerHome(156377, "2026-12-08T04:00:00.000Z");
+    const html = renderConsumerHome(156377, "2026-12-09T00:30:00.000Z");
     expect(html).toMatch(/<h1[^>]*>Search RVs for Sale from Dealers Across the U\.S\.<\/h1>/);
     expect(html).toContain('id="how-it-works"');
     expect(html).not.toMatch(/coming soon/i);

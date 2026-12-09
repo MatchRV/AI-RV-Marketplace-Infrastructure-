@@ -94,5 +94,6 @@ export function formatUpdated(builtAt: string | null | undefined): string | null
   if (!builtAt) return null;
   const d = new Date(builtAt);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  // Pacific time (MatchRV is in Washington): a late-evening build must not read as "tomorrow" to U.S. visitors.
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/Los_Angeles" });
 }

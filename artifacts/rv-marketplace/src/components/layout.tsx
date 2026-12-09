@@ -68,6 +68,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <img
                 src="/matchrv-logo-dark.png"
                 alt="MatchRV"
+                width={640}
+                height={457}
+                fetchPriority="high"
                 className="h-20 md:h-24 w-auto object-contain"
               />
             </Link>
@@ -327,7 +330,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <footer className="bg-[#040B12] border-t border-white/10 w-full py-16 px-4 sm:px-8 mt-auto hidden md:block">
         <div className="grid grid-cols-2 md:grid-cols-6 gap-10 max-w-7xl mx-auto">
           <div className="col-span-2 space-y-5">
-            <img src="/matchrv-logo-dark.png" alt="MatchRV" className="h-14 w-auto object-contain" />
+            <img src="/matchrv-logo-dark.png" alt="MatchRV" width={640} height={457} loading="lazy" className="h-14 w-auto object-contain" />
             <p className="text-[#A3B5C1] text-sm leading-relaxed">
               Search live nationwide RV inventory in your own words, verify tow fit, compare finalists side by side, and ask the dealer directly.
             </p>
@@ -407,7 +410,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile footer (compact) */}
       <footer className="md:hidden bg-[#040B12] border-t border-white/10 w-full py-8 px-4 mb-16">
-        <img src="/matchrv-logo-dark.png" alt="MatchRV" className="h-10 w-auto object-contain mb-3" />
+        <img src="/matchrv-logo-dark.png" alt="MatchRV" width={640} height={457} loading="lazy" className="h-10 w-auto object-contain mb-3" />
         <p className="text-[#A3B5C1] text-xs mb-4">Search, swipe, compare, and ask the dealer about real RVs.</p>
         <div className="flex flex-wrap gap-4 text-xs text-[#A3B5C1]">
           <Link href="/terms" className="hover:text-[#2DE2D2]">Terms</Link>
@@ -418,7 +421,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
           )}
         </div>
-        <p className="text-[10px] text-white/30 mt-3">&copy; {new Date().getFullYear()} MatchRV</p>
+        <p className="text-[10px] text-white/60 mt-3">&copy; {new Date().getFullYear()} MatchRV</p>
       </footer>
     </div>
   );

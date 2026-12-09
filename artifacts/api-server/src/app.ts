@@ -14,7 +14,9 @@ import leadPages from "./routes/lead-pages";
 import formLeadsRouter from "./routes/form-leads";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
-import { injectListingIntoShell } from "./lib/listing-seo";
+import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
+import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-seo";
+import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
 import {
@@ -382,29 +384,38 @@ function liveListingCount(): number | null {
   return n;
 }
 
+/** When the inventory now being served was built (the snapshot's own builtAt), or null. */
+function inventoryBuiltAt(): string | null {
+  try {
+    return getInventory().snapshot?.builtAt ?? null;
+  } catch {
+    return null;
+  }
+}
+
 let homeHtml: string | null = null;
-export function renderConsumerHome(count: number | null): string {
+export function renderConsumerHome(count: number | null, builtAt: string | null = null): string {
   homeHtml ??= readFileSync(homeIndex, "utf8");
+  const updated = formatUpdated(builtAt);
+  const faq = homeFaq(updated);
+  let html = homeHtml
+    .replace("<!--MATCHRV_HOME_JSONLD-->", homeJsonLd(faq))
+    .replace("<!--MATCHRV_HOME_FAQ-->", renderFaqHtml(faq));
+  if (updated) html = html.replace("<p class=\"fresh\" data-live-updated hidden></p>", `<p class="fresh" data-live-updated>Inventory updated ${escapeHtml(updated)}. Prices and availability come from dealer websites; confirm with the dealership.</p>`);
   return count == null
-    ? homeHtml
-    : homeHtml.replaceAll("data-live-count>live dealer RVs<", `data-live-count>${count.toLocaleString("en-US")} live dealer RVs<`);
+    ? html
+    : html.replaceAll("data-live-count>live dealer RVs<", `data-live-count>${count.toLocaleString("en-US")} live dealer RVs<`);
 }
 
 if (existsSync(homeIndex)) {
   app.use("/home-assets", express.static(resolvePath(homeDir, "assets"), { maxAge: "7d", index: false }));
 }
 
-/** The app shell with a description and canonical for its entry page, which is now the homepage. */
-let buyerAppEntryHtml: string | null = null;
-function buyerAppEntry(): string {
-  if (buyerAppEntryHtml == null) {
-    const html = readFileSync(buyerAppIndex, "utf8");
-    const head =
-      '<meta name="description" content="Shop RVs from real dealer inventory with MatchRV: search, swipe, compare and see how each asking price stacks up against comparable listings.">' +
-      '<link rel="canonical" href="https://matchrv.com/app">';
-    buyerAppEntryHtml = html.includes('name="description"') ? html : html.replace("</head>", `${head}</head>`);
-  }
-  return buyerAppEntryHtml;
+/** The exported app shell, read once. Each route gets its own head from lib/app-shell-seo.ts. */
+let buyerAppShellHtml: string | null = null;
+function buyerAppShell(): string {
+  buyerAppShellHtml ??= readFileSync(buyerAppIndex, "utf8");
+  return buyerAppShellHtml;
 }
 
 if (existsSync(buyerAppIndex)) {
@@ -416,7 +427,7 @@ if (existsSync(buyerAppIndex)) {
     }
     if (mode === "gateway" && existsSync(homeIndex)) {
       res.setHeader("Cache-Control", "no-cache");
-      res.type("html").send(renderConsumerHome(liveListingCount()));
+      res.type("html").send(renderConsumerHome(liveListingCount(), inventoryBuiltAt()));
       return;
     }
     res.setHeader("Cache-Control", "no-store");
@@ -424,8 +435,13 @@ if (existsSync(buyerAppIndex)) {
     res.redirect(302, `/app/${requestSearch(req)}`);
   });
   app.use("/app", (req: Request, res: Response, next: NextFunction) => {
-    // The entry page is the homepage now, so it is indexable; inner app screens are not.
-    if (!(consumerHomeIsApp() && (req.path === "/" || req.path === ""))) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    // Robots policy per app route lives in lib/app-shell-seo.ts. Unit pages decide in the handler below.
+    if (appUnitIdFromPath(`/app${req.path}`) == null) {
+      const robots = appRoutePolicy(`/app${req.path}`).robots;
+      const entry = req.path === "/" || req.path === "";
+      if (entry && !consumerHomeIsApp()) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      else if (robots) res.setHeader("X-Robots-Tag", robots);
+    }
     next();
   });
   // Hashed bundles never change, so they can be cached for a long time.
@@ -435,11 +451,20 @@ if (existsSync(buyerAppIndex)) {
   // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
   app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
-    if (req.path === "/app" || req.path === "/app/") {
-      res.type("html").send(buyerAppEntry());
+    const unitId = appUnitIdFromPath(req.path);
+    if (unitId != null) {
+      let unit = null;
+      try {
+        const decision = decideListingRequest(unitId);
+        unit = decision.unitId ? (getInventory().byId.get(decision.unitId) ?? null) : null;
+      } catch (err) {
+        console.warn("[app-seo] inventory unavailable:", err);
+      }
+      const { html, status } = renderAppUnitShell(buyerAppShell(), unit);
+      res.status(status).type("html").send(html);
       return;
     }
-    res.sendFile(buyerAppIndex);
+    res.type("html").send(renderAppRouteShell(buyerAppShell(), req.path));
   });
 }
 
@@ -723,7 +748,8 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       const html = injectListingIntoShell(indexHtml, unit, decision.unitId ?? unitId);
       // Unknown id: still return the SPA shell (client route works) with noindex;
       // use 404 status so crawlers don't index ghosts.
-      await sendPage(html, unit ? 200 : 404);
+      // Sold/removed: 410 Gone (page still renders with a link to its category).
+      await sendPage(html, !unit ? 404 : isGoneListing(unit) ? 410 : 200);
       return;
     }
 

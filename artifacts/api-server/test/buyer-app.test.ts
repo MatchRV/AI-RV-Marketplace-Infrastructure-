@@ -15,17 +15,49 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 describe("buyer app at /app", () => {
-  it("serves the exported phone app shell for /app and its client routes; only the entry page is indexable", async () => {
-    for (const path of ["/app", "/app/", "/app/ask", "/app/rv/vin%3AABC123"]) {
+  it("serves the app shell with a per-route head: public screens indexable, personal screens noindex", async () => {
+    const cases: Array<[string, string | null, string | null]> = [
+      ["/app", null, "https://matchrv.com/app"],
+      ["/app/", null, "https://matchrv.com/app"],
+      ["/app/pulse", null, "https://matchrv.com/app/pulse"],
+      ["/app/ask", null, "https://matchrv.com/app/ask"],
+      ["/app/inquiries", "noindex, nofollow", null],
+      ["/app/inquiry/vin%3AABC123", "noindex, nofollow", null],
+      ["/app/account", "noindex, nofollow", null],
+      ["/app/saved", "noindex, nofollow", null],
+      ["/app/compare", "noindex, nofollow", null],
+    ];
+    for (const [path, robots, canonical] of cases) {
       const res = await fetch(`${base}${path}`);
-      expect(res.status).toBe(200);
-      const entry = path === "/app" || path === "/app/";
-      expect(res.headers.get("x-robots-tag")).toBe(entry ? null : "noindex, nofollow");
-      if (entry) expect(await res.clone().text()).toContain('<link rel="canonical" href="https://matchrv.com/app">');
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("x-robots-tag"), path).toBe(robots);
       const html = await res.text();
+      if (canonical) expect(html, path).toContain(`<link rel="canonical" href="${canonical}">`);
+      else expect(html, path).not.toContain('rel="canonical"');
+      expect(html.match(/<title>/g)?.length, path).toBe(1);
       expect(html).toContain('<div id="root">');
       expect(html).toContain('src="/app/_expo/static/js/web/');
     }
+    const titles = await Promise.all(["/app/", "/app/pulse", "/app/ask"].map(async (p) => (await (await fetch(`${base}${p}`)).text()).match(/<title>([^<]*)<\/title>/)?.[1]));
+    expect(new Set(titles).size).toBe(3);
+  });
+
+  it("/app/rv/<id> carries the listing's head (canonical to /listing) and readable HTML; unknown ids are 404 noindex", async () => {
+    const { getInventory } = await import("../src/services/agent-inventory");
+    const unit = [...getInventory().byId.values()].find((u) => u.status === "available" && u.images.length > 1)!;
+    const res = await fetch(`${base}/app/rv/${encodeURIComponent(unit.id)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+    const html = await res.text();
+    expect(html).toMatch(/<link rel="canonical" href="https:\/\/matchrv\.com\/listing\//);
+    expect(html).toContain("<h1>");
+    expect(html).toContain("Contact Dealer</a>");
+    expect(html).toMatch(/<img [^>]*alt="[^"]+"/);
+    expect(html).toContain('src="/app/_expo/static/js/web/');
+
+    const missing = await fetch(`${base}/app/rv/vin%3ANOPE0000000000000`);
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain('<meta name="robots" content="noindex">');
   });
 
   it("serves the hashed bundles with a long cache", async () => {
@@ -68,6 +100,26 @@ describe("matchrv.com/ home", () => {
   it("renders the live count into the page", () => {
     expect(renderConsumerHome(156377)).toContain("data-live-count>156,377 live dealer RVs<");
     expect(renderConsumerHome(null)).toContain("data-live-count>live dealer RVs<");
+  });
+
+  it("says plainly what MatchRV is, answers the FAQ with schema, and shows a real freshness date", () => {
+    const html = renderConsumerHome(156377, "2026-12-08T04:00:00.000Z");
+    expect(html).toMatch(/<h1[^>]*>Search RVs for Sale from Dealers Across the U\.S\.<\/h1>/);
+    expect(html).toContain('id="how-it-works"');
+    expect(html).not.toMatch(/coming soon/i);
+    expect(html).toContain("Inventory updated December 8, 2026");
+    expect(html).not.toContain("<!--MATCHRV_HOME_");
+    // Every in-page link has a target.
+    for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${id}"`);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const types = blocks.flatMap((b) => (b["@graph"] ?? [b]).map((n: { "@type": string }) => n["@type"]));
+    expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "FAQPage"]));
+    const faq = blocks.flatMap((b) => b["@graph"] ?? [b]).find((n: { "@type": string }) => n["@type"] === "FAQPage");
+    expect(faq.mainEntity.length).toBeGreaterThanOrEqual(5);
+    // The FAQ answers in the schema are the ones visible on the page.
+    for (const q of faq.mainEntity) expect(html).toContain(`<summary>${q.name.replace(/&/g, "&amp;")}</summary>`);
+    // Without a build date nothing is invented.
+    expect(renderConsumerHome(null, null)).not.toContain("Inventory updated");
   });
 
   it("serves the page's photo, logo and fonts", async () => {

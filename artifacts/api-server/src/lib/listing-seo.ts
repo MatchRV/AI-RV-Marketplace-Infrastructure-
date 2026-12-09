@@ -62,7 +62,7 @@ export function buildUnitJsonLd(unit: CanonicalUnit): Record<string, unknown> {
   // A price that fails the sanity checks (below the class floor, or
   // contradicted by the dealer's own text) is not advertised.
   const price = advertisablePrice(unit);
-  const image = unit.images[0] ?? undefined;
+  const photos = listingPhotos(unit, 5);
   const seller: Record<string, unknown> = {
     "@type": "AutoDealer",
     name: dealerDisplayName(unit),
@@ -98,7 +98,7 @@ export function buildUnitJsonLd(unit: CanonicalUnit): Record<string, unknown> {
     url,
     offers: offer,
   };
-  if (image) ld.image = image;
+  if (photos.length) ld.image = photos.length === 1 ? photos[0] : photos;
   if (isRealVin(unit.vin)) ld.vehicleIdentificationNumber = unit.vin.trim().toUpperCase();
   if (unit.description && !isBoilerplateDescription(unit.description)) ld.description = unit.description.slice(0, 500);
   return ld;
@@ -119,7 +119,7 @@ export function buildListingHeadInjection(unit: CanonicalUnit, insights: UnitIns
   const url = listingCanonicalUrl(unit.id);
   const title = insights.seo.title;
   const desc = insights.seo.description;
-  const image = unit.images[0] ?? `${SITE}/opengraph.jpg`;
+  const image = listingPhotos(unit, 1)[0] ?? `${SITE}/opengraph.jpg`;
   const ld = safeJsonLd(buildUnitJsonLd(unit));
   const crumbs = safeJsonLd(breadcrumbJsonLd(unit, insights));
 
@@ -128,23 +128,81 @@ export function buildListingHeadInjection(unit: CanonicalUnit, insights: UnitIns
     `<meta name="description" content="${escapeHtml(desc)}" />`,
     // Pages that add nothing over the dealer's listing, or whose data failed a
     // check, stay out of the index but still pass link equity.
-    ...(insights.indexable ? [] : [`<meta name="robots" content="noindex, follow" />`]),
+    // A listing the dealer no longer shows is served with 410 and noindex.
+    ...(insights.indexable && !isGoneListing(unit) ? [] : [`<meta name="robots" content="noindex, follow" />`]),
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
     `<meta property="og:type" content="product" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(desc)}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(unit.title)}" />`,
     `<meta property="og:site_name" content="MatchRV" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(desc)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
     `<script type="application/ld+json" id="matchrv-unit-jsonld">${ld}</script>`,
     `<script type="application/ld+json" id="matchrv-unit-breadcrumbs">${crumbs}</script>`,
   ].join("\n    ");
 }
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+/** A listing that is gone from the dealer's site: served with 410 and kept out of the index. */
+export function isGoneListing(unit: Pick<CanonicalUnit, "status">): boolean {
+  return unit.status === "sold" || unit.status === "removed";
+}
+
+/** Buyer-app routes for a unit (the app reads the raw unit id). */
+export function appInquiryUrl(unitId: string): string {
+  return `/app/inquiry/${encodeURIComponent(unitId)}`;
+}
+export function appDetailUrl(unitId: string): string {
+  return `/app/rv/${encodeURIComponent(unitId)}`;
+}
+
+/**
+ * Photos worth showing: http(s) URLs that look like images, de-duplicated by
+ * file stem so a dealer's resized copies ("-562x422") count once.
+ */
+export function listingPhotos(unit: Pick<CanonicalUnit, "images">, max = 8): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of unit.images ?? []) {
+    if (typeof raw !== "string" || !/^https?:\/\//i.test(raw)) continue;
+    let path: string;
+    try {
+      path = new URL(raw).pathname;
+    } catch {
+      continue;
+    }
+    const file = path.split("/").pop() ?? "";
+    // "/.png" style entries are page URLs with an extension glued on, not photos.
+    if (!file || file.startsWith(".")) continue;
+    const stem = file.replace(/-\d{2,4}x\d{2,4}(?=\.[a-z]+$)/i, "").toLowerCase();
+    if (seen.has(stem)) continue;
+    seen.add(stem);
+    out.push(raw);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function photoGallery(unit: CanonicalUnit): string {
+  const photos = listingPhotos(unit);
+  if (!photos.length) return "";
+  const name = bareTitle(unit) || unit.title;
+  const items = photos
+    .map((src, i) => {
+      const alt = `${name}, photo ${i + 1} of ${photos.length}`;
+      // First photo is the main image: load it now. The rest wait until scrolled to.
+      const load = i === 0 ? `fetchpriority="high"` : `loading="lazy"`;
+      return `<li><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="800" height="600" ${load} decoding="async" referrerpolicy="no-referrer" style="max-width:100%;height:auto;aspect-ratio:4/3;object-fit:cover"></li>`;
+    })
+    .join("");
+  return `<section id="photos"><h2>Photos</h2><ul style="list-style:none;padding:0">${items}</ul><p>Photos from the dealer's listing.</p></section>`;
+}
 
 /**
  * Crawler-readable unit page. Everything MatchRV adds over the dealer's
@@ -173,6 +231,13 @@ export function buildListingBodySummary(unit: CanonicalUnit, insights: UnitInsig
   const seenOn = /^\d{4}-\d{2}-\d{2}/.test(unit.provenance.lastSeenAt ?? "") ? unit.provenance.lastSeenAt.slice(0, 10) : null;
   if (statusText && seenOn) parts.push(`<p>Availability: ${escapeHtml(statusText)} on the dealer's site when MatchRV last saw it on <time datetime="${escapeHtml(seenOn)}">${escapeHtml(seenOn)}</time>. Confirm with the dealership.</p>`);
   else if (seenOn) parts.push(`<p>Last seen on the dealer's site: <time datetime="${escapeHtml(seenOn)}">${escapeHtml(seenOn)}</time>. Confirm availability with the dealership.</p>`);
+  if (isGoneListing(unit)) {
+    parts.push(`<p><strong>This RV is no longer listed by the dealer.</strong>${insights.hub ? ` <a href="${escapeHtml(insights.hub.url)}">See ${escapeHtml(insights.hub.label)}</a>.` : ` <a href="/rvs">Browse RVs for sale</a>.`}</p>`);
+  } else {
+    // Contact goes through MatchRV's two-step inquiry (preview, then confirm), same as the app button.
+    parts.push(`<p><a href="${escapeHtml(appInquiryUrl(unit.id))}" rel="nofollow">Contact Dealer</a> · <a href="${escapeHtml(appDetailUrl(unit.id))}" rel="nofollow">Open in the MatchRV app</a></p>`);
+  }
+  parts.push(photoGallery(unit));
 
   if (insights.priceContext) {
     parts.push(`<section id="price-context"><h2>How this price compares</h2><p>${escapeHtml(insights.priceContext.summary)}</p></section>`);
@@ -231,7 +296,7 @@ export function injectListingIntoShell(
   const headExtra = unit && insights ? buildListingHeadInjection(unit, insights) : buildUnknownListingHead(unitId);
   const bodySummary = unit && insights
     ? buildListingBodySummary(unit, insights)
-    : `<div id="matchrv-crawler-summary"><p>Listing not found.</p></div>`;
+    : `<div id="matchrv-crawler-summary"><h1>Listing not found</h1><p>This RV is not in MatchRV's current inventory. The dealer may have sold it or taken it down.</p><p><a href="/rvs">Browse RVs for sale by type and state</a> · <a href="/app/">Search all RVs in the MatchRV app</a></p></div>`;
 
   let html = shellHtml;
   // Drop the default title/description so crawlers see unit-specific ones.

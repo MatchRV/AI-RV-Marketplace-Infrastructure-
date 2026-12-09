@@ -77,7 +77,7 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
     <>
       {pc && (
         <section id="price-context" className={card}>
-          <h3 className={h3}>How this price compares</h3>
+          <h2 className={h3}>How this price compares</h2>
           <p className="text-[#3b4949] leading-relaxed">{pc.summary}</p>
           <div className="grid grid-cols-3 gap-3 mt-5 text-center">
             <div className="rounded-2xl bg-[#F7F9FB] p-3"><div className="text-xs text-[#3b4949]">Low</div><div className="font-bold">{usd(pc.lowUsd)}</div></div>
@@ -89,7 +89,7 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
 
       {tow && (
         <section id="tow-check" className={card}>
-          <h3 className={h3}>What can tow it</h3>
+          <h2 className={h3}>What can tow it</h2>
           <p className="text-[#3b4949] leading-relaxed">{tow.summary}</p>
           {tow.comfortable.length > 0 && (
             <p className="mt-3 text-sm"><strong>Rated with margin in any configuration:</strong> {tow.comfortable.join(", ")}</p>
@@ -109,7 +109,7 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
 
       {specs.length > 0 && (
         <section id="specs" className={card}>
-          <h3 className={h3}>Specs</h3>
+          <h2 className={h3}>Specs</h2>
           <table className="w-full text-sm">
             <tbody>
               {specs.map((r) => (
@@ -126,7 +126,7 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
 
       {offGrid && (
         <section id="off-grid" className={card}>
-          <h3 className={h3}>Off-grid readiness</h3>
+          <h2 className={h3}>Off-grid readiness</h2>
           <p className="text-[#3b4949] leading-relaxed">
             MatchRV off-grid score: <strong>{offGrid.score}</strong> out of 100, from {offGrid.knownInputs.join("; ")}.
             {offGrid.missingInputs.length > 0 && ` Not stated by the dealer: ${offGrid.missingInputs.join(", ")}.`}
@@ -136,7 +136,7 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
 
       {similar.length > 0 && (
         <section id="similar" className={card}>
-          <h3 className={h3}>Similar listings</h3>
+          <h2 className={h3}>Similar listings</h2>
           <ul className="space-y-2">
             {similar.map((s) => (
               <li key={s.url}>

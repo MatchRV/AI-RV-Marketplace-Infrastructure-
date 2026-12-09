@@ -116,20 +116,38 @@ export function unitUrl(unitId: string): string {
   return `${SITE}/listing/${encodeURI(publicListingId(unitId))}`;
 }
 
+/** Page titles scraped as a dealer name ("Home", "Inventory"): not a name. */
+const GENERIC_DEALER_NAMES = /^(home|homepage|home page|inventory|index|welcome|shop|search|dealer|untitled)$/i;
+
+/** "meyersrvsuperstores.com" → "Meyers RV Superstores"; only splits on an "rv" the domain plainly contains. */
+function nameFromDomain(host: string): string {
+  const base = host.replace(/^www\./i, "").replace(/\.[a-z]{2,}$/i, "");
+  return base
+    .split(/[-_.]/)
+    .filter(Boolean)
+    .flatMap((w) => w.replace(/rv(s?)(superstores?|direct|connections?|sales)?$/i, " RV$1 $2").trim().split(/\s+/))
+    .map((w) => (/^rvs?$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
 export function dealerDisplayName(unit: CanonicalUnit): string {
-  const n = (unit.dealer.name || "").replace(/\s+/g, " ").trim();
+  let n = (unit.dealer.name || "").replace(/\s+/g, " ").trim();
+  if (GENERIC_DEALER_NAMES.test(n)) {
+    let host = "";
+    try {
+      host = unit.dealer.website ? new URL(unit.dealer.website).hostname : "";
+    } catch {
+      /* no usable website */
+    }
+    n = host ? nameFromDomain(host) : "";
+    if (n) return n;
+  }
   // A name with spaces is a real name ("Puyallup RV - Puyallup"): keep it.
   if (/\s/.test(n)) return n;
   if (n && !/^[a-z0-9.-]+$/i.test(n)) return n;
-  if (n.includes("-") || n.includes(".")) {
-    return n
-      .replace(/\.(com|net|org)$/i, "")
-      .split(/[-_.]/)
-      .filter(Boolean)
-      .map((w) => (/^rvs?$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-      .join(" ");
-  }
-  return n || "RV Dealer";
+  // A slug or domain ("mhsrv.com", "meyersrvsuperstores", "Avrv"): make it readable.
+  if (n) return nameFromDomain(n);
+  return "RV Dealer";
 }
 
 export function unitLocation(unit: CanonicalUnit): string {

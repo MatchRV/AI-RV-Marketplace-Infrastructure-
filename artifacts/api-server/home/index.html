@@ -3,18 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MatchRV — Unlock the New Way to Find Your Next RV</title>
-<meta name="description" content="Shop live dealer RV inventory with MatchRV: an AI helper that decodes floorplans, Swipe or Grid search, and Market Pulse asking-price comps.">
+<title>MatchRV: Search RVs for Sale from Dealer Listings Nationwide</title>
+<meta name="description" content="MatchRV gathers RV listings from dealer websites across the U.S. Search, swipe or ask the AI helper, compare asking prices, and contact the dealer. Free; MatchRV does not sell RVs.">
 <link rel="canonical" href="https://matchrv.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://matchrv.com/">
-<meta property="og:title" content="MatchRV — Unlock the New Way to Find Your Next RV">
-<meta property="og:description" content="Shop live dealer RV inventory with an AI helper, Swipe or Grid search, and Market Pulse asking-price comps.">
+<meta property="og:site_name" content="MatchRV">
+<meta property="og:title" content="MatchRV: Search RVs for Sale from Dealer Listings Nationwide">
+<meta property="og:description" content="Search RV listings from dealer websites across the U.S., compare asking prices, and contact the dealer. MatchRV does not sell RVs.">
 <meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
+<meta property="og:image:alt" content="An RV parked under a night sky">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="MatchRV: Search RVs for Sale from Dealer Listings Nationwide">
+<meta name="twitter:description" content="Search RV listings from dealer websites across the U.S., compare asking prices, and contact the dealer. MatchRV does not sell RVs.">
+<meta name="twitter:image" content="https://matchrv.com/home-assets/hero-night.webp">
 <meta name="theme-color" content="#040B12">
 <link rel="icon" href="/favicon-96x96.png" sizes="96x96">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/home-assets/hero-night.webp" as="image" fetchpriority="high">
 <link rel="preload" href="/home-assets/bricolage-grotesque.ttf" as="font" type="font/ttf" crossorigin>
+<!--MATCHRV_HOME_JSONLD-->
 <style>
 /* Each file is one regular weight (the app's own fonts), so declare 400 and let the browser draw bold. */
 @font-face { font-family: "Bricolage Grotesque"; src: url(/home-assets/bricolage-grotesque.ttf) format("truetype"); font-weight: 400; font-display: swap; }
@@ -22,7 +30,7 @@
 @font-face { font-family: "JetBrains Mono"; src: url(/home-assets/jetbrains-mono.ttf) format("truetype"); font-weight: 400; font-display: swap; }
 :root {
   --ink: #040B12; --ink2: #07131D; --card: #0B171D; --line: rgba(255,255,255,.10);
-  --fg: #EAF2F5; --muted: #A3B5C1; --aqua: #2DE2D2; --aqua-hi: #45F0EA; --amber: #FFB561; --violet: #7D72E0;
+  --fg: #EAF2F5; --muted: #B4C4CE; --aqua: #2DE2D2; --aqua-hi: #45F0EA; --amber: #FFB561; --violet: #7D72E0;
   --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
 }
 * { box-sizing: border-box; }
@@ -91,7 +99,29 @@ footer { border-top: 1px solid var(--line); padding: 24px; text-align: center; c
 footer a { color: #CFDADF; margin: 0 10px; }
 footer a:hover { color: var(--aqua); }
 
+/* ── Plain-language sections ── */
+.plain { max-width: 1180px; margin: 0 auto; padding: 64px 24px 0; }
+.plain .lead2 { max-width: 760px; color: #C3D0D6; font-size: 16.5px; margin: 14px 0 0; }
+.steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
+.steps li { background: linear-gradient(180deg, var(--card), var(--ink2)); border: 1px solid var(--line); border-radius: 16px; padding: 22px; counter-increment: s; }
+.steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--aqua); color: var(--ink); font-weight: 800; margin-bottom: 12px; }
+.steps p, .who p { margin: 0; color: #B9C7CE; font-size: 14.5px; }
+.who { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
+.who > div { border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+.who a, .faq a, .card a, .plain a.inline { color: var(--aqua); text-decoration: underline; text-underline-offset: 3px; }
+.fresh { margin-top: 10px; font-size: 13px; color: #C3D0D6; }
+.faq { max-width: 860px; margin: 0 auto; padding: 64px 24px 72px; }
+.faq details { border-bottom: 1px solid var(--line); padding: 16px 0; }
+.faq summary { cursor: pointer; font: 700 18px/1.35 var(--display); color: #E3ECEE; }
+.faq details p { color: #C3D0D6; margin: 10px 0 0; font-size: 15px; }
+.skip { position: absolute; left: -9999px; top: 8px; background: var(--aqua); color: var(--ink); padding: 8px 14px; border-radius: 8px; z-index: 20; }
+.skip:focus { left: 8px; }
+a:focus-visible, summary:focus-visible, button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
+.dealer-link { color: var(--amber); font-size: 14px; }
+footer nav { margin: 0; display: block; }
+
 @media (max-width: 860px) {
+  .steps, .who { grid-template-columns: 1fr; }
   nav .text-link { display: none; }
   nav { gap: 10px; }
   .brand-label { display: none; }
@@ -102,24 +132,26 @@ footer a:hover { color: var(--aqua); }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="dots"></div>
 <header>
   <div class="bar">
     <a class="brand" href="/" aria-label="MatchRV home">
-      <span class="brand-tile"><img src="/home-assets/matchrv-logo-light.png" alt=""></span>
+      <span class="brand-tile"><img src="/home-assets/matchrv-logo-144.webp" alt="" width="64" height="43"></span>
       <span class="brand-label mono">Gateway // matchrv.com</span>
     </a>
-    <nav aria-label="Main">
-      <a class="text-link" href="#tools">What Lies Beyond</a>
-      <a class="text-link" href="#swipe-grid">Swipe Grid</a>
-      <a class="text-link" href="#compare">Compare</a>
+    <nav aria-label="Shoppers">
+      <a class="text-link" href="#how-it-works">How it works</a>
+      <a class="text-link" href="/rvs">Browse by state</a>
+      <a class="text-link" href="#faq">FAQ</a>
+      <a class="text-link dealer-link" href="https://dealer.matchrv.com/">For dealers</a>
       <a class="btn-outline" href="/app/">Enter Site</a>
       <a class="btn-solid" href="/app/account">Sign in</a>
     </nav>
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero">
     <div class="hero-bg"></div>
     <svg class="geo" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -138,18 +170,35 @@ footer a:hover { color: var(--aqua); }
     <div class="rails"></div>
     <div class="hero-inner">
       <span class="pill mono"><i></i>AI co-pilot locked in // portal open</span>
-      <div class="logo-card"><img src="/home-assets/matchrv-logo-light.png" alt="MatchRV"></div>
-      <h1>Unlock the New Way<br>to Find Your Next RV</h1>
-      <p class="lede">Before you cross the threshold into MatchRV.com, see what awaits inside: your personal AI helper locked in to decode floorplans, your choice of Swipe Style or Grid Style search across <span class="count" data-live-count>live dealer RVs</span>, direct dealer contact — and, as free accounts open, side-by-side comparisons of your favorites.</p>
+      <div class="logo-card"><img src="/home-assets/matchrv-logo-600.webp" alt="MatchRV" width="300" height="200" fetchpriority="high"></div>
+      <p class="kicker mono" style="margin:30px 0 0">Unlock the New Way to Find Your Next RV</p>
+      <h1 style="margin-top:12px">Search RVs for Sale from Dealers Across the U.S.</h1>
+      <p class="lede">MatchRV gathers RV listings from dealer websites into one search: <span class="count" data-live-count>live dealer RVs</span>. Search, swipe, or ask the AI helper; see how each asking price compares with similar listings; then contact the dealer about the exact RV. Free to use. MatchRV does not sell RVs.</p>
+      <p class="fresh" data-live-updated hidden></p>
       <a class="cta" href="/app/">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6zM19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>
         Click Here to Enter
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
-      <div class="hint mono">Scroll below to preview the four arcane tools inside</div>
+      <div class="hint mono">Scroll below to preview the four tools inside</div>
     </div>
   </section>
   <div class="dots"></div>
+
+  <section class="plain" id="how-it-works" aria-labelledby="how-h">
+    <p class="kicker mono">How it works</p>
+    <h2 id="how-h">What MatchRV Is, and How It Works</h2>
+    <p class="lead2">MatchRV is an RV shopping website. It reads RV listings from dealership websites, checks them, and puts them in one place so you can search them all at once. The dealership still sells the RV and sets the price.</p>
+    <ol class="steps">
+      <li><h3>Tell us what you want</h3><p>Search with filters, swipe through RVs one at a time, or describe your trip and family to the AI helper in plain words.</p></li>
+      <li><h3>Compare before you call</h3><p>Each listing shows the dealer's asking price next to similar listings, the specs the dealer published and, for trailers, which tow vehicles are rated to pull it.</p></li>
+      <li><h3>Contact the dealer</h3><p>Tap Contact Dealer, check the exact message, and approve it. MatchRV sends it, and the dealer replies to you directly.</p></li>
+    </ol>
+    <div class="who">
+      <div><h3>For RV shoppers</h3><p>Anyone buying a new or used travel trailer, fifth wheel, toy hauler, motorhome or camper from a dealership. No account is needed to search or to contact a dealer. <a href="/app/">Start searching</a>.</p></div>
+      <div><h3>For dealerships</h3><p>MatchRV Dealer Services shows dealerships whether AI assistants can read their inventory and what details are missing. <a href="https://dealer.matchrv.com/">Dealer information</a>.</p></div>
+    </div>
+  </section>
 
   <section class="tools" id="tools">
     <div class="tools-head">
@@ -181,7 +230,7 @@ footer a:hover { color: var(--aqua); }
         <div class="card-body">
           <h3>Choose Swipe Style or Grid Style Search</h3>
           <p>Search your way: flip through rigs one-by-one in Swipe Style, or scan multiple matches at once in the preferred Grid Style. Pass on what doesn't fit and keep going.</p>
-          <span class="soon">Saving to your shortlist opens with free MatchRV accounts — coming soon.</span>
+          <span class="soon">Saving a shortlist needs a free account, and accounts are not open yet. <a href="/contact">Join the account waitlist</a>.</span>
         </div>
         <div class="card-foot mono"><span>Swipe deck or grid view</span><span class="foot-aqua">Grid preferred</span></div>
       </article>
@@ -194,7 +243,7 @@ footer a:hover { color: var(--aqua); }
         <div class="card-body">
           <h3>Compare Every RV You Liked Side-by-Side</h3>
           <p>Put 2 to 4 rigs in one clear matrix: price, length, sleeping capacity, dry weight, GVWR and dealer, all from live listings.</p>
-          <span class="soon">Opens with free MatchRV accounts — coming soon.</span>
+          <span class="soon">Compare uses your saved RVs, so it opens with accounts. <a href="/contact">Join the account waitlist</a>.</span>
         </div>
         <div class="card-foot mono"><span>Live spec matrix</span><span class="foot-amber">No guesswork</span></div>
       </article>
@@ -202,15 +251,21 @@ footer a:hover { color: var(--aqua); }
       <article class="card" id="contact">
         <div class="card-top">
           <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#FFB561" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h12v9H8l-4 3z"/><path d="M16 9h4v9l-3-2.5h-7V14"/></svg></span>
-          <span class="tag badge mono">Phone app coming soon</span>
+          <span class="tag badge mono">Works in any browser</span>
         </div>
         <div class="card-body">
           <h3>Contact Dealers Straight From the Site or App</h3>
-          <p>Ready to tour or ask about availability and price? Open any RV and tap Contact Dealer to send a verified inquiry from MatchRV.com — no account needed — and soon from our dedicated iOS &amp; Android app.</p>
+          <p>Ready to tour or ask about availability and price? Open any RV and tap Contact Dealer to send a <a href="#verified-inquiry">verified inquiry</a> from MatchRV.com, no account needed. The iOS and Android apps are not in the stores yet; <a href="/contact">join the app waitlist</a>.</p>
         </div>
-        <div class="card-foot mono"><span>Direct dealer link</span><span class="foot-amber">Mobile app in orbit</span></div>
+        <div class="card-foot mono"><span>Direct dealer link</span><span class="foot-amber">No account needed</span></div>
       </article>
     </div>
+  </section>
+
+  <section class="faq" id="faq" aria-labelledby="faq-h">
+    <p class="kicker mono">Questions</p>
+    <h2 id="faq-h">Frequently Asked Questions</h2>
+<!--MATCHRV_HOME_FAQ-->
   </section>
 
   <section class="closing">
@@ -221,10 +276,16 @@ footer a:hover { color: var(--aqua); }
 </main>
 
 <footer>
-  <a href="/app/pulse">RV Market Pulse</a>
-  <a href="https://dealer.matchrv.com/">For dealers</a>
-  <a href="/privacy">Privacy</a>
-  <a href="/terms">Terms</a>
+  <nav aria-label="Footer">
+    <a href="/about">About</a>
+    <a href="/contact">Contact</a>
+    <a href="/rvs">RVs by state</a>
+    <a href="/app/pulse">RV Market Pulse</a>
+    <a href="https://dealer.matchrv.com/">For dealers</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+  </nav>
+  <p style="margin:12px auto 0;max-width:640px">MatchRV is a search and comparison service. It is not the seller, lender, or a party to any RV sale; the dealership handles price, availability and the sale.</p>
   <div style="margin-top:10px">© MatchRV</div>
 </footer>
 

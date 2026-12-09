@@ -552,9 +552,11 @@ export function ListingDetail() {
               <div className="rounded-[2rem] overflow-hidden relative bg-[#161d1d] aspect-[16/10]">
                 <img
                   src={photos[safePhoto]}
-                  alt={listing.title}
+                  alt={`${listing.title}, photo ${safePhoto + 1} of ${photos.length}`}
                   width={1280}
                   height={800}
+                  fetchPriority={safePhoto === 0 ? "high" : "auto"}
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
@@ -563,12 +565,16 @@ export function ListingDetail() {
                 {photos.length > 1 && (
                   <>
                     <button
+                      type="button"
+                      aria-label="Previous photo"
                       onClick={() => setActivePhoto(p => (p - 1 + photos.length) % photos.length)}
                       className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur flex items-center justify-center hover:bg-white transition shadow-lg"
                     >
                       <ChevronLeft className="w-5 h-5 text-[#161d1d]" />
                     </button>
                     <button
+                      type="button"
+                      aria-label="Next photo"
                       onClick={() => setActivePhoto(p => (p + 1) % photos.length)}
                       className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur flex items-center justify-center hover:bg-white transition shadow-lg"
                     >
@@ -596,12 +602,15 @@ export function ListingDetail() {
                 {photos.map((src, i) => (
                   <button
                     key={i}
+                    type="button"
+                    aria-label={`Show photo ${i + 1} of ${photos.length}`}
+                    aria-current={i === safePhoto ? "true" : undefined}
                     onClick={() => setActivePhoto(i)}
                     className={`flex-shrink-0 w-20 h-14 rounded-xl overflow-hidden border-2 transition-all ${
                       i === safePhoto ? "border-[#0B1117] scale-105" : "border-transparent opacity-60 hover:opacity-100"
                     }`}
                   >
-                    <img src={src} alt="" className="w-full h-full object-cover" />
+                    <img src={src} alt="" width={80} height={56} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -622,7 +631,7 @@ export function ListingDetail() {
             <div className="bg-white rounded-[2rem] border border-[#E2E8F0] p-8">
               <div className="flex items-start justify-between mb-6">
                 <div>
-                  <h3 className="font-display font-black text-xl text-[#161d1d] cursor-default select-none">Price Analysis</h3>
+                  <h2 className="font-display font-black text-xl text-[#161d1d] cursor-default select-none">Price Analysis</h2>
                   <p className="text-sm text-[#3b4949] mt-0.5">Powered by real-time market data</p>
                 </div>
                 <div className={`px-4 py-2 rounded-xl text-center ${chip.bg} ${chip.text}`}>
@@ -665,7 +674,7 @@ export function ListingDetail() {
             {/* Description */}
             {aboutText && (
               <div className="bg-white rounded-[2rem] border border-[#E2E8F0] p-8">
-                <h3 className="font-display font-black text-xl text-[#161d1d] mb-4 cursor-default select-none">About This RV</h3>
+                <h2 className="font-display font-black text-xl text-[#161d1d] mb-4 cursor-default select-none">About This RV</h2>
                 <p className="text-[#3b4949] leading-relaxed whitespace-pre-line">{aboutText}</p>
               </div>
             )}
@@ -675,7 +684,7 @@ export function ListingDetail() {
             {/* Features */}
             {listing.features && listing.features.length > 0 && (
               <div className="bg-white rounded-[2rem] border border-[#E2E8F0] p-8">
-                <h3 className="font-display font-black text-xl text-[#161d1d] mb-6 cursor-default select-none">Included Amenities</h3>
+                <h2 className="font-display font-black text-xl text-[#161d1d] mb-6 cursor-default select-none">Included Amenities</h2>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {listing.features.map(f => (
                     <li key={f} className="flex items-center gap-3 text-[#161d1d] text-sm">
@@ -919,7 +928,7 @@ export function ListingDetail() {
                     <div>
                       <div className="font-bold text-[#161d1d]">{listing.dealer.name}</div>
                       <div className="text-xs text-[#3b4949]">{listing.dealer.city}, {listing.dealer.state}</div>
-                      <div className="text-xs font-bold text-amber-600 mt-0.5">
+                      <div className="text-xs font-bold text-amber-700 mt-0.5">
                         ★ {listing.dealer.rating?.toFixed(1)} · {listing.dealer.reviewCount} reviews
                       </div>
                     </div>

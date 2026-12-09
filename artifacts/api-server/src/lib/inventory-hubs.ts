@@ -1,6 +1,8 @@
 /**
- * Shopping hub pages: /rvs/{state}, /rvs/{state}/{type} and
- * /rvs/{state}/{type}/under-{price}.
+ * Shopping hub pages: /rvs/{state}, /rvs/{state}/{type},
+ * /rvs/{state}/{type}/under-{price}, brand hubs /rvs/{state}/brand/{brand}
+ * and /rvs/{state}/{type}/brand/{brand}, and dealer-city hubs
+ * /rvs/{state}/city/{city}.
  *
  * These answer the searches buyers actually type ("travel trailers for sale
  * in Washington under $40,000"), which no single unit page can rank for.
@@ -11,7 +13,7 @@
  * inventory snapshot. A hub exists only when it lists at least MIN_HUB_UNITS
  * indexable units, so there are no thin or empty hub pages.
  */
-import type { CanonicalUnit } from "@workspace/agent-core";
+import { brandFromTitle, canonicalBrand, type CanonicalUnit } from "@workspace/agent-core";
 import { perSnapshot } from "../services/agent-inventory";
 import {
   RV_TYPE_LABEL,
@@ -59,30 +61,66 @@ const TYPE_PLURAL: Record<string, string> = {
   popup_camper: "Pop-Up Campers",
 };
 
+/** "class c motorhomes" reads wrong; keep the class letter capitalised in running text. */
+const typeLower = (t: string) => TYPE_PLURAL[t].toLowerCase().replace(/^class ([abc])/, (_, c: string) => `Class ${c.toUpperCase()}`);
+/** "Alliance RV" + "RVs" → "Alliance RVs", not "Alliance RV RVs". */
+const brandRvs = (brand: string) => (/RV$/i.test(brand) ? `${brand}s` : `${brand} RVs`);
+
 const stateSlug = (code: string) => US_STATES[code]!.toLowerCase().replace(/\s+/g, "-");
 const SLUG_TO_STATE = new Map(Object.keys(US_STATES).map((c) => [stateSlug(c), c]));
 const SLUG_TO_TYPE = new Map(Object.entries(TYPE_SLUG).map(([t, s]) => [s, t]));
 
 export interface HubRef { url: string; label: string }
 
-interface HubKey { state: string; type: string | null; cap: number | null }
+/**
+ * One hub. `brand` and `city` are slugs; their display names come from the
+ * snapshot (see names()). A key has at most one of cap / brand / city.
+ */
+interface HubKey { state: string; type: string | null; cap: number | null; brand?: string | null; city?: string | null }
+
+export const slugify = (s: string) =>
+  s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 export function hubPath(k: HubKey): string {
   let p = `/rvs/${stateSlug(k.state)}`;
+  if (k.city) return `${p}/city/${k.city}`;
   if (k.type) p += `/${TYPE_SLUG[k.type]}`;
+  if (k.brand) return `${p}/brand/${k.brand}`;
   if (k.type && k.cap) p += `/under-${k.cap}`;
   return p;
 }
 
 export function hubLabel(k: HubKey): string {
-  const what = k.type ? TYPE_PLURAL[k.type] : "RVs";
+  const n = names();
+  if (k.city) return `RVs for Sale in ${n.city.get(`${k.state}|${k.city}`) ?? k.city}, ${k.state}`;
+  const brand = k.brand ? n.brand.get(k.brand) ?? k.brand : null;
+  const what = k.type ? `${brand ? `${brand} ` : ""}${TYPE_PLURAL[k.type]}` : brand ? brandRvs(brand) : "RVs";
   return `${what} for Sale in ${US_STATES[k.state]}${k.cap ? ` Under $${k.cap.toLocaleString("en-US")}` : ""}`;
 }
 
-const keyStr = (k: HubKey) => `${k.state}|${k.type ?? ""}|${k.cap ?? ""}`;
+const keyStr = (k: HubKey) => `${k.state}|${k.type ?? ""}|${k.cap ?? ""}|${k.brand ?? ""}|${k.city ?? ""}`;
+const parseKeyStr = (s: string): HubKey => {
+  const [state, type, cap, brand, city] = s.split("|");
+  return { state, type: type || null, cap: cap ? Number(cap) : null, brand: brand || null, city: city || null };
+};
+
+/** Canonical brand of a unit (title first, then the make field); null when it is not a known brand. */
+export function unitBrand(u: CanonicalUnit): string | null {
+  return brandFromTitle(u.title ?? "") ?? canonicalBrand(u.make);
+}
+
+interface HubIndex {
+  hubs: Map<string, CanonicalUnit[]>;
+  /** brand slug → brand name; "STATE|city slug" → city as dealers write it. */
+  names: { brand: Map<string, string>; city: Map<string, string> };
+}
 
 /** Hub membership and the rendered-page cache, built once per loaded snapshot. */
-const hubState = perSnapshot((inv) => ({ hubs: buildHubs(inv.units), html: new Map<string, string>() }));
+const hubState = perSnapshot((inv) => ({ ...buildHubs(inv.units), html: new Map<string, string>() }));
+
+function names(): HubIndex["names"] {
+  return hubState().names;
+}
 
 function hubs(): Map<string, CanonicalUnit[]> {
   return hubState().hubs;
@@ -93,8 +131,11 @@ export function warmHubs(): number {
   return hubState().hubs.size;
 }
 
-function buildHubs(units: CanonicalUnit[]): Map<string, CanonicalUnit[]> {
+function buildHubs(units: CanonicalUnit[]): HubIndex {
   const map = new Map<string, CanonicalUnit[]>();
+  const brandNames = new Map<string, string>();
+  // City spellings per slug, so the label uses the spelling most dealers use.
+  const citySpellings = new Map<string, Map<string, number>>();
   const add = (k: HubKey, u: CanonicalUnit) => {
     const s = keyStr(k);
     let a = map.get(s);
@@ -109,13 +150,35 @@ function buildHubs(units: CanonicalUnit[]): Map<string, CanonicalUnit[]> {
     add({ state, type: u.rvType, cap: null }, u);
     const price = advertisablePrice(u);
     if (price != null) for (const cap of PRICE_CAPS) if (price <= cap) add({ state, type: u.rvType, cap }, u);
+    const brandName = unitBrand(u);
+    const brand = brandName ? slugify(brandName) : "";
+    if (brand) {
+      brandNames.set(brand, brandName!);
+      add({ state, type: null, cap: null, brand }, u);
+      add({ state, type: u.rvType, cap: null, brand }, u);
+    }
+    const cityRaw = (u.dealer.city ?? "").trim().replace(/\s+/g, " ");
+    const city = cityRaw ? slugify(cityRaw) : "";
+    if (city) {
+      const ck = `${state}|${city}`;
+      let sp = citySpellings.get(ck);
+      if (!sp) citySpellings.set(ck, (sp = new Map()));
+      sp.set(cityRaw, (sp.get(cityRaw) ?? 0) + 1);
+      add({ state, type: null, cap: null, city }, u);
+    }
   }
   for (const [k, list] of map) {
     if (list.length < MIN_HUB_UNITS) map.delete(k);
     // Freshest first, then cheapest: the page shows what is most likely still on the lot.
     else list.sort((a, b) => (b.provenance.lastSeenAt ?? "").localeCompare(a.provenance.lastSeenAt ?? "") || (advertisablePrice(a) ?? 9e9) - (advertisablePrice(b) ?? 9e9));
   }
-  return map;
+  const cityNames = new Map<string, string>();
+  for (const [ck, sp] of citySpellings) {
+    // Prefer the most common spelling; among ties, one that is not all caps.
+    const best = [...sp.entries()].sort((a, b) => b[1] - a[1] || Number(a[0] === a[0].toUpperCase()) - Number(b[0] === b[0].toUpperCase()))[0][0];
+    cityNames.set(ck, best === best.toUpperCase() ? best.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : best);
+  }
+  return { hubs: map, names: { brand: brandNames, city: cityNames } };
 }
 
 export function resetHubCache(): void {
@@ -126,18 +189,15 @@ export function resetHubCache(): void {
 export function hubForUnit(unit: CanonicalUnit): HubRef | null {
   const state = (unit.dealer.state ?? "").toUpperCase();
   if (!US_STATES[state] || !TYPE_SLUG[unit.rvType]) return null;
-  const k = { state, type: unit.rvType, cap: null };
+  const k: HubKey = { state, type: unit.rvType, cap: null };
   if (!hubs().has(keyStr(k))) return null;
   return { url: `${SITE}${hubPath(k)}`, label: hubLabel(k) };
 }
 
-/** Every state/type/price hub URL, for the sitemap. */
+/** Every state/type/price/brand/city hub URL, for the sitemap. */
 export function listHubUrls(): string[] {
   const out: string[] = [];
-  for (const s of hubs().keys()) {
-    const [state, type, cap] = s.split("|");
-    out.push(`${SITE}${hubPath({ state, type: type || null, cap: cap ? Number(cap) : null })}`);
-  }
+  for (const s of hubs().keys()) out.push(`${SITE}${hubPath(parseKeyStr(s))}`);
   return out.sort();
 }
 
@@ -212,15 +272,17 @@ export function listStateHubs(rvType?: string): StateHubSummary[] {
 
 /** Parse a /rvs/... path. Returns null for anything that is not a known hub shape. */
 export function parseHubPath(path: string): HubKey | null {
-  const m = /^\/rvs\/([a-z-]+)(?:\/([a-z-]+))?(?:\/under-(\d+))?\/?$/.exec(path);
+  const m = /^\/rvs\/([a-z-]+)(?:\/(brand|city)\/([a-z0-9-]+)|\/([a-z-]+)(?:\/under-(\d+)|\/brand\/([a-z0-9-]+))?)?\/?$/.exec(path);
   if (!m) return null;
   const state = SLUG_TO_STATE.get(m[1]);
   if (!state) return null;
-  const type = m[2] ? SLUG_TO_TYPE.get(m[2]) ?? undefined : null;
+  if (m[2] === "city") return { state, type: null, cap: null, city: m[3] };
+  if (m[2] === "brand") return { state, type: null, cap: null, brand: m[3] };
+  const type = m[4] ? SLUG_TO_TYPE.get(m[4]) ?? undefined : null;
   if (type === undefined) return null;
-  const cap = m[3] ? Number(m[3]) : null;
+  const cap = m[5] ? Number(m[5]) : null;
   if (cap != null && (!type || !(PRICE_CAPS as readonly number[]).includes(cap))) return null;
-  return { state, type, cap };
+  return m[6] ? { state, type, cap, brand: m[6] } : { state, type, cap };
 }
 
 // ── rendering ───────────────────────────────────────────────────────────────
@@ -466,7 +528,18 @@ export function renderHubPage(path: string, page = 1): string | null {
   const dry = units.map((u) => u.dryWeightLbs?.value).filter((n): n is number => typeof n === "number").sort((a, b) => a - b);
   const sleeps = units.map((u) => u.sleeps?.value).filter((n): n is number => typeof n === "number").sort((a, b) => a - b);
 
-  const lead: string[] = [`MatchRV tracks ${units.length.toLocaleString("en-US")} ${k.type ? TYPE_PLURAL[k.type].toLowerCase() : "RVs"}${k.cap ? ` listed at or under ${usd(k.cap)}` : ""} at ${dealers} ${dealers === 1 ? "dealership" : "dealerships"} in ${stateName}.`];
+  const n = state.names;
+  const brandName = k.brand ? n.brand.get(k.brand) ?? k.brand : null;
+  const cityName = k.city ? n.city.get(`${k.state}|${k.city}`) ?? k.city : null;
+  const what = k.type ? `${brandName ? `${brandName} ` : ""}${typeLower(k.type)}` : brandName ? brandRvs(brandName) : "RVs";
+  const where = cityName ? `in ${cityName}, ${stateName}` : `in ${stateName}`;
+  const lead: string[] = [`MatchRV tracks ${units.length.toLocaleString("en-US")} ${what}${k.cap ? ` listed at or under ${usd(k.cap)}` : ""} at ${dealers} ${dealers === 1 ? "dealership" : "dealerships"} ${where}.`];
+  if (!k.type) {
+    const byType = new Map<string, number>();
+    for (const u of units) byType.set(u.rvType, (byType.get(u.rvType) ?? 0) + 1);
+    const top = [...byType.entries()].filter(([t]) => TYPE_PLURAL[t]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (top.length) lead.push(`The most common types are ${top.map(([t, c]) => `${typeLower(t)} (${c.toLocaleString("en-US")})`).join(", ")}.`);
+  }
   if (prices.length >= 5) lead.push(`Most are priced between ${usd(pct(prices, 0.1))} and ${usd(pct(prices, 0.9))}, with a median asking price of ${usd(pct(prices, 0.5))}.`);
   if (dry.length >= 5 && k.type && ["travel_trailer", "fifth_wheel", "toy_hauler", "popup_camper"].includes(k.type)) {
     lead.push(`Where the dealer lists it, the median dry weight is ${Math.round(pct(dry, 0.5)).toLocaleString("en-US")} lbs, so plan your tow vehicle around that plus cargo.`);
@@ -488,7 +561,7 @@ export function renderHubPage(path: string, page = 1): string | null {
 
   // Related hubs: other price caps for this type, other types in this state.
   const related: HubRef[] = [];
-  if (k.type) {
+  if (k.type && !k.brand) {
     for (const cap of PRICE_CAPS) {
       const rk = { state: k.state, type: k.type, cap };
       if (cap !== k.cap && all.has(keyStr(rk))) related.push({ url: hubPath(rk), label: `Under ${usd(cap)}` });
@@ -496,8 +569,32 @@ export function renderHubPage(path: string, page = 1): string | null {
   }
   const typeLinks: HubRef[] = [];
   for (const t of Object.keys(TYPE_SLUG)) {
-    const rk = { state: k.state, type: t, cap: null };
-    if (t !== k.type && all.has(keyStr(rk))) typeLinks.push({ url: hubPath(rk), label: TYPE_PLURAL[t] });
+    // On a brand hub, link the same brand's other types; elsewhere, the state's types.
+    const rk: HubKey = { state: k.state, type: t, cap: null, brand: k.brand ?? null };
+    if (t !== k.type && all.has(keyStr(rk))) typeLinks.push({ url: hubPath(rk), label: `${brandName ? `${brandName} ` : ""}${TYPE_PLURAL[t]}` });
+  }
+  // Brand links (largest first) on state and state × type hubs.
+  const brandLinks: Array<HubRef & { units: number }> = [];
+  if (!k.brand && !k.city && !k.cap) {
+    for (const [bs, bn] of n.brand) {
+      const rk: HubKey = { state: k.state, type: k.type, cap: null, brand: bs };
+      const list = all.get(keyStr(rk));
+      if (list) brandLinks.push({ url: hubPath(rk), label: bn, units: list.length });
+    }
+    brandLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
+  }
+  // Dealer-city links on the state hub and on city hubs (other cities in the state).
+  const cityLinks: Array<HubRef & { units: number }> = [];
+  if (!k.type && !k.brand) {
+    const prefix = `${k.state}|`;
+    for (const [ck, cn] of n.city) {
+      if (!ck.startsWith(prefix)) continue;
+      const rk: HubKey = { state: k.state, type: null, cap: null, city: ck.slice(prefix.length) };
+      if (rk.city === k.city) continue;
+      const list = all.get(keyStr(rk));
+      if (list) cityLinks.push({ url: hubPath(rk), label: cn, units: list.length });
+    }
+    cityLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
   }
 
   const crumbs: HubRef[] = [
@@ -507,8 +604,10 @@ export function renderHubPage(path: string, page = 1): string | null {
   ];
   if (k.type) crumbs.push({ url: hubPath({ state: k.state, type: k.type, cap: null }), label: TYPE_PLURAL[k.type] });
   if (k.cap) crumbs.push({ url: hubPath(k), label: `Under ${usd(k.cap)}` });
+  if (brandName) crumbs.push({ url: hubPath(k), label: brandName });
+  if (cityName) crumbs.push({ url: hubPath(k), label: cityName });
 
-  const description = `${units.length.toLocaleString("en-US")} ${k.type ? TYPE_PLURAL[k.type].toLowerCase() : "RVs"} for sale in ${stateName}${k.cap ? ` under ${usd(k.cap)}` : ""} at ${dealers} dealers${prices.length >= 5 ? `, median ${usd(pct(prices, 0.5))}` : ""}. Compare specs, tow fit and price context on MatchRV.`;
+  const description = `${units.length.toLocaleString("en-US")} ${what} for sale ${where}${k.cap ? ` under ${usd(k.cap)}` : ""} at ${dealers} ${dealers === 1 ? "dealer" : "dealers"}${prices.length >= 5 ? `, median ${usd(pct(prices, 0.5))}` : ""}. Compare specs, tow fit and price context on MatchRV.`;
   const ld = [
     {
       "@context": "https://schema.org",
@@ -563,7 +662,9 @@ ${pages > 1 ? `<p class="muted">Most recently seen first. Showing ${((page - 1) 
 <ul class="grid">${cards}</ul>
 ${pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a rel="prev" href="${esc(pageUrl(page - 1))}">← Previous</a>` : ""} Page ${page} of ${pages} ${page < pages ? `<a rel="next" href="${esc(pageUrl(page + 1))}">Next →</a>` : ""}</nav>` : ""}
 ${related.length ? `<h2>By price</h2><ul class="links">${related.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
-${typeLinks.length ? `<h2>Other RV types in ${esc(stateName)}</h2><ul class="links">${typeLinks.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${brandLinks.length ? `<h2>By brand</h2><ul class="links">${brandLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${cityLinks.length ? `<h2>${k.city ? `Other cities in ${esc(stateName)}` : "By dealer city"}</h2><ul class="links">${cityLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${typeLinks.length ? `<h2>${brandName ? `Other ${esc(brandRvs(brandName))}` : "Other RV types"} in ${esc(stateName)}</h2><ul class="links">${typeLinks.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 <h2>Not sure which one fits?</h2>
 <p>Tell the <a href="/shop">MatchRV RV Outfitter</a> how you camp, who is coming and what you tow with, and it narrows this list to the units that actually fit. The <a href="/tow-guide">tow guide</a> explains GVWR, hitch weight and payload.</p>
 </main>

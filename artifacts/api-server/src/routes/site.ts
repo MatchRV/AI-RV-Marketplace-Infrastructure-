@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, sellLeadsTable, contactSubmissionsTable, dealersTable } from "@workspace/db";
+import { isEmail } from "../services/form-leads";
 
 const router: IRouter = Router();
 
@@ -7,6 +8,10 @@ router.post("/sell", async (req: Request, res: Response) => {
   const { name, email, phone, year, make, model, type, condition, askingPrice, description } = req.body;
   if (!name || !email || !year || !make || !model || !type || !condition) {
     res.status(400).json({ error: "Missing required fields" });
+    return;
+  }
+  if (!isEmail(String(email).trim())) {
+    res.status(400).json({ error: "Please enter a valid email address." });
     return;
   }
   try {
@@ -32,6 +37,10 @@ router.post("/contact", async (req: Request, res: Response) => {
   const { name, email, subject, message } = req.body;
   if (!name || !email || !subject || !message) {
     res.status(400).json({ error: "Missing required fields" });
+    return;
+  }
+  if (!isEmail(String(email).trim())) {
+    res.status(400).json({ error: "Please enter a valid email address." });
     return;
   }
   try {

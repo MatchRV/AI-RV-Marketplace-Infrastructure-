@@ -3,6 +3,7 @@ import { SiteLayout } from "@/components/site/site-layout";
 import { SEO } from "@/components/seo";
 import { Icon } from "@/components/site/icon";
 import { currentSite } from "@/lib/site-host";
+import { COMPANY } from "@/config/site";
 
 export function About() {
   const dealer = currentSite() === "dealer";
@@ -94,6 +95,11 @@ export function About() {
           <li className="card" data-reveal data-spot><Icon name="chart"/> <h3 className="h4">Evidence before promises</h3> <p>Counts, dated observations, and clear limitations come before scores. Reports identify practical improvements without promising AI rankings.</p></li>
           <li className="card" data-reveal data-spot><Icon name="route"/> <h3 className="h4">Built for the RV industry</h3> <p>The work centers on the inventory details dealerships publish and the real questions shoppers ask.</p></li>
         </ul>
+        <address className="company-details" data-reveal style={{ fontStyle: "normal", margin: "2.5rem auto 0", maxWidth: "40rem", textAlign: "center" }}>
+          <h2 className="h4">Company details</h2>
+          <p>{COMPANY.legalName}<br/>{COMPANY.street}<br/>{COMPANY.cityLine}, {COMPANY.country}</p>
+          <p>Support: <a className="text-link" href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a> · Privacy: <a className="text-link" href={`mailto:${COMPANY.privacyEmail}`}>{COMPANY.privacyEmail}</a></p>
+        </address>
         <div className="center-cta" data-reveal>
           <h2 className="h1">See the work. <em>Meet the builder.</em></h2>
           <p className="lead">{dealer ? "Explore completed audit examples, then talk through what a report could cover for your dealership." : "Search the inventory, or read how MatchRV got started."}</p>

@@ -654,7 +654,7 @@ export function ListingDetail() {
 
               {chartData.length > 1 && (
                 <div>
-                  <h4 className="font-black text-xs uppercase tracking-widest text-[#3b4949] mb-4">Price History</h4>
+                  <h3 className="font-black text-xs uppercase tracking-widest text-[#3b4949] mb-4">Price History</h3>
                   <div className="h-[180px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={chartData} margin={{ top: 5, right: 5, bottom: 5, left: -20 }}>
@@ -735,9 +735,9 @@ export function ListingDetail() {
                         <Smartphone className="w-4 h-4 text-[#00CED1]" />
                         <span className="text-[#00CED1] text-xs font-black uppercase tracking-widest">View on Your Phone</span>
                       </div>
-                      <h4 className="text-white font-display font-black text-lg leading-tight mb-1">
+                      <h3 className="text-white font-display font-black text-lg leading-tight mb-1">
                         AR Driveway Fit Check
-                      </h4>
+                      </h3>
                       <p className="text-white/70 text-sm leading-relaxed">
                         Scan with your phone's camera to place this RV at life-size scale in your actual driveway using augmented reality.
                       </p>
@@ -749,9 +749,9 @@ export function ListingDetail() {
                       <Smartphone className="w-4 h-4 text-[#00CED1]" />
                       <span className="text-[#00CED1] text-xs font-black uppercase tracking-widest">AR Experience</span>
                     </div>
-                    <h4 className="text-white font-display font-black text-lg leading-tight mb-1">
+                    <h3 className="text-white font-display font-black text-lg leading-tight mb-1">
                       AR Driveway Fit Check
-                    </h4>
+                    </h3>
                     <p className="text-white/70 text-sm mb-4">
                       Place this RV at life-size scale in your actual driveway.
                     </p>

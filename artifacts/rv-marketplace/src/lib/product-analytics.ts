@@ -1,5 +1,6 @@
 import { getAnalyticsSessionId } from "@/lib/analytics";
 import { posthog } from "@/lib/posthog";
+import { trackingAllowed } from "@/lib/privacy-choice";
 
 /**
  * Allowlisted website events for the server collector at POST /api/analytics/product.
@@ -129,6 +130,7 @@ function claim(key: string): boolean {
 
 export function trackWebsiteProductEvent(event: WebsiteProductEvent): boolean {
   try {
+    if (!trackingAllowed()) return false;
     if (!EVENTS.has(event.event)) return false;
     const path = cleanPath(event.path);
     if (event.event === "website_page_view" && !path) return false;

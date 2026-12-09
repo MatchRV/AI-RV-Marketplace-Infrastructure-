@@ -399,6 +399,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/terms" className="hover:text-[#2DE2D2]">Terms of Service</Link>
             <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
+            <a href="/privacy#choices" className="hover:text-[#2DE2D2]">Your privacy choices</a>
             {!DEMO_MODE && (
               <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2] transition-colors">
                 For dealerships
@@ -417,6 +418,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
           <Link href="/about" className="hover:text-[#2DE2D2]">About</Link>
           <Link href="/contact" className="hover:text-[#2DE2D2]">Contact</Link>
+          <a href="/privacy#choices" className="hover:text-[#2DE2D2]">Your privacy choices</a>
           {!DEMO_MODE && (
             <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
           )}

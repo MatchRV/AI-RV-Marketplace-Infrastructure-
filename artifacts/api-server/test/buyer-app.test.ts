@@ -91,7 +91,11 @@ describe("matchrv.com/ home", () => {
     expect(res.body).toContain("Unlock the New Way");
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
     expect(res.body).toContain('href="/app/"');
-    expect(res.body).toContain('href="/app/account">Sign in</a>');
+    expect(res.body).toContain('href="/app/account" data-cta="sign_in">Sign in</a>');
+    // View -> click tracking: named buttons only, skipped with GPC or an opt-out.
+    expect(res.body).toContain('data-cta="enter_site"');
+    expect(res.body).toContain("globalPrivacyControl");
+    expect(res.body).toContain('href="/privacy#choices"');
     // Count is either the live screened number or the generic wording — never a made-up figure.
     expect(res.body).toMatch(/data-live-count>(\d{1,3}(,\d{3})* )?live dealer RVs</);
     expect((await hit("/", "www.matchrv.com")).status).toBe(200);

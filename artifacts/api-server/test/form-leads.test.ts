@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import formLeadsRouter from "../src/routes/form-leads";
 import leadPages, { __resetLeadPageLimits } from "../src/routes/lead-pages";
-import { listFormLeads } from "../src/services/form-leads";
+import { formLeadRetentionDays, listFormLeads, purgeFormLeads, saveFormLead } from "../src/services/form-leads";
 
 const dir = mkdtempSync(join(tmpdir(), "form-leads-"));
 const file = join(dir, "site-form-leads.jsonl");
@@ -68,6 +68,44 @@ describe("website lead forms without a database", () => {
     expect(byKind.price_alert).toMatchObject({ email: "alert@example.com", source: "before_dealer_site" });
     expect(byKind.match_report).toMatchObject({ email: "quiz@example.com", source: "match_quiz", details: { quiz: { rvType: "travel_trailer" } } });
     expect(readFileSync(file, "utf8").trim().split("\n").length).toBe(all.length);
+  });
+
+  it("rejects a badly formatted email on contact and sell", async () => {
+    const c = await post("/contact", { name: "Pat", email: "pat at example", subject: "s", message: "m" });
+    expect(c.status).toBe(400);
+    expect(await c.json()).toEqual({ error: "Please enter a valid email address." });
+    const s = await post("/sell", { name: "Lee", email: "lee@", year: 2019, make: "Jayco", model: "Eagle", type: "fifth_wheel", condition: "used", askingPrice: 52000 });
+    expect(s.status).toBe(400);
+    expect(await s.json()).toEqual({ error: "Please enter a valid email address." });
+  });
+
+  it("keeps a lead that filled the hidden anti-spam field, flagged and without an alert", async () => {
+    const before = listFormLeads().length;
+    const res = await post("/contact", { name: "Bot", email: "bot@example.com", subject: "s", message: "buy now", mrv_hp: "http://spam.example" });
+    expect(res.status).toBe(200);
+    const all = listFormLeads();
+    expect(all.length).toBe(before + 1);
+    const flagged = all.find((l) => l.email === "bot@example.com");
+    expect(flagged?.details.spam_check).toBe("honeypot");
+    expect(flagged?.details.mrv_hp).toBeUndefined();
+    // A normal lead is not flagged, and the empty hidden field is not stored.
+    await post("/contact", { name: "Real", email: "real@example.com", subject: "s", message: "hi", mrv_hp: "" });
+    const real = listFormLeads().find((l) => l.email === "real@example.com");
+    expect(real?.details.spam_check).toBeUndefined();
+    expect(real?.details.mrv_hp).toBeUndefined();
+  });
+
+  it("retention purge is off by default and removes only leads older than the period", () => {
+    const count = listFormLeads(10_000).length;
+    expect(formLeadRetentionDays({})).toBeNull();
+    expect(formLeadRetentionDays({ FORM_LEAD_RETENTION_DAYS: "730" })).toBe(730);
+    expect(purgeFormLeads({ days: null })).toBe(0);
+    saveFormLead({ kind: "contact", source: null, host: null, page: null, name: "Old", email: "old@example.com", phone: null, message: "x", details: {} }, new Date(Date.now() - 800 * 86_400_000));
+    expect(listFormLeads(10_000).length).toBe(count + 1);
+    expect(purgeFormLeads({ days: 730 })).toBe(1);
+    const left = listFormLeads(10_000);
+    expect(left.length).toBe(count);
+    expect(left.some((l) => l.email === "old@example.com")).toBe(false);
   });
 
   it("limits floods from one address", async () => {

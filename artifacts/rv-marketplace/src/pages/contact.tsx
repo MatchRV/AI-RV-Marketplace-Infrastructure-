@@ -6,20 +6,25 @@ import { Icon } from "@/components/site/icon";
 import { SITE } from "@/config/site";
 import { trackLead } from "@/lib/analytics";
 import { currentSite } from "@/lib/site-host";
+import { HoneypotField, HONEYPOT_FIELD } from "@/components/honeypot-field";
 
 export function Contact() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
+  const [hp, setHp] = useState("");
   const update = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setError(""); setBusy(true);
     try {
-      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))) });
-      if (!response.ok) throw new Error("Your message could not be sent. Try again or email Jonathan directly.");
+      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()])), [HONEYPOT_FIELD]: hp }) });
+      if (!response.ok) {
+        const reason = response.status === 400 ? ((await response.json().catch(() => null)) as { error?: string } | null)?.error : undefined;
+        throw new Error(reason && reason !== "Missing required fields" ? reason : "Your message could not be sent. Try again or email Jonathan directly.");
+      }
       trackLead("dealer_contact_form", { formId: "dealer_contact", dedupeKey: form.email.trim().toLowerCase(), source: "website", surface: "other", placement: "contact_page" });
       setSubmitted(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Your message could not be sent. Please try again."); }
@@ -61,6 +66,7 @@ export function Contact() {
               <Link className="btn btn--primary" href="/shop">Back to RV shopping <Icon name="arrow"/></Link>
             )}
           </div> : <form id="dealer_contact" className="form" onSubmit={submit} aria-busy={busy}>
+            <HoneypotField value={hp} onChange={setHp}/>
             <div className="form__grid">
               <label className="field" htmlFor="contact-name"><span>Name</span><input id="contact-name" autoComplete="name" value={form.name} onChange={event => update("name", event.target.value)} minLength={2} maxLength={120} required disabled={busy}/></label>
               <label className="field" htmlFor="contact-email"><span>{dealer ? "Work email" : "Email"}</span><input id="contact-email" type="email" autoComplete="email" value={form.email} onChange={event => update("email", event.target.value)} maxLength={254} required disabled={busy}/></label>

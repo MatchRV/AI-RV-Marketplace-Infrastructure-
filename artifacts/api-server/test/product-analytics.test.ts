@@ -115,6 +115,19 @@ describe("product analytics privacy allowlist", () => {
     })).toMatchObject({ event: "website_page_view", path: "/swipe" });
   });
 
+  it("keeps named homepage and /app clicks and drops unknown or free-text ones", () => {
+    const click = sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "enter_site", surface: "home", label: "Enter site", href: "https://x.example" });
+    expect(click).toMatchObject({ event: "website_cta_click", cta: "enter_site", surface: "home" });
+    expect(click).not.toHaveProperty("label");
+    expect(click).not.toHaveProperty("href");
+    expect(sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "Call 555-0100" })).toBeNull();
+    expect(sanitizeProductEvent({ event: "website_cta_click", source: "website" })).toBeNull();
+    const send = sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "contact_dealer_send", surface: "app", listing_id: "vin:1ABC" });
+    expect(send).toMatchObject({ cta: "contact_dealer_send", surface: "app" });
+    expect(JSON.stringify(send)).not.toContain("1ABC");
+    expect(sanitizeProductEvent({ event: "website_page_view", source: "website", path: "/app/rv", surface: "app" })).toMatchObject({ path: "/app/rv", surface: "app" });
+  });
+
   it("keeps an unknown user agent unknown and treats openai-mcp as a hint", () => {
     expect(classifyClientHint(undefined)).toEqual({ client_hint: "unknown", client_hint_is_proof: false });
     expect(classifyClientHint("SomeCustomClient/9.1")).toEqual({ client_hint: "unknown", client_hint_is_proof: false });

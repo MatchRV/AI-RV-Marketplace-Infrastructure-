@@ -6,6 +6,7 @@ import { posthog, posthogLogger } from "@/lib/posthog";
 import { trackLead } from "@/lib/analytics";
 import { captureAiGeneration, createAiTraceId } from "@/lib/ai-observability";
 import { Truck, Check, Upload, Sparkles, Loader2, X } from "lucide-react";
+import { HoneypotField, HONEYPOT_FIELD } from "@/components/honeypot-field";
 
 const RV_TYPES = [
   { value: "class_a", label: "Class A" },
@@ -119,6 +120,9 @@ const FEATURE_GROUPS: { group: string; items: FeatureItem[] }[] = [
 export function Sell() {
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [hp, setHp] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   // feature key → detail string ("" = selected but no detail)
   const [features, setFeatures] = useState<Record<string, string>>({});
@@ -210,11 +214,27 @@ export function Sell() {
   };
 
   const handleSubmit = async () => {
-    const r = await fetch("/api/sell", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, features: featureStrings }),
-    });
+    if (submitting) return;
+    setSubmitError("");
+    setSubmitting(true);
+    let r: Response;
+    try {
+      r = await fetch("/api/sell", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, email: form.email.trim(), features: featureStrings, [HONEYPOT_FIELD]: hp }),
+      });
+    } catch {
+      setSubmitError("Your listing could not be sent. Check your connection and try again.");
+      setSubmitting(false);
+      return;
+    }
+    setSubmitting(false);
+    if (!r.ok) {
+      const reason = r.status === 400 ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error : undefined;
+      setSubmitError(reason && reason !== "Missing required fields" ? reason : "Your listing could not be sent. Please try again, or use the Contact page.");
+      return;
+    }
     if (r.ok) {
       posthog.capture("listing_submitted", {
         listing_type: form.type,
@@ -521,10 +541,12 @@ export function Sell() {
                 <label className="text-sm font-medium text-muted-foreground mb-1 block">Phone</label>
                 <Input type="tel" placeholder="(555) 123-4567" value={form.phone} onChange={(e) => update("phone", e.target.value)} />
               </div>
+              <HoneypotField value={hp} onChange={setHp} />
+              {submitError && <p className="text-sm text-destructive" role="alert">{submitError}</p>}
               <div className="flex gap-3">
                 <Button variant="outline" onClick={() => setStep(2)}>Back</Button>
-                <Button className="flex-1" disabled={!form.name || !form.email} onClick={handleSubmit}>
-                  Submit Listing
+                <Button className="flex-1" disabled={!form.name || !form.email || submitting} onClick={handleSubmit}>
+                  {submitting ? "Sending…" : "Submit Listing"}
                 </Button>
               </div>
             </div>

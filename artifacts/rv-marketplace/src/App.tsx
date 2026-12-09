@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { PrivacyNotice } from "@/components/privacy-notice";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { trackPageView, detectReturnVisit, getAnalyticsSessionId } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
@@ -322,6 +323,7 @@ function AppRouter() {
     </Switch>
       </HostGate>
       </Suspense>
+      <PrivacyNotice />
     </>
   );
 }

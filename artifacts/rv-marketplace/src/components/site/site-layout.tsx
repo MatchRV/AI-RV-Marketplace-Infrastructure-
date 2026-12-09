@@ -284,6 +284,7 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
                 <li><Link href="/contact">Contact</Link></li>
                 <li><Link href="/privacy">Privacy</Link></li>
                 <li><Link href="/terms">Terms</Link></li>
+                <li><a href="/privacy#choices">Your privacy choices</a></li>
               </ul>
             </div>
           </nav>

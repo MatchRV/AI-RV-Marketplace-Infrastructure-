@@ -12,6 +12,16 @@ export const SITE = {
   sampleDealer: "Fife, WA dealer",
 } as const;
 
+/** The company behind matchrv.com (About, Privacy, Terms). */
+export const COMPANY = {
+  legalName: "MatchRV Inc.",
+  street: "131 Continental Drive, Suite 305",
+  cityLine: "Newark, DE 19713",
+  country: "United States",
+  supportEmail: "support@matchrv.com",
+  privacyEmail: "privacy@matchrv.com",
+} as const;
+
 /**
  * RV type slugs accepted by GET /api/listings?type=.
  * Counts for these types are never stored here — they come from that API.

@@ -22,11 +22,31 @@ function pageOf(req: Request): string | null {
 /** One Match Report alert per email per day, like the database handler. In memory: a restart may repeat one alert. */
 const recentMatchReport = new Map<string, number>();
 
+/**
+ * Hidden form field that people never see or fill, but form-filling bots do.
+ * A filled one is still saved (so a real lead is never lost to an autofill
+ * mistake), marked spam_check="honeypot", and does not page ops.
+ */
+export const HONEYPOT_FIELD = "mrv_hp";
+export const EMAIL_ERROR = "Please enter a valid email address.";
+
+function honeypotHit(b: Record<string, unknown>): boolean {
+  const v = b[HONEYPOT_FIELD];
+  return typeof v === "string" && v.trim() !== "";
+}
+
 function save(req: Request, res: Response, kind: FormLeadKind, fields: { name?: string | null; email?: string | null; phone?: string | null; message?: string | null; source?: string | null }, rest: Record<string, unknown>, ok: (id: string) => unknown, alert = true): void {
   if (!allowHit(`form-lead:${req.ip}`, 40, 60 * 60 * 1000)) {
     res.status(429).json({ error: "Too many submissions. Please try again later." });
     return;
   }
+  const b = body(req);
+  const { [HONEYPOT_FIELD]: _hp, ...details } = rest;
+  if (honeypotHit(b)) {
+    details.spam_check = "honeypot";
+    alert = false;
+  }
+  rest = details;
   let lead;
   try {
     lead = saveFormLead({
@@ -54,6 +74,7 @@ router.post("/contact", (req, res) => {
   const b = body(req);
   const name = s(b.name, 200), email = s(b.email, 200), subject = s(b.subject, 300), message = s(b.message, 5000);
   if (!name || !email || !subject || !message) { res.status(400).json({ error: "Missing required fields" }); return; }
+  if (!isEmail(email)) { res.status(400).json({ error: EMAIL_ERROR }); return; }
   save(req, res, "contact", { name, email, phone: s(b.phone, 40), message, source: "contact_page" }, { subject }, () => ({ ok: true }));
 });
 
@@ -61,6 +82,7 @@ router.post("/sell", (req, res) => {
   const b = body(req);
   const { name, email, phone, description, ...rest } = b;
   if (!s(name) || !s(email) || !b.year || !s(b.make) || !s(b.model) || !s(b.type) || !s(b.condition)) { res.status(400).json({ error: "Missing required fields" }); return; }
+  if (!isEmail(s(email, 200))) { res.status(400).json({ error: EMAIL_ERROR }); return; }
   save(req, res, "sell", { name: s(name, 200), email: s(email, 200), phone: s(phone, 40), message: s(description, 5000), source: "sell_page" }, rest, () => ({ ok: true }));
 });
 

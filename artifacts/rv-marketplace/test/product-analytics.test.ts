@@ -1,9 +1,20 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-function installBrowser() {
+// posthog-js needs a real browser; these tests only check the first-party beacon.
+vi.mock("@/lib/posthog", () => ({ posthog: { __loaded: false } }));
+
+function installBrowser(opts: { gpc?: boolean; optOut?: boolean } = {}) {
   const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetchMock);
+  const store = new Map<string, string>(opts.optOut ? [["mrv_privacy_optout", "1"]] : []);
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("navigator", { globalPrivacyControl: opts.gpc === true });
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  });
   return { fetchMock };
 }
 
@@ -18,6 +29,17 @@ describe("website product events", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("sends nothing when the browser sends Global Privacy Control or the visitor opted out", async () => {
+    for (const opts of [{ gpc: true }, { optOut: true }]) {
+      vi.resetModules();
+      vi.unstubAllGlobals();
+      ({ fetchMock } = installBrowser(opts));
+      const { trackWebsiteProductEvent } = await import("@/lib/product-analytics");
+      expect(trackWebsiteProductEvent({ event: "website_page_view", path: "/rv-types", sessionId: "sess_abc12345" })).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
   });
 
   it("emits a page view once for the same path and strips the query string", async () => {

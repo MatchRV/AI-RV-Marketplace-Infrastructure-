@@ -8,7 +8,7 @@
  * same ntfy channel dealer-inquiry alerts use. The owner reads them on
  * /ops/leads-dashboard/forms. Nothing is ever sent to a dealer or to the shopper here.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { emitOpsAlert } from "./dealer-inquiries";
@@ -85,6 +85,37 @@ export function listFormLeads(limit = 200): FormLead[] {
     try { out.push(JSON.parse(line) as FormLead); } catch { /* skip */ }
   }
   return out.reverse().slice(0, limit);
+}
+
+/** FORM_LEAD_RETENTION_DAYS: unset = keep. A positive whole number turns the purge on. */
+export function formLeadRetentionDays(env: NodeJS.ProcessEnv = process.env): number | null {
+  const n = Number(env.FORM_LEAD_RETENTION_DAYS);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Delete website form leads older than `days` (default FORM_LEAD_RETENTION_DAYS).
+ * Rewrites the file atomically and keeps lines it cannot date. Returns how many were removed.
+ */
+export function purgeFormLeads(opts: { days?: number | null; now?: number } = {}): number {
+  const days = opts.days ?? formLeadRetentionDays();
+  const file = formLeadsPath();
+  if (!days || !existsSync(file)) return 0;
+  const cutoff = (opts.now ?? Date.now()) - days * 86_400_000;
+  const keep: string[] = [];
+  let removed = 0;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    let at = NaN;
+    try { at = Date.parse((JSON.parse(line) as FormLead).at); } catch { /* keep damaged lines */ }
+    if (Number.isFinite(at) && at < cutoff) { removed += 1; continue; }
+    keep.push(line);
+  }
+  if (!removed) return 0;
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, keep.length ? `${keep.join("\n")}\n` : "", { mode: 0o600 });
+  renameSync(tmp, file);
+  return removed;
 }
 
 /** Push to ops. Never throws; the lead is already on disk. */

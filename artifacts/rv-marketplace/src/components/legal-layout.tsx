@@ -4,7 +4,7 @@ import { SEO } from "@/components/seo";
 import { SITE } from "@/config/site";
 import { currentSite } from "@/lib/site-host";
 
-export function LegalLayout({ title, canonical, children }: { title: string; canonical: string; children: ReactNode }) {
+export function LegalLayout({ title, canonical, updated = "October 18, 2026", children }: { title: string; canonical: string; updated?: string; children: ReactNode }) {
   const dealer = currentSite() === "dealer";
   return <SiteLayout>
     <SEO title={title} description={dealer ? `${title} for MatchRV’s dealership auditing, inventory services, and AI shopping tools.` : `${title} for the MatchRV RV marketplace.`} canonical={canonical}/>
@@ -13,7 +13,7 @@ export function LegalLayout({ title, canonical, children }: { title: string; can
       <div className="container container--narrow">
         <p className="eyebrow">MatchRV</p>
         <h1 id="page-title" className="display display--sm">{title}</h1>
-        <p className="muted">Last updated: October 18, 2026</p>
+        <p className="muted">Last updated: {updated}</p>
         <p>Support and compliance: <a className="text-link" href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
       </div>
     </section>

@@ -11,6 +11,7 @@ import { startInquirySafetySweep } from "./services/inquiry-safety";
 import { installDataDirShutdownHandlers } from "./services/data-dir-freeze";
 import { signingSecretSource } from "./services/dealer-inquiries";
 import { startStorageMonitor } from "./services/storage-monitor";
+import { startRetentionSweep } from "./services/retention";
 import { warmInventory } from "./services/agent-inventory";
 import { installSnapshotReloadSignal, warmSnapshotCaches } from "./services/snapshot-reload";
 import { syncScraperDataToDB, writeScrapeStatus, readScrapeStatus } from "./lib/sync-from-scraper";
@@ -160,6 +161,9 @@ async function start() {
       console.warn("[inquiries] signing secret check failed:", err instanceof Error ? err.name : "error");
     }
     startStorageMonitor();
+    if (!startRetentionSweep()) {
+      console.log("[retention] sweep off (set FORM_LEAD_RETENTION_DAYS and LEAD_PII_RETENTION_DAYS to match the Privacy Policy).");
+    }
     if (!startInquirySafetySweep()) {
       console.log("[inquiry-safety] sweep off (set INQUIRY_SAFETY_SWEEP=1 to check queued leads every 10 minutes). No extra service is started.");
     }

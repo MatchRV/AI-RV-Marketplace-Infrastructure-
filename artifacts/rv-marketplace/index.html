@@ -56,9 +56,20 @@
     }
     </script>
 
-    <!-- Microsoft Clarity (production only — skip dev/test traffic) -->
+    <!-- Privacy choice (opt-out + Global Privacy Control): see src/lib/privacy-choice.ts.
+         Google Analytics and Clarity load only when this leaves tracking on. -->
+    <script>
+      (function(){
+        var off = false;
+        try { off = navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1"; } catch (e) {}
+        window.__mrvTrackingOff = off;
+      })();
+    </script>
+
+    <!-- Microsoft Clarity (production only — skip dev/test traffic and opted-out visitors) -->
     <script type="text/javascript">
       (function(){
+        if (window.__mrvTrackingOff) return;
         var h = window.location.hostname;
         if (h.indexOf("replit.dev") !== -1 || h.indexOf("localhost") !== -1 || h.indexOf("127.0.0.1") !== -1) return;
         (function(c,l,a,r,i,t,y){
@@ -69,13 +80,20 @@
       })();
     </script>
 
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Y2C0PN44L2"></script>
+    <!-- Google tag (gtag.js): loaded only when the visitor has not opted out (GPC counts as opt-out).
+         gtag() stays defined either way so calls in the app are harmless no-ops. -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-Y2C0PN44L2', { send_page_view: false });
+      (function(){
+        if (window.__mrvTrackingOff) return;
+        var s = document.createElement("script");
+        s.async = true;
+        s.src = "https://www.googletagmanager.com/gtag/js?id=G-Y2C0PN44L2";
+        document.head.appendChild(s);
+        gtag('js', new Date());
+        gtag('config', 'G-Y2C0PN44L2', { send_page_view: false });
+      })();
     </script>
   </head>
   <body>

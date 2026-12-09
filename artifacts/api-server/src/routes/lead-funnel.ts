@@ -83,6 +83,8 @@ export function recordWebsiteBeaconFunnel(req: Request, body: Record<string, unk
       case "website_card_viewed": step = "impression"; break;
       case "website_listing_view": step = "view"; break;
       case "website_search_results": step = "search"; break;
+      // Contact Dealer opened (homepage or /app). The sent inquiry itself is counted by the server, never here.
+      case "website_cta_click": step = body.cta === "contact_dealer" ? "inquiry_start" : null; break;
       case "website_inventory_attention":
         step = body.action === "like" || body.action === "save" ? "favorite" : body.action === "detail_open" ? "view" : null;
         break;

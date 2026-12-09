@@ -1,5 +1,6 @@
 import posthog from "posthog-js";
 import { siteSurface } from "@/lib/site-host";
+import { trackingAllowed } from "@/lib/privacy-choice";
 
 const posthogKey = import.meta.env.VITE_POSTHOG_KEY;
 const posthogHost = import.meta.env.VITE_POSTHOG_HOST;
@@ -14,7 +15,8 @@ const isBrowser =
   typeof posthog.init === "function";
 
 if (posthogKey && posthogHost) {
-  if (isBrowser) {
+  // Opt-out and Global Privacy Control: PostHog never starts, so posthog.capture() calls are no-ops.
+  if (isBrowser && trackingAllowed()) {
     posthog.init(posthogKey, {
       api_host: posthogHost,
       capture_exceptions: {

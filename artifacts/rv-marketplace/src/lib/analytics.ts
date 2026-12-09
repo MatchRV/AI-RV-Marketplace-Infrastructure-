@@ -1,4 +1,5 @@
 import { siteSurface } from "@/lib/site-host";
+import { trackingAllowed } from "@/lib/privacy-choice";
 
 declare global {
   interface Window {
@@ -55,6 +56,7 @@ function asFiniteAmount(value: unknown): number | undefined {
 
 function fireGtag(eventName: string, params: Record<string, unknown> = {}) {
   try {
+    if (!trackingAllowed()) return;
     if (typeof window !== "undefined" && typeof window.gtag === "function") {
       window.gtag("event", eventName, { ...stripPii(params), send_to: GA_ID });
     }
@@ -123,6 +125,7 @@ function sendInternalEvent(
   const baseUrl = import.meta.env.BASE_URL || "/";
   const apiUrl = `${baseUrl}api/analytics/event`;
   const shouldSendInternalAnalytics =
+    trackingAllowed() &&
     ( !import.meta.env.DEV || import.meta.env.VITE_ENABLE_ANALYTICS_API === "true") &&
     !document.querySelector('meta[name="matchrv-mode"][content="demo"]');
 

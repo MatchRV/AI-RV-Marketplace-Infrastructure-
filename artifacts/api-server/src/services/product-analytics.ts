@@ -30,6 +30,16 @@ const WEBSITE_EVENTS = new Set([
   "website_inventory_attention",
   "website_search_results",
   "website_dealer_click",
+  "website_cta_click",
+]);
+
+/**
+ * Named buttons and links for website_cta_click (homepage and /app), so the
+ * view -> click -> submit funnel can be read without sending page text or URLs.
+ */
+export const CTA_NAMES = new Set([
+  "enter_site", "sign_in", "start_search", "waitlist", "contact", "dealers", "pulse", "hubs",
+  "about", "privacy", "terms", "faq", "verified_inquiry", "contact_dealer", "contact_dealer_send",
 ]);
 
 const SERVER_EVENTS = new Set([
@@ -45,7 +55,7 @@ const RV_TYPES = new Set([
 ]);
 
 const SURFACES = new Set([
-  "listing_detail", "category_listings", "discover", "swipe", "swipe_detail", "header", "outbound",
+  "listing_detail", "category_listings", "discover", "swipe", "swipe_detail", "header", "outbound", "home", "app",
 ]);
 
 const ACTIONS = new Set(["like", "detail_open", "save"]);
@@ -401,6 +411,10 @@ export function sanitizeProductEvent(event: ProductEvent): ProductEvent | null {
   if (typeof event.surface === "string" && SURFACES.has(event.surface)) clean.surface = event.surface;
   if (typeof event.rv_type === "string" && RV_TYPES.has(event.rv_type)) clean.rv_type = event.rv_type;
   if (typeof event.action === "string" && ACTIONS.has(event.action)) clean.action = event.action;
+  if (name === "website_cta_click") {
+    if (typeof event.cta !== "string" || !CTA_NAMES.has(event.cta)) return null;
+    clean.cta = event.cta;
+  }
   const resultCount = safeCount(event.result_count);
   const matched = safeCount(event.matched_count);
   if (resultCount !== undefined) clean.result_count = resultCount;

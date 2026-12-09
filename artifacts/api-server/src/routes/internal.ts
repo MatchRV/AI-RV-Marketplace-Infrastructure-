@@ -14,6 +14,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { Router, type IRouter } from "express";
 import { reloadSnapshot, snapshotStatus } from "../services/snapshot-reload";
+import { runArrivalAlertMatcher } from "../services/arrival-alerts";
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const FORWARDING_HEADERS = ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via", "cf-connecting-ip"];
@@ -48,6 +49,11 @@ router.post("/internal/reload-snapshot", localOnly, async (req: Request, res: Re
 
 router.get("/internal/snapshot-status", localOnly, (_req: Request, res: Response) => {
   res.json(snapshotStatus());
+});
+
+router.post("/internal/run-arrival-alerts", localOnly, async (_req: Request, res: Response) => {
+  const summary = await runArrivalAlertMatcher();
+  res.status(200).json({ ok: true, ...summary });
 });
 
 // Everything else under /internal: same 404 for everyone (no SPA shell).

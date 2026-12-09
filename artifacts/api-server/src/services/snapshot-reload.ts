@@ -42,6 +42,7 @@ import { warmUnitIndexability } from "../lib/unit-insights";
 import { listHubUrls, warmHubs } from "../lib/inventory-hubs";
 import { unitSitemapPageCount } from "../lib/sitemap";
 import { warmCardPhotoOrigins } from "../mcp";
+import { runArrivalAlertMatcher } from "./arrival-alerts";
 
 /** Largest allowed drop in unit count versus the snapshot being served. */
 export const MAX_RELOAD_DROP = 0.1;
@@ -184,6 +185,17 @@ async function runReload(trigger: ReloadTrigger): Promise<ReloadOutcome> {
     if (currentSnapshotVersion() !== before) throw new Error("the served snapshot changed during this reload; not swapping");
     swapInSnapshot(prepared);
     const after = prepared.version;
+    // Notify any RV arrival alert subscribers whose requested coach just entered the feed.
+    void runArrivalAlertMatcher().then(
+      (res) => {
+        if (res.matched > 0 || res.errors > 0) {
+          console.log(
+            `[arrival-alerts] post-reload check: checked=${res.checked} matched=${res.matched} notified=${res.notified} dryRun=${res.dryRun} errors=${res.errors}`,
+          );
+        }
+      },
+      (err) => console.error("[arrival-alerts] post-reload matcher failed:", err),
+    );
     console.log(
       `[snapshot-reload] swapped: version ${before?.version ?? "none"} (${currentCount} units) -> ${after.version} (${count} units, built ${after.builtAt}) ` +
         `in ${Math.round(performance.now() - t0)}ms (read+parse+index ${prepareMs}ms, caches ${warmMs}ms)`,

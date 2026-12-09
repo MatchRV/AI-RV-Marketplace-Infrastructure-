@@ -24,6 +24,7 @@ import attributionRouter from "./attribution";
 import leadFunnelRouter from "./lead-funnel";
 import hubsRouter from "./hubs";
 import marketPulseRouter from "./market-pulse";
+import arrivalAlertsRouter from "./arrival-alerts";
 
 const router: IRouter = Router();
 
@@ -52,5 +53,6 @@ router.use(attributionRouter);
 router.use(leadFunnelRouter);
 router.use(hubsRouter);
 router.use(marketPulseRouter);
+router.use(arrivalAlertsRouter);
 
 export default router;

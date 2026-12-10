@@ -28,6 +28,62 @@ interface BudgetEntry { range: string; count: number; }
 interface TowVehicle { make: string; model: string; count: string; }
 interface UseCaseEntry { use_case: string; count: string; }
 interface TimelineRow { date: string; count: string; }
+interface AgentJourneyStageMetric {
+  key: string;
+  step: number;
+  label: string;
+  shortLabel: string;
+  description: string;
+  count: number;
+  pctOfSearch: number | null;
+  conversionFromPreviousPct: number | null;
+  dropOffCount: number;
+  dropOffPct: number | null;
+}
+interface AgentJourneyBottleneck {
+  fromStage: string;
+  fromLabel: string;
+  toStage: string;
+  toLabel: string;
+  dropOffCount: number;
+  dropOffPct: number;
+  likelyCause: string;
+}
+interface DealerJourneyRow {
+  dealerId: string;
+  dealerName: string | null;
+  recommended: number;
+  engaged: number;
+  inquired: number;
+  delivered: number;
+  confirmedReceipt: number;
+  engagementRatePct: number | null;
+  inquiryRatePct: number | null;
+  receiptRatePct: number | null;
+  biggestDropOff: string | null;
+}
+interface AgentJourneyDiagnostics {
+  stages: AgentJourneyStageMetric[];
+  overallConversionPct: number | null;
+  primaryBottleneck: AgentJourneyBottleneck | null;
+  diagnostics: {
+    zeroMatchSearches: number;
+    zeroMatchRatePct: number | null;
+    inquiryPreviews: number;
+    previewToInquiryDropOff: number;
+    deliveredToDealer: number;
+    queuedForMatchrv: number;
+    failedDeliveries: number;
+    unconfirmedInquiries: number;
+  };
+  byDealer: DealerJourneyRow[];
+}
+interface AgentFunnelResponse {
+  range: { from: string; to: string; days: number; timezone: string };
+  agentJourney: AgentJourneyDiagnostics;
+  verifiedPartners: { billingGrade: boolean; agentJourney: AgentJourneyDiagnostics };
+  unverified: { billingGrade: boolean; agentJourney: AgentJourneyDiagnostics };
+}
 interface DashboardData {
   summary: SummaryData;
   dealers: { dealers: DealerView[] };
@@ -37,6 +93,7 @@ interface DashboardData {
   outfitter: { rvTypes: RvTypeCount[]; useCases: UseCaseEntry[] };
   timeline: { timeline: TimelineRow[] };
   budgets: { budgets: BudgetEntry[] };
+  agentFunnel: AgentFunnelResponse | null;
 }
 
 // ─── Activity types ────────────────────────────────────────────────────────
@@ -137,8 +194,9 @@ function useAdminData(adminKey: string, days: number) {
         fetch(`${BASE}api/admin/analytics/outfitter-insights${qs}`, { headers }).then(r => r.ok ? r.json() : null),
         fetch(`${BASE}api/admin/analytics/timeline${qs}`, { headers }).then(r => r.ok ? r.json() : null),
         fetch(`${BASE}api/admin/analytics/budgets${qs}`, { headers }).then(r => r.ok ? r.json() : null),
+        fetch(`${BASE}api/admin/analytics/agent-funnel${qs}`, { headers }).then(r => r.ok ? r.json() : null),
       ]);
-      const [summary, dealers, topListings, searchTrends, towVehicles, outfitter, timeline, budgets] =
+      const [summary, dealers, topListings, searchTrends, towVehicles, outfitter, timeline, budgets, agentFunnel] =
         results.map(r => r.status === "fulfilled" ? r.value : null);
       if (!summary) { setData(null); setLoading(false); return; }
       setData({
@@ -150,6 +208,7 @@ function useAdminData(adminKey: string, days: number) {
         outfitter: outfitter ?? { rvTypes: [], useCases: [] },
         timeline: timeline ?? { timeline: [] },
         budgets: budgets ?? { budgets: [] },
+        agentFunnel: agentFunnel ?? null,
       });
     } catch { setData(null); }
     setLoading(false);
@@ -1353,10 +1412,216 @@ function ActionBtn({
   );
 }
 
+// ─── Agent Journey Diagnostics Panel ──────────────────────────────────────
+
+function AgentJourneyFunnelPanel({ funnel, timeLabel }: { funnel: AgentFunnelResponse | null; timeLabel: string }) {
+  const [scope, setScope] = useState<"all" | "verified" | "unverified">("all");
+
+  if (!funnel) {
+    return (
+      <Panel
+        title="Agent Journey Diagnostics & Attribution Funnel"
+        subtitle={`5-stage progression from AI inventory search to confirmed dealership receipt — ${timeLabel}`}
+        icon={Target}
+      >
+        <EmptyState message="Agent funnel data unavailable" />
+      </Panel>
+    );
+  }
+
+  const active: AgentJourneyDiagnostics =
+    scope === "verified"
+      ? funnel.verifiedPartners.agentJourney
+      : scope === "unverified"
+      ? funnel.unverified.agentJourney
+      : funnel.agentJourney;
+
+  const maxCount = Math.max(1, ...active.stages.map((s) => s.count));
+  const stageBarColors = [
+    "bg-indigo-500",
+    "bg-violet-500",
+    "bg-blue-500",
+    "bg-cyan-500",
+    "bg-emerald-500",
+  ];
+
+  return (
+    <Panel
+      title="Agent Journey Diagnostics & Attribution Funnel"
+      subtitle={`Pinpoints where shoppers stop progressing instead of only counting agent inventory access — ${timeLabel}`}
+      icon={Target}
+    >
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {([
+              { id: "all", label: "All Agent Traffic" },
+              { id: "verified", label: "Verified Partners (Billing-Grade)" },
+              { id: "unverified", label: "Unverified / ChatGPT / MCP" },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setScope(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  scope === tab.id
+                    ? "bg-indigo-600 text-white"
+                    : "bg-gray-800 text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="text-xs text-gray-400">
+            End-to-end Search → Confirmed Receipt:{" "}
+            <span className="font-bold text-emerald-400">
+              {active.overallConversionPct != null ? `${active.overallConversionPct}%` : "—"}
+            </span>
+          </div>
+        </div>
+
+        {active.primaryBottleneck ? (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-amber-200">
+                Primary drop-off: {active.primaryBottleneck.fromLabel} → {active.primaryBottleneck.toLabel}{" "}
+                <span className="text-amber-400">
+                  ({active.primaryBottleneck.dropOffPct}% / {active.primaryBottleneck.dropOffCount.toLocaleString()} stopped progressing)
+                </span>
+              </div>
+              <p className="text-xs text-amber-100/80">{active.primaryBottleneck.likelyCause}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4 text-xs text-gray-400">
+            No drop-off bottleneck detected yet for this segment and date range.
+          </div>
+        )}
+
+        <div className="space-y-3">
+          {active.stages.map((stage, idx) => {
+            const barWidth = stage.count > 0 ? Math.max(4, Math.round((stage.count / maxCount) * 100)) : 0;
+            const isBottleneckTarget = active.primaryBottleneck?.toStage === stage.key;
+            return (
+              <div key={stage.key} className="space-y-1.5">
+                {idx > 0 && stage.dropOffCount > 0 && (
+                  <div className="flex items-center gap-2 pl-4 text-[11px]">
+                    <span className={`px-2 py-0.5 rounded-full font-semibold ${
+                      isBottleneckTarget
+                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                        : "bg-gray-800 text-gray-400"
+                    }`}>
+                      ↓ {stage.dropOffCount.toLocaleString()} stopped here ({stage.dropOffPct != null ? `${stage.dropOffPct}% drop-off` : "—"})
+                    </span>
+                    {stage.conversionFromPreviousPct != null && (
+                      <span className="text-gray-500">{stage.conversionFromPreviousPct}% progressed</span>
+                    )}
+                  </div>
+                )}
+                <div className="rounded-xl bg-gray-950/60 border border-gray-800 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                      <span className="text-xs font-bold text-indigo-400 mr-2">Stage {stage.step}</span>
+                      <span className="text-sm font-bold text-white">{stage.label}</span>
+                      <p className="text-xs text-gray-500 mt-0.5">{stage.description}</p>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-lg font-bold text-white">{stage.count.toLocaleString()}</div>
+                      <div className="text-[11px] text-gray-500">
+                        {stage.pctOfSearch != null ? `${stage.pctOfSearch}% of searches` : "—"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${stageBarColors[idx] ?? "bg-indigo-500"}`}
+                      style={{ width: `${barWidth}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Zero-Match Searches</div>
+            <div className="text-base font-bold text-white mt-1">
+              {active.diagnostics.zeroMatchSearches.toLocaleString()}
+              {active.diagnostics.zeroMatchRatePct != null && (
+                <span className="text-xs font-normal text-gray-400 ml-1">({active.diagnostics.zeroMatchRatePct}%)</span>
+              )}
+            </div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Inquiry Previews</div>
+            <div className="text-base font-bold text-white mt-1">{active.diagnostics.inquiryPreviews.toLocaleString()}</div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Delivered to Dealer</div>
+            <div className="text-base font-bold text-emerald-400 mt-1">{active.diagnostics.deliveredToDealer.toLocaleString()}</div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Queued for MatchRV</div>
+            <div className="text-base font-bold text-amber-400 mt-1">{active.diagnostics.queuedForMatchrv.toLocaleString()}</div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Failed Deliveries</div>
+            <div className="text-base font-bold text-rose-400 mt-1">{active.diagnostics.failedDeliveries.toLocaleString()}</div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Unconfirmed Receipts</div>
+            <div className="text-base font-bold text-amber-300 mt-1">{active.diagnostics.unconfirmedInquiries.toLocaleString()}</div>
+          </div>
+        </div>
+
+        {active.byDealer.length > 0 && (
+          <div className="overflow-x-auto">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">
+              Dealer Attribution & Drop-Off Breakdown
+            </h4>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-gray-800 text-gray-400">
+                  <th className="pb-2 pr-4">Dealer</th>
+                  <th className="pb-2 px-2 text-right">Recommended</th>
+                  <th className="pb-2 px-2 text-right">Engaged</th>
+                  <th className="pb-2 px-2 text-right">Inquired</th>
+                  <th className="pb-2 px-2 text-right">Delivered</th>
+                  <th className="pb-2 px-2 text-right">Confirmed Receipt</th>
+                  <th className="pb-2 pl-4">Steepest Drop-Off</th>
+                </tr>
+              </thead>
+              <tbody>
+                {active.byDealer.slice(0, 12).map((d) => (
+                  <tr key={d.dealerId} className="border-b border-gray-800/60 last:border-b-0 text-gray-200">
+                    <td className="py-2.5 pr-4 font-medium">{d.dealerName ?? d.dealerId}</td>
+                    <td className="py-2.5 px-2 text-right">{d.recommended.toLocaleString()}</td>
+                    <td className="py-2.5 px-2 text-right">{d.engaged.toLocaleString()}</td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-cyan-300">{d.inquired.toLocaleString()}</td>
+                    <td className="py-2.5 px-2 text-right">{d.delivered.toLocaleString()}</td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-emerald-400">
+                      {d.confirmedReceipt.toLocaleString()}
+                      {d.receiptRatePct != null && <span className="text-gray-500 font-normal ml-1">({d.receiptRatePct}%)</span>}
+                    </td>
+                    <td className="py-2.5 pl-4 text-amber-300/90">{d.biggestDropOff ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 // ─── Analytics Tab ─────────────────────────────────────────────────────────
 
 function AnalyticsTab({ data, days }: { data: DashboardData; days: number }) {
-  const { summary, dealers, topListings, searchTrends, towVehicles, outfitter, timeline, budgets } = data;
+  const { summary, dealers, topListings, searchTrends, towVehicles, outfitter, timeline, budgets, agentFunnel } = data;
 
   const searchTimeline = (timeline.timeline ?? []).map((row: TimelineRow) => ({
     date: new Date(row.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
@@ -1385,6 +1650,8 @@ function AnalyticsTab({ data, days }: { data: DashboardData; days: number }) {
         <StatCard icon={Truck} label="Tow Checks" value={summary.towChecks} color="cyan" />
         <StatCard icon={Users} label="Page Views" value={summary.pageViews} color="emerald" />
       </div>
+
+      <AgentJourneyFunnelPanel funnel={agentFunnel} timeLabel={timeLabel} />
 
       <Panel title="Search Activity Timeline" subtitle={`Daily search counts — ${timeLabel}`} icon={TrendingUp}>
         <div className="h-[300px]">

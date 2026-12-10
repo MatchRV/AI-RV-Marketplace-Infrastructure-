@@ -31,7 +31,7 @@ import {
 import { funnelPath, funnelRetentionDays, leadTrackingEnabled } from "./lead-tracking-config";
 import { captureLeadAnalyticsEvent } from "./product-analytics";
 
-export const FUNNEL_STEPS = ["impression", "view", "swipe", "favorite", "search", "compare", "inquiry_start", "inquiry"] as const;
+export const FUNNEL_STEPS = ["impression", "view", "swipe", "favorite", "search", "recommendation", "compare", "inquiry_start", "inquiry"] as const;
 export type FunnelStep = typeof FUNNEL_STEPS[number];
 const STEP_SET = new Set<string>(FUNNEL_STEPS);
 

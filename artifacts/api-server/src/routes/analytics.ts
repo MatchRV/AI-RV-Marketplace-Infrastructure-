@@ -3,6 +3,8 @@ import { db, DB_MODE, analyticsEventsTable } from "@workspace/db";
 import { sql, eq, gte, and, desc } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
 import { idRef, toIntegerId } from "../lib/record-ids.js";
+import { buildAttributionReport } from "../services/attribution-report.js";
+import { buildLeadReport } from "../services/lead-report.js";
 
 const router: IRouter = Router();
 
@@ -492,6 +494,37 @@ router.get("/admin/analytics/kpis", adminAuth, async (req, res) => {
     });
   } catch (err) {
     console.error("KPI error:", err);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.get("/admin/analytics/agent-funnel", adminAuth, (req, res) => {
+  try {
+    const days = parseDays(req.query.days as string);
+    const now = new Date();
+    const to = now.toISOString().slice(0, 10);
+    const from = days === 0
+      ? "2024-01-01"
+      : new Date(Date.parse(`${to}T00:00:00Z`) - Math.max(0, days - 1) * 86_400_000).toISOString().slice(0, 10);
+    const dealerId = typeof req.query.dealer === "string" && req.query.dealer.trim() ? req.query.dealer.trim() : undefined;
+
+    const leadReport = buildLeadReport({ from, to });
+    const attrReport = buildAttributionReport({ from, to, dealerId });
+
+    res.json({
+      range: { from, to, days, timezone: "UTC" },
+      agentJourney: leadReport.agentJourney,
+      verifiedPartners: {
+        billingGrade: attrReport.verifiedPartners.billingGrade,
+        agentJourney: attrReport.verifiedPartners.agentJourney,
+      },
+      unverified: {
+        billingGrade: attrReport.unverified.billingGrade,
+        agentJourney: attrReport.unverified.agentJourney,
+      },
+    });
+  } catch (err) {
+    console.error("Agent funnel error:", err);
     res.status(500).json({ message: "Internal server error" });
   }
 });

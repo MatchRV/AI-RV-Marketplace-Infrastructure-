@@ -123,9 +123,22 @@ export function recordToolOutcome(ctx: AttributionContext, call: { tool: string;
       if (payload.status !== undefined && payload.status !== "shortlist") break;
       const rows = Array.isArray(payload.results) ? payload.results : [];
       recordAttributionEvent(ctx, "search", null);
-      for (const row of rows.slice(0, 50)) {
-        const id = str((row as { unit_id?: unknown })?.unit_id) ?? str((row as { id?: unknown })?.id);
-        if (id) count("impression", id, null);
+      if (rows.length > 0) {
+        recordAttributionEvent(ctx, "recommendation", null);
+        const recDealers = new Set<string>();
+        for (const row of rows.slice(0, 50)) {
+          const id = str((row as { unit_id?: unknown })?.unit_id) ?? str((row as { id?: unknown })?.id);
+          if (id) {
+            const dId = dealerOf(row) ?? dealerFor(id);
+            if (dId && !recDealers.has(dId)) {
+              recDealers.add(dId);
+              recordAttributionEvent(ctx, "dealer_recommendation", dId);
+            }
+            count("impression", id, dId);
+          }
+        }
+      } else {
+        recordAttributionEvent(ctx, "zero_match_search", null);
       }
       break;
     }

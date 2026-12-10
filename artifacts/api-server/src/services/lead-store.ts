@@ -694,6 +694,18 @@ export function listLeads(): LeadRecord[] {
 export function getLead(id: string): LeadRecord | null { load(); return leads.get(id) ?? null; }
 export function leadForInquiry(inquiryId: string): LeadRecord | null { load(); const id = byInquiry.get(inquiryId); return id ? leads.get(id) ?? null : null; }
 
+/** True when a dealership has confirmed receipt via the receipt link, a reply, or a recorded outcome. */
+export function hasConfirmedDealerReceipt(lead: LeadRecord | null | undefined): boolean {
+  if (!lead) return false;
+  const lc = lead.lifecycle;
+  return Boolean(lc.opened_at || lc.dealer_responded_at || lc.appointment_at || lc.sold_at || lc.lost_at);
+}
+
+/** True when the canonical lead tied to this inquiry has confirmed dealership receipt. */
+export function hasConfirmedReceiptForInquiry(inquiryId: string): boolean {
+  return hasConfirmedDealerReceipt(leadForInquiry(inquiryId));
+}
+
 export function leadStoreStatus() {
   load();
   return { path: storeFile(), leads: leads.size, schemaVersion: LEAD_SCHEMA_VERSION, readOnly, pendingWrite: dirty || saveTimer != null, lastWriteError };

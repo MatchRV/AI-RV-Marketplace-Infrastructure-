@@ -17,47 +17,120 @@
 import { getAgentClient } from "./agent-clients";
 import { attributionRows, type AttributionEvent } from "./attribution";
 import { isTestInquiry, listStoredInquiries, type DealerInquiry } from "./dealer-inquiries";
+import { hasConfirmedReceiptForInquiry } from "./lead-store";
+import { buildAgentJourneyDiagnostics, type AgentJourneyDiagnostics, type DealerJourneyInput } from "./agent-journey-diagnostics";
 
 type LeadStatus = "delivered" | "queued_for_matchrv" | "forwarded" | "failed";
 export interface LeadCounts { total: number; delivered: number; queued_for_matchrv: number; forwarded: number; failed: number; reachedDealer: number }
 export type EventCounts = Partial<Record<AttributionEvent, number>>;
 
-interface Bucket { events: EventCounts; leads: LeadCounts }
+interface Bucket { events: EventCounts; leads: LeadCounts; confirmedReceipts: number }
 interface Group extends Bucket { dealers: Map<string, Bucket & { dealerName: string | null }> }
 
 const emptyLeads = (): LeadCounts => ({ total: 0, delivered: 0, queued_for_matchrv: 0, forwarded: 0, failed: 0, reachedDealer: 0 });
-const newGroup = (): Group => ({ events: {}, leads: emptyLeads(), dealers: new Map() });
+const newGroup = (): Group => ({ events: {}, leads: emptyLeads(), confirmedReceipts: 0, dealers: new Map() });
 
 function addEvent(group: Group, dealer: string, event: AttributionEvent, count: number, dealerFilter: string | null): void {
   if (dealerFilter && dealer !== dealerFilter) return;
   group.events[event] = (group.events[event] ?? 0) + count;
   if (dealer === "-") return;
-  const d = group.dealers.get(dealer) ?? { events: {}, leads: emptyLeads(), dealerName: null };
+  const d = group.dealers.get(dealer) ?? { events: {}, leads: emptyLeads(), confirmedReceipts: 0, dealerName: null };
   d.events[event] = (d.events[event] ?? 0) + count;
   group.dealers.set(dealer, d);
 }
 
-function bump(leads: LeadCounts, status: LeadStatus): void {
-  leads.total += 1;
-  leads[status] += 1;
-  if (status === "delivered" || status === "forwarded") leads.reachedDealer += 1;
+function bump(bucket: Bucket, status: LeadStatus, confirmed: boolean): void {
+  bucket.leads.total += 1;
+  bucket.leads[status] += 1;
+  if (status === "delivered" || status === "forwarded") bucket.leads.reachedDealer += 1;
+  if (confirmed) bucket.confirmedReceipts += 1;
 }
 
 function addLead(group: Group, inquiry: DealerInquiry): void {
   const status = inquiry.status as LeadStatus;
   if (!(["delivered", "queued_for_matchrv", "forwarded", "failed"] as string[]).includes(status)) return;
-  bump(group.leads, status);
+  const confirmed = hasConfirmedReceiptForInquiry(inquiry.id) || inquiry.dealerReply != null;
+  bump(group, status, confirmed);
   const dealerId = inquiry.preview.dealer.id;
-  const d = group.dealers.get(dealerId) ?? { events: {}, leads: emptyLeads(), dealerName: null };
+  const d = group.dealers.get(dealerId) ?? { events: {}, leads: emptyLeads(), confirmedReceipts: 0, dealerName: null };
   d.dealerName = inquiry.preview.dealer.name;
-  bump(d.leads, status);
+  bump(d, status, confirmed);
   group.dealers.set(dealerId, d);
 }
 
-function render(group: Group) {
+function engagementCount(events: EventCounts): number {
+  return (events.detail_view ?? 0) + (events.compare ?? 0) + (events.tow_check ?? 0) + (events.inquiry_preview ?? 0);
+}
+
+function groupJourney(group: Group, dealerFilter: string | null): AgentJourneyDiagnostics {
+  const dealers: DealerJourneyInput[] = [...group.dealers.entries()].map(([dealerId, d]) => ({
+    dealerId,
+    dealerName: d.dealerName,
+    recommended: d.events.dealer_recommendation ?? d.events.impression ?? 0,
+    engaged: engagementCount(d.events),
+    inquired: d.leads.total,
+    delivered: d.leads.reachedDealer,
+    confirmedReceipt: d.confirmedReceipts,
+  }));
+  const searches = dealerFilter
+    ? (group.events.dealer_recommendation ?? group.events.impression ?? 0)
+    : (group.events.search ?? 0);
+  const recommendations = dealerFilter
+    ? (group.events.dealer_recommendation ?? group.events.impression ?? 0)
+    : (group.events.recommendation ?? (group.events.impression ? Math.min(searches, group.events.impression) : 0));
+
+  return buildAgentJourneyDiagnostics({
+    aiInventorySearches: searches,
+    relevantRvRecommendations: recommendations,
+    specificInventoryEngagements: engagementCount(group.events),
+    customerInquiries: group.leads.total,
+    confirmedDealershipReceipts: group.confirmedReceipts,
+    zeroMatchSearches: group.events.zero_match_search ?? 0,
+    inquiryPreviews: group.events.inquiry_preview ?? 0,
+    deliveredToDealer: group.leads.reachedDealer,
+    queuedForMatchrv: group.leads.queued_for_matchrv,
+    failedDeliveries: group.leads.failed,
+    dealers,
+  });
+}
+
+function mergeGroups(groups: Iterable<Group>): Group {
+  const out = newGroup();
+  for (const g of groups) {
+    for (const [k, v] of Object.entries(g.events) as Array<[AttributionEvent, number]>) {
+      out.events[k] = (out.events[k] ?? 0) + v;
+    }
+    out.leads.total += g.leads.total;
+    out.leads.delivered += g.leads.delivered;
+    out.leads.queued_for_matchrv += g.leads.queued_for_matchrv;
+    out.leads.forwarded += g.leads.forwarded;
+    out.leads.failed += g.leads.failed;
+    out.leads.reachedDealer += g.leads.reachedDealer;
+    out.confirmedReceipts += g.confirmedReceipts;
+    for (const [dealerId, d] of g.dealers) {
+      const target = out.dealers.get(dealerId) ?? { events: {}, leads: emptyLeads(), confirmedReceipts: 0, dealerName: null };
+      if (d.dealerName) target.dealerName = d.dealerName;
+      for (const [k, v] of Object.entries(d.events) as Array<[AttributionEvent, number]>) {
+        target.events[k] = (target.events[k] ?? 0) + v;
+      }
+      target.leads.total += d.leads.total;
+      target.leads.delivered += d.leads.delivered;
+      target.leads.queued_for_matchrv += d.leads.queued_for_matchrv;
+      target.leads.forwarded += d.leads.forwarded;
+      target.leads.failed += d.leads.failed;
+      target.leads.reachedDealer += d.leads.reachedDealer;
+      target.confirmedReceipts += d.confirmedReceipts;
+      out.dealers.set(dealerId, target);
+    }
+  }
+  return out;
+}
+
+function render(group: Group, dealerFilter: string | null) {
   return {
     events: group.events,
     leads: group.leads,
+    agentJourney: groupJourney(group, dealerFilter),
     dealers: [...group.dealers.entries()]
       .map(([dealerId, d]) => ({ dealerId, dealerName: d.dealerName, events: d.events, leads: d.leads }))
       .sort((a, b) => b.leads.total - a.leads.total || (b.events.impression ?? 0) - (a.events.impression ?? 0) || a.dealerId.localeCompare(b.dealerId)),
@@ -123,18 +196,20 @@ export function buildAttributionReport(opts: { from?: string; to?: string; deale
     verifiedPartners: {
       billingGrade: true,
       basis: "Requests authenticated with a MatchRV API key. Leads are bound to the key that prepared and sent them.",
+      agentJourney: groupJourney(mergeGroups(partners.values()), dealerFilter),
       clients: [...partners.entries()].filter(([, g]) => hasActivity(g)).map(([clientId, g]) => {
         const client = getAgentClient(clientId);
-        return { clientId, name: client?.name ?? null, status: client?.status ?? "unknown", ...render(g) };
+        return { clientId, name: client?.name ?? null, status: client?.status ?? "unknown", ...render(g, dealerFilter) };
       }).sort((a, b) => b.leads.total - a.leads.total || a.clientId.localeCompare(b.clientId)),
     },
     unverified: {
       billingGrade: false,
       basis: "No API key. Host labels come from request metadata or the user agent, which any caller can set. Do not bill, pay out or report these to a dealer as a named integration.",
+      agentJourney: groupJourney(mergeGroups(unverified.values()), dealerFilter),
       sources: [...unverified.entries()].filter(([, g]) => hasActivity(g)).map(([source, g]) => ({
         source,
         description: describe[source] ?? "Labelled from request metadata or user agent only; unverified.",
-        ...render(g),
+        ...render(g, dealerFilter),
       })).sort((a, b) => a.source.localeCompare(b.source)),
     },
   };

@@ -65,7 +65,7 @@ export function hashSession(namespace: string, raw: string): string {
 // ── Events and counters ────────────────────────────────────────────────────
 
 export const ATTRIBUTION_EVENTS = [
-  "search", "impression", "detail_view", "compare", "tow_check", "inquiry_preview", "inquiry_client_mismatch", "rate_limited",
+  "search", "recommendation", "dealer_recommendation", "zero_match_search", "impression", "detail_view", "compare", "tow_check", "inquiry_preview", "inquiry_client_mismatch", "rate_limited",
 ] as const;
 export type AttributionEvent = typeof ATTRIBUTION_EVENTS[number];
 const EVENT_SET = new Set<string>(ATTRIBUTION_EVENTS);

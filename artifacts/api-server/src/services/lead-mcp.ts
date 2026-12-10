@@ -68,7 +68,10 @@ export function recordMcpToolFunnel(headers: Headers, meta: Record<string, unkno
         if (payload.status !== undefined && payload.status !== "shortlist") break;
         const rows = (Array.isArray(payload.results) ? payload.results : []).slice(0, 50);
         step("search", "ask_ai", null);
-        if (rows.length) step("impression", "ask_ai", null, rows.length, false);
+        if (rows.length) {
+          step("recommendation", "ask_ai", null);
+          step("impression", "ask_ai", null, rows.length, false);
+        }
         break;
       }
       case "get_rv":

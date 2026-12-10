@@ -4,7 +4,9 @@
  * Days are UTC. A "week" starts Monday (ISO week), labeled by its Monday.
  */
 import { botExclusions, funnelRows, HEADLINE_FUNNEL } from "./lead-funnel";
-import { listLeads, type LeadRecord } from "./lead-store";
+import { hasConfirmedDealerReceipt, listLeads, type LeadRecord } from "./lead-store";
+import { attributionRows } from "./attribution";
+import { buildAgentJourneyDiagnostics, type AgentJourneyDiagnostics, type DealerJourneyInput } from "./agent-journey-diagnostics";
 import { computeClickCredits, creditVerdict, creditWeights, creditWindowDays, disputeWindowDays, leadCreditEnabled, tiesToDealer, type ClickCredit } from "./lead-credit";
 import { allSessionClicks, outboundSessionHash } from "./outbound-clicks";
 import { listClickMatches } from "./click-matches";
@@ -128,6 +130,82 @@ export function buildLeadReport(opts: ReportOptions = {}) {
   };
 
   const qualified = rows.filter((l) => l.qualification.qualified).length;
+
+  // 5-Stage Agent Journey Diagnostics (AI inventory search -> Relevant RV recommendation ->
+  // Specific inventory engagement -> Customer inquiry -> Confirmed dealership receipt)
+  const attr = attributionRows(from, to);
+  let attrSearches = 0;
+  let attrRecommendations = 0;
+  let attrZeroMatches = 0;
+  let attrEngagements = 0;
+  let attrPreviews = 0;
+  const dealerJourneyMap = new Map<string, DealerJourneyInput>();
+  const ensureDealerJourney = (dealerId: string, dealerName: string | null): DealerJourneyInput => {
+    let d = dealerJourneyMap.get(dealerId);
+    if (!d) {
+      d = { dealerId, dealerName, recommended: 0, engaged: 0, inquired: 0, delivered: 0, confirmedReceipt: 0 };
+      dealerJourneyMap.set(dealerId, d);
+    } else if (dealerName && !d.dealerName) {
+      d.dealerName = dealerName;
+    }
+    return d;
+  };
+  for (const r of attr) {
+    if (r.event === "search") attrSearches += r.count;
+    else if (r.event === "recommendation") attrRecommendations += r.count;
+    else if (r.event === "zero_match_search") attrZeroMatches += r.count;
+    else if (r.event === "detail_view" || r.event === "compare" || r.event === "tow_check" || r.event === "inquiry_preview") {
+      attrEngagements += r.count;
+      if (r.event === "inquiry_preview") attrPreviews += r.count;
+      if (r.dealer !== "-") ensureDealerJourney(r.dealer, null).engaged += r.count;
+    } else if (r.event === "dealer_recommendation" && r.dealer !== "-") {
+      ensureDealerJourney(r.dealer, null).recommended += r.count;
+    }
+  }
+
+  const aiFunnelSearches = stepTotals.search?.ai_agent_user ?? 0;
+  const aiFunnelRecs = stepTotals.recommendation?.ai_agent_user ?? 0;
+  const aiFunnelEngagements =
+    (stepTotals.view?.ai_agent_user ?? 0) +
+    (stepTotals.favorite?.ai_agent_user ?? 0) +
+    (stepTotals.compare?.ai_agent_user ?? 0) +
+    (stepTotals.inquiry_start?.ai_agent_user ?? 0);
+
+  const agentLeads = rows.filter((l) => l.traffic === "ai_agent_user");
+  const journeyLeads = agentLeads.length > 0 ? agentLeads : rows;
+  let deliveredCount = 0;
+  let queuedCount = 0;
+  let failedCount = 0;
+  let confirmedReceiptCount = 0;
+  for (const l of journeyLeads) {
+    const confirmed = hasConfirmedDealerReceipt(l);
+    const delivered = Boolean(l.lifecycle.delivered_at || l.delivery.inquiry_status === "delivered" || l.delivery.inquiry_status === "forwarded");
+    if (delivered) deliveredCount += 1;
+    if (l.delivery.inquiry_status === "queued_for_matchrv") queuedCount += 1;
+    if (l.delivery.inquiry_status === "failed") failedCount += 1;
+    if (confirmed) confirmedReceiptCount += 1;
+    if (l.dealer.id) {
+      const dj = ensureDealerJourney(l.dealer.id, l.dealer.name);
+      dj.inquired += 1;
+      if (delivered) dj.delivered += 1;
+      if (confirmed) dj.confirmedReceipt += 1;
+    }
+  }
+
+  const agentJourney: AgentJourneyDiagnostics = buildAgentJourneyDiagnostics({
+    aiInventorySearches: Math.max(attrSearches, aiFunnelSearches),
+    relevantRvRecommendations: Math.max(attrRecommendations, aiFunnelRecs),
+    specificInventoryEngagements: Math.max(attrEngagements, aiFunnelEngagements),
+    customerInquiries: journeyLeads.length,
+    confirmedDealershipReceipts: confirmedReceiptCount,
+    zeroMatchSearches: attrZeroMatches,
+    inquiryPreviews: Math.max(attrPreviews, stepTotals.inquiry_start?.ai_agent_user ?? 0),
+    deliveredToDealer: deliveredCount,
+    queuedForMatchrv: queuedCount,
+    failedDeliveries: failedCount,
+    dealers: [...dealerJourneyMap.values()],
+  });
+
   return {
     range: { from, to, granularity: g, includeTests: Boolean(opts.includeTests), timezone: "UTC" },
     totals: {
@@ -144,6 +222,7 @@ export function buildLeadReport(opts: ReportOptions = {}) {
     byRegion: breakdown(rows, (l) => l.region),
     byCampaign: breakdown(rows, (l) => l.campaign.utm_campaign ?? l.campaign.campaign ?? l.campaign.utm_source),
     funnel: headline,
+    agentJourney,
     funnelBySource: [...funnelBySource.entries()].map(([source, steps]) => ({ source, ...steps })),
     botsExcluded: botExclusions(from, to),
     dealerResponse,

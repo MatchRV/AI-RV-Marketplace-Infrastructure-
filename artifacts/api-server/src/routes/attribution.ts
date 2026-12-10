@@ -41,6 +41,26 @@ router.get("/attribution/ops/report", (req: Request, res: Response) => {
   res.json(buildAttributionReport({ from: q(req.query.from), to: q(req.query.to), dealerId: q(req.query.dealer), clientId: q(req.query.client) }));
 });
 
+router.get("/attribution/ops/journey", (req: Request, res: Response) => {
+  if (!requireOps(req, res)) return;
+  const report = buildAttributionReport({ from: q(req.query.from), to: q(req.query.to), dealerId: q(req.query.dealer), clientId: q(req.query.client) });
+  res.json({
+    range: report.range,
+    generatedAt: report.generatedAt,
+    filters: report.filters,
+    verifiedPartners: {
+      billingGrade: report.verifiedPartners.billingGrade,
+      basis: report.verifiedPartners.basis,
+      agentJourney: report.verifiedPartners.agentJourney,
+    },
+    unverified: {
+      billingGrade: report.unverified.billingGrade,
+      basis: report.unverified.basis,
+      agentJourney: report.unverified.agentJourney,
+    },
+  });
+});
+
 router.get("/attribution/ops/clients", (req: Request, res: Response) => {
   if (!requireOps(req, res)) return;
   res.json({ clients: listAgentClients() });

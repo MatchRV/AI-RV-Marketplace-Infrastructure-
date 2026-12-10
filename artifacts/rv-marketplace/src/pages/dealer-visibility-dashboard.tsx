@@ -50,6 +50,14 @@ const LABELS: Record<MetricKey, string> = {
   top3: "Top-3 placement",
 };
 
+const SAMPLE_AGENT_FUNNEL = [
+  { step: 1, label: "AI inventory search", count: 420, note: "Shoppers querying AI assistants for matching RVs in your market" },
+  { step: 2, label: "Relevant RV recommendation", count: 294, note: "Searches where your inventory passed spec, price, and availability filters" },
+  { step: 3, label: "Specific inventory engagement", count: 118, note: "Shoppers inspecting unit details, towing fit, or comparing specific RVs" },
+  { step: 4, label: "Customer inquiry", count: 26, note: "Confirmed buyer inquiries submitted for a specific stock unit" },
+  { step: 5, label: "Confirmed dealership receipt", count: 19, note: "Inquiries confirmed received by your dealership team via receipt link or reply" },
+] as const;
+
 export function DealerVisibilityDashboard() {
   const [metric, setMetric] = useState<MetricKey>("visibility");
   const [fixes, setFixes] = useState(INITIAL_FIXES);
@@ -88,6 +96,46 @@ export function DealerVisibilityDashboard() {
             <p className="mt-2 text-xs text-muted-foreground">Click for prompt evidence</p>
           </button>)}
         </div>
+
+        <section className="mt-7 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="font-display text-xl font-black">Agent Journey Attribution Funnel</h2>
+              <p className="text-sm text-muted-foreground">See precisely where AI-assisted shoppers stop progressing — not just how many agents accessed your inventory.</p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800 self-start sm:self-auto">SAMPLE</span>
+          </div>
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <span className="font-bold">Steepest drop-off:</span> Specific inventory engagement → Customer inquiry (78.0% stopped progressing · 92 shoppers). Improving advertised cash price and unit availability clarity typically lifts inquiry conversion first.
+          </div>
+          <div className="mt-5 space-y-3">
+            {SAMPLE_AGENT_FUNNEL.map((stage, idx) => {
+              const prev = idx > 0 ? SAMPLE_AGENT_FUNNEL[idx - 1] : null;
+              const convPct = prev ? Math.round((stage.count / prev.count) * 1000) / 10 : 100;
+              const dropPct = prev ? Math.round(((prev.count - stage.count) / prev.count) * 1000) / 10 : 0;
+              const widthPct = Math.max(6, Math.round((stage.count / SAMPLE_AGENT_FUNNEL[0].count) * 100));
+              return (
+                <div key={stage.step} className="rounded-xl border border-border/70 bg-muted/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-black">{stage.step}. {stage.label}</p>
+                      <p className="text-xs text-muted-foreground">{stage.note}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-lg font-black">{stage.count.toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {prev ? `${convPct}% progressed · ${dropPct}% stopped` : "Starting baseline (100%)"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div className="h-full rounded-full bg-[#00696b]" style={{ width: `${widthPct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="mt-7 grid gap-6 xl:grid-cols-[1fr_420px]">
           <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">

@@ -8,7 +8,6 @@ import { PreFilter, defaultFilter, type DeckFilter } from "@/components/swipe/pr
 import { DetailSheet } from "@/components/swipe/detail-sheet";
 import { Shortlist } from "@/components/swipe/shortlist";
 import { OutfitterCheckIn } from "@/components/swipe/outfitter-checkin";
-import { NAVY, TEAL } from "@/components/swipe/tokens";
 import { trackSwipe } from "@/lib/swipe-analytics";
 import { getAnalyticsSessionId } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
@@ -177,25 +176,30 @@ export function Swipe() {
       (deck.pool.some((c) => !deck.shown.some((s) => s.id === c.id)) || deck.shown.length < matchedTotal),
   );
   return (
-    <div className="min-h-screen" style={{ background: "#F5F8FB", fontFamily: "'DM Sans', sans-serif" }}>
+    <div className="min-h-screen bg-[#040B12] text-[#EAF2F5] [color-scheme:dark]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
       <SEO title="Swipe RVs near you" description="Swipe through RVs for sale near you and build a shortlist." canonical="/swipe" noIndex />
-      <header className="sticky top-0 z-40 bg-white" style={{ borderBottom: "1px solid #DDE4EE" }}>
+      <header className="sticky top-0 z-40 bg-[#07131D]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-md mx-auto flex items-center justify-between px-4 h-16">
-          <Link href="/" aria-label="MatchRV home" className="inline-flex shrink-0 items-center">
+          <Link href="/" aria-label="MatchRV home" className="inline-flex shrink-0 items-center rounded-lg bg-white/95 px-2 py-1">
             <SwipeWordmark />
           </Link>
-          {deck && phase === "deck" && <span data-testid="deck-progress" className="text-sm font-bold" style={{ color: NAVY }}>{position} / {targetLimit}</span>}
+          <div className="flex items-center gap-3">
+            {deck && phase === "deck" && <span data-testid="deck-progress" className="text-sm font-bold text-[#2DE2D2]">{position} / {targetLimit}</span>}
+            <Link href="/shop" className="text-xs font-bold text-[#A3B5C1] hover:text-[#2DE2D2] transition-colors">
+              Grid View
+            </Link>
+          </div>
         </div>
         <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 py-2">
-          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase("compare")}>Compare your likes</button>
-          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
+          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold bg-[#2DE2D2] text-[#040B12] hover:brightness-110 transition-all" onClick={() => setPhase("compare")}>Compare your likes</button>
+          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold border border-white/20 text-[#EAF2F5] hover:border-[#2DE2D2]/60 transition-colors" onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
         </div>
         <div className="max-w-md mx-auto px-4 pb-2">
-          <button type="button" className="text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
+          <button type="button" className="text-xs font-bold text-[#A3B5C1] hover:text-[#2DE2D2] underline transition-colors" onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>
       </header>
 
-      <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-4 pb-10`}>
+      <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-5 pb-10`}>
         {hintOpen && phase !== "deck" && (
           <div className="relative mb-4 h-80">
             <OnboardingHint open onClose={() => { markHintSeen(); setHintOpen(false); }} />
@@ -203,16 +207,16 @@ export function Swipe() {
         )}
         {(phase === "filter" || phase === "loading") && (
           <>
-            <h1 className="text-[1.7rem] font-extrabold leading-tight mb-3" style={{ color: NAVY, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Swipe to find your RV</h1>
-            {error && <p className="mb-3 text-sm text-rose-700" role="alert">{error}</p>}
+            <h1 className="text-[1.7rem] font-extrabold leading-tight mb-3 text-[#EAF2F5]" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Swipe to find your RV</h1>
+            {error && <p className="mb-3 text-sm text-rose-400" role="alert">{error}</p>}
             <PreFilter initial={filter} onStart={load} busy={phase === "loading"} />
           </>
         )}
 
         {phase === "empty" && (
-          <div className="rounded-3xl bg-white p-6 text-center" style={{ border: "1px solid #DDE4EE" }}>
-            <p className="font-bold" style={{ color: NAVY }}>No RVs with a listed price and photo match those filters{zipUsed ? ` near ${zipUsed}` : ""}.</p>
-            <button type="button" onClick={() => setPhase("filter")} className="mt-4 rounded-full px-5 py-3 font-bold" style={{ background: NAVY, color: TEAL }}>Change filters</button>
+          <div className="rounded-3xl bg-[#07131D] border border-white/12 p-6 text-center">
+            <p className="font-bold text-[#EAF2F5]">No RVs with a listed price and photo match those filters{zipUsed ? ` near ${zipUsed}` : ""}.</p>
+            <button type="button" onClick={() => setPhase("filter")} className="mt-4 rounded-full px-5 py-3 font-bold bg-[#2DE2D2] text-[#040B12] hover:brightness-110 transition-all">Change filters</button>
           </div>
         )}
 

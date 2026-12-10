@@ -25,7 +25,7 @@ const DEALER_PATHS = new Set([
   "/dealers/chatgpt-advertising",
 ]);
 
-const SHARED_PATHS = new Set(["/about", "/contact", "/privacy", "/terms"]);
+const SHARED_PATHS = new Set(["/about", "/contact", "/privacy", "/terms", "/admin", "/analytics"]);
 
 const DEALER_ALIASES: Record<string, string> = {
   "/advertising": "/visibility-solution",

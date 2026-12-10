@@ -5,6 +5,13 @@ import type { Request, Response, NextFunction } from "express";
 import { idRef, toIntegerId } from "../lib/record-ids.js";
 import { buildAttributionReport } from "../services/attribution-report.js";
 import { buildLeadReport } from "../services/lead-report.js";
+import { createAgentClient, listAgentClients, revokeAgentClient } from "../services/agent-clients.js";
+import { isTestInquiry, listStoredInquiries } from "../services/dealer-inquiries.js";
+import { listFormLeads } from "../services/form-leads.js";
+import { hasConfirmedReceiptForInquiry } from "../services/lead-store.js";
+import { snapshotInventoryCounts } from "../services/snapshot-listings.js";
+import { storageStatus } from "../services/storage-monitor.js";
+import { DATA_DIR_FROZEN_GUIDANCE, DATA_DIR_FROZEN_RETRY_AFTER_SECONDS, DataDirFrozenError } from "../services/data-dir-freeze.js";
 
 const router: IRouter = Router();
 
@@ -75,6 +82,18 @@ function sinceCondition(since: Date | null) {
 router.get("/admin/analytics/summary", adminAuth, async (req, res) => {
   try {
     const days = parseDays(req.query.days as string);
+    if (DB_MODE === "none") {
+      return void res.json({
+        totalEvents: 0,
+        listingViews: 0,
+        searches: 0,
+        outfitterSessions: 0,
+        towChecks: 0,
+        pageViews: 0,
+        days,
+        dbMode: DB_MODE,
+      });
+    }
     const since = getSince(days);
     const cond = sinceCondition(since);
 
@@ -495,6 +514,144 @@ router.get("/admin/analytics/kpis", adminAuth, async (req, res) => {
   } catch (err) {
     console.error("KPI error:", err);
     res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.get("/admin/owner/overview", adminAuth, (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    const days = parseDays(req.query.days as string);
+    const now = new Date();
+    const to = now.toISOString().slice(0, 10);
+    const from = days === 0
+      ? "2024-01-01"
+      : new Date(Date.parse(`${to}T00:00:00Z`) - Math.max(0, days - 1) * 86_400_000).toISOString().slice(0, 10);
+
+    const leadReport = buildLeadReport({ from, to });
+    const attrReport = buildAttributionReport({ from, to });
+
+    let inventory: { total: number; byType: Record<string, number> } | null = null;
+    try {
+      inventory = snapshotInventoryCounts();
+    } catch {
+      inventory = null;
+    }
+
+    const realInquiries = listStoredInquiries().filter((inq) => !isTestInquiry(inq));
+    const inquiryCounts = {
+      total: realInquiries.length,
+      delivered: 0,
+      queuedForMatchrv: 0,
+      forwarded: 0,
+      failed: 0,
+      confirmedReceipt: 0,
+    };
+    for (const inq of realInquiries) {
+      if (inq.status === "delivered") inquiryCounts.delivered += 1;
+      else if (inq.status === "queued_for_matchrv") inquiryCounts.queuedForMatchrv += 1;
+      else if (inq.status === "forwarded") inquiryCounts.forwarded += 1;
+      else if (inq.status === "failed") inquiryCounts.failed += 1;
+      if (hasConfirmedReceiptForInquiry(inq.id) || inq.dealerReply != null) {
+        inquiryCounts.confirmedReceipt += 1;
+      }
+    }
+
+    const recentInquiries = realInquiries
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 15)
+      .map((inq) => ({
+        id: inq.id,
+        createdAt: inq.createdAt,
+        status: inq.status,
+        dealerName: inq.preview.dealer.name,
+        dealerCity: inq.preview.dealer.city,
+        dealerState: inq.preview.dealer.state,
+        unitTitle: inq.preview.unit.title,
+        priceDisplay: inq.preview.unit.priceDisplay ?? (inq.preview.unit.priceUsd != null ? `$${Math.round(inq.preview.unit.priceUsd).toLocaleString("en-US")}` : "Price on request"),
+        source: inq.attribution?.tier === "verified_partner"
+          ? `Partner: ${inq.attribution.clientName ?? inq.attribution.clientId ?? "verified"}`
+          : inq.attribution?.tier === "unverified_host"
+          ? (inq.attribution.hostLabel ?? "Host")
+          : inq.attribution?.surface === "website"
+          ? "matchrv.com"
+          : "MCP",
+        confirmedReceipt: hasConfirmedReceiptForInquiry(inq.id) || inq.dealerReply != null,
+      }));
+
+    const allForms = listFormLeads(200);
+    const recentForms = allForms.slice(0, 10).map((f) => ({
+      id: f.id,
+      at: f.at,
+      kind: f.kind,
+      source: f.source ?? null,
+      page: f.page ?? null,
+    }));
+
+    res.json({
+      range: { from, to, days, timezone: "UTC" },
+      dbMode: DB_MODE,
+      inventory,
+      inquiries: { counts: inquiryCounts, recent: recentInquiries },
+      formLeads: { total: allForms.length, recent: recentForms },
+      leadTotals: leadReport.totals,
+      agentFunnel: {
+        range: { from, to, days, timezone: "UTC" },
+        agentJourney: leadReport.agentJourney,
+        verifiedPartners: {
+          billingGrade: attrReport.verifiedPartners.billingGrade,
+          agentJourney: attrReport.verifiedPartners.agentJourney,
+        },
+        unverified: {
+          billingGrade: attrReport.unverified.billingGrade,
+          agentJourney: attrReport.unverified.agentJourney,
+        },
+      },
+      partnerClients: listAgentClients(),
+      storage: storageStatus(),
+    });
+  } catch (err) {
+    console.error("Owner overview error:", err);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.post("/admin/owner/clients", adminAuth, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  try {
+    const created = createAgentClient({ name: body.name, scopes: body.scopes, limits: body.limits });
+    if (!created.ok) {
+      return void res.status(created.code === "name_taken" ? 409 : 400).json({ error: created.code });
+    }
+    res.status(201).json({
+      client: created.client,
+      key: created.key,
+      note: "Store this key now. MatchRV keeps only a hash and cannot show it again.",
+    });
+  } catch (err) {
+    if (err instanceof DataDirFrozenError) {
+      res.setHeader("Retry-After", String(DATA_DIR_FROZEN_RETRY_AFTER_SECONDS));
+      return void res.status(503).json({ error: "writes_frozen", guidance: DATA_DIR_FROZEN_GUIDANCE });
+    }
+    console.error("Owner create client error:", err);
+    res.status(500).json({ error: "registry_write_failed" });
+  }
+});
+
+router.post("/admin/owner/clients/:id/revoke", adminAuth, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const client = revokeAgentClient(String(req.params.id));
+    if (!client) return void res.status(404).json({ error: "not_found" });
+    res.json({ client });
+  } catch (err) {
+    if (err instanceof DataDirFrozenError) {
+      res.setHeader("Retry-After", String(DATA_DIR_FROZEN_RETRY_AFTER_SECONDS));
+      return void res.status(503).json({ error: "writes_frozen", guidance: DATA_DIR_FROZEN_GUIDANCE });
+    }
+    console.error("Owner revoke client error:", err);
+    res.status(500).json({ error: "registry_write_failed" });
   }
 });
 

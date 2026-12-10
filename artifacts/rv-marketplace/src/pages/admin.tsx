@@ -153,7 +153,104 @@ interface KpiData {
   days: number;
 }
 
+interface OwnerOverview {
+  range: { from: string; to: string; days: number; timezone: string };
+  dbMode: string;
+  inventory: { total: number; byType: Record<string, number> } | null;
+  inquiries: {
+    counts: {
+      total: number;
+      delivered: number;
+      queuedForMatchrv: number;
+      forwarded: number;
+      failed: number;
+      confirmedReceipt: number;
+    };
+    recent: Array<{
+      id: string;
+      createdAt: string;
+      status: string;
+      dealerName: string;
+      dealerCity: string;
+      dealerState: string;
+      unitTitle: string;
+      priceDisplay: string;
+      source: string;
+      confirmedReceipt: boolean;
+    }>;
+  };
+  formLeads: {
+    total: number;
+    recent: Array<{ id: string; at: string; kind: string; source: string | null; page: string | null }>;
+  };
+  leadTotals: {
+    leads: number;
+    qualified: number;
+    qualifiedPct: number | null;
+    repeats: number;
+    medianResponseMinutes: number | null;
+    p90ResponseMinutes: number | null;
+  };
+  agentFunnel: AgentFunnelResponse;
+  partnerClients: Array<{
+    id: string;
+    name: string;
+    status: string;
+    scopes: string[];
+    createdAt: string;
+    revokedAt?: string | null;
+  }>;
+  storage: {
+    checkedAt: string;
+    disk: { freePct: number; freeBytes?: number; totalBytes?: number } | null;
+    freeze: { frozen: boolean; reason?: string | null };
+    warnings: Array<{ code: string; critical: boolean; detail: string }>;
+  };
+}
+
 // ─── Data hooks ────────────────────────────────────────────────────────────
+
+function useOwnerOverview(adminKey: string, days: number) {
+  const [data, setData] = useState<OwnerOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchOverview = useCallback(async () => {
+    if (!adminKey) return;
+    setLoading(true);
+    const qs = days === 0 ? "?days=0" : `?days=${days}`;
+    try {
+      const r = await fetch(`${BASE}api/admin/owner/overview${qs}`, { headers: { "x-admin-key": adminKey } });
+      if (!r.ok) { setData(null); setLoading(false); return; }
+      setData(await r.json());
+    } catch { setData(null); }
+    setLoading(false);
+  }, [adminKey, days]);
+
+  useEffect(() => { fetchOverview(); }, [fetchOverview]);
+
+  const createClient = async (name: string, scopes: string[]) => {
+    const r = await fetch(`${BASE}api/admin/owner/clients`, {
+      method: "POST",
+      headers: { "x-admin-key": adminKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, scopes }),
+    });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error ?? "Could not create partner key");
+    await fetchOverview();
+    return body as { client: OwnerOverview["partnerClients"][number]; key: string; note: string };
+  };
+
+  const revokeClient = async (id: string) => {
+    const r = await fetch(`${BASE}api/admin/owner/clients/${encodeURIComponent(id)}/revoke`, {
+      method: "POST",
+      headers: { "x-admin-key": adminKey },
+    });
+    if (!r.ok) throw new Error("Could not revoke key");
+    await fetchOverview();
+  };
+
+  return { data, loading, refresh: fetchOverview, createClient, revokeClient };
+}
 
 function useKpiData(adminKey: string, days: number) {
   const [data, setData] = useState<KpiData | null>(null);
@@ -356,9 +453,11 @@ export function Admin() {
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [days, setDays] = useState(30);
-  const [activeTab, setActiveTab] = useState<"leads" | "analytics" | "kpis" | "scraper" | "activity" | "imports">("leads");
+  const [activeTab, setActiveTab] = useState<"owner" | "leads" | "analytics" | "kpis" | "scraper" | "activity" | "imports">("owner");
   const [hasScraperData, setHasScraperData] = useState<boolean | null>(null);
 
+  const { data: ownerData, loading: ownerLoading, refresh: refreshOwner, createClient, revokeClient } =
+    useOwnerOverview(authenticated ? adminKey : "", days);
   const { data, loading: analyticsLoading, refresh: refreshAnalytics } = useAdminData(authenticated ? adminKey : "", days);
   const { data: kpiData, loading: kpiLoading, refresh: refreshKpis } = useKpiData(authenticated ? adminKey : "", days);
   const { leads, total, newCount, loading: leadsLoading, statusFilter, setStatusFilter, refresh: refreshLeads, updateLeadStatus, retryCrmSync } =
@@ -373,7 +472,7 @@ export function Admin() {
     setLoginError("");
     setLoginLoading(true);
     try {
-      const r = await fetch(`${BASE}api/admin/stats`, { headers: { "x-admin-key": keyInput } });
+      const r = await fetch(`${BASE}api/admin/owner/overview?days=7`, { headers: { "x-admin-key": keyInput } });
       if (!r.ok) {
         setLoginError("Invalid key — please try again");
         setLoginLoading(false);
@@ -381,11 +480,11 @@ export function Admin() {
       }
       setAdminKey(keyInput);
       setAuthenticated(true);
-      // check scraper status right after login
+      // check scraper status right after login (best-effort)
       fetch(`${BASE}api/admin/scrape-status`, { headers: { "x-admin-key": keyInput } })
-        .then(r => r.json())
-        .then(d => setHasScraperData((d.data_files ?? 0) > 0))
-        .catch(() => setHasScraperData(false));
+        .then(res => res.ok ? res.json() : null)
+        .then(d => setHasScraperData(d ? (d.data_files ?? 0) > 0 : null))
+        .catch(() => setHasScraperData(null));
     } catch {
       setLoginError("Connection error — please try again");
     }
@@ -434,18 +533,18 @@ export function Admin() {
     <div className="min-h-screen bg-gray-950 text-white">
       <SEO title="Admin Dashboard" noIndex />
       <header className="border-b border-gray-800 bg-gray-950/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold">RV Marketplace Admin</h1>
-            <p className="text-xs text-gray-500">Owner intelligence dashboard</p>
+            <h1 className="text-xl font-bold">MatchRV Owner Command Center</h1>
+            <p className="text-xs text-gray-500">Analytics, agent funnel, dealer leads, partner API keys &amp; system health</p>
           </div>
           <div className="flex items-center gap-3">
-            {(activeTab === "analytics" || activeTab === "kpis") && (
-              <div className="flex bg-gray-900 rounded-lg border border-gray-800 overflow-hidden text-sm">
+            {(activeTab === "owner" || activeTab === "analytics" || activeTab === "kpis") && (
+              <div className="flex bg-gray-900 rounded-lg border border-gray-800 overflow-hidden text-xs sm:text-sm">
                 {TIME_RANGES.map(tr => (
                   <button
                     key={tr.label}
-                    className={`px-4 py-2 font-medium transition ${days === tr.value ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"}`}
+                    className={`px-3 sm:px-4 py-2 font-medium transition ${days === tr.value ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"}`}
                     onClick={() => setDays(tr.value)}
                   >
                     {tr.label}
@@ -455,21 +554,39 @@ export function Admin() {
             )}
             <button
               onClick={() => {
-                if (activeTab === "leads") refreshLeads();
+                if (activeTab === "owner") refreshOwner();
+                else if (activeTab === "leads") refreshLeads();
                 else if (activeTab === "activity") refreshActivity();
                 else if (activeTab === "kpis") refreshKpis();
                 else if (activeTab === "imports") refreshImports();
                 else refreshAnalytics();
               }}
               className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-gray-800 transition"
+              aria-label="Refresh dashboard"
             >
-              <RefreshCw className={`w-5 h-5 ${(leadsLoading || analyticsLoading || activityLoading || kpiLoading) ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-5 h-5 ${(ownerLoading || leadsLoading || analyticsLoading || activityLoading || kpiLoading) ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 pb-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 pb-0 overflow-x-auto whitespace-nowrap">
+          <button
+            onClick={() => setActiveTab("owner")}
+            className={`flex items-center gap-2 px-4 sm:px-5 py-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === "owner"
+                ? "border-emerald-400 text-emerald-400"
+                : "border-transparent text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+            Owner Hub
+            {(ownerData?.inquiries.counts.queuedForMatchrv ?? 0) > 0 && (
+              <span className="bg-amber-500 text-gray-950 text-xs font-black px-2 py-0.5 rounded-full">
+                {ownerData?.inquiries.counts.queuedForMatchrv} QUEUED
+              </span>
+            )}
+          </button>
           <button
             onClick={() => setActiveTab("leads")}
             className={`flex items-center gap-2 px-5 py-3 text-sm font-semibold border-b-2 transition ${
@@ -566,6 +683,16 @@ export function Admin() {
             <div className="text-orange-500 text-xs font-semibold group-hover:translate-x-0.5 transition-transform">Go →</div>
           </button>
         )}
+        {activeTab === "owner" && (
+          <OwnerHubTab
+            data={ownerData}
+            loading={ownerLoading}
+            days={days}
+            onCreateClient={createClient}
+            onRevokeClient={revokeClient}
+          />
+        )}
+
         {activeTab === "leads" && (
           <LeadsTab
             leads={leads}
@@ -594,6 +721,317 @@ export function Admin() {
           <ImportsTab runs={importRuns} loading={importsLoading} onRefresh={refreshImports} />
         )}
       </main>
+    </div>
+  );
+}
+
+// ─── Owner Hub Tab ─────────────────────────────────────────────────────────
+
+function OwnerHubTab({
+  data,
+  loading,
+  days,
+  onCreateClient,
+  onRevokeClient,
+}: {
+  data: OwnerOverview | null;
+  loading: boolean;
+  days: number;
+  onCreateClient: (name: string, scopes: string[]) => Promise<{ client: OwnerOverview["partnerClients"][number]; key: string; note: string }>;
+  onRevokeClient: (id: string) => Promise<void>;
+}) {
+  const [newPartnerName, setNewPartnerName] = useState("");
+  const [allowInquiryScope, setAllowInquiryScope] = useState(true);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [createdKey, setCreatedKey] = useState<{ name: string; key: string; note: string } | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const timeLabel = days === 0 ? "All time" : `Last ${days} days`;
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center py-20 text-gray-500 text-sm">
+        Loading MatchRV Owner Hub…
+      </div>
+    );
+  }
+
+  if (!data) {
+    return <EmptyState message="Could not load Owner Hub data" />;
+  }
+
+  const activeClients = data.partnerClients.filter((c) => c.status === "active");
+  const criticalWarnings = data.storage.warnings.filter((w) => w.critical);
+  const needsAttention =
+    data.inquiries.counts.queuedForMatchrv > 0 ||
+    data.inquiries.counts.failed > 0 ||
+    data.storage.freeze.frozen ||
+    criticalWarnings.length > 0;
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPartnerName.trim()) return;
+    setKeyError(null);
+    setCreatingKey(true);
+    try {
+      const scopes = allowInquiryScope ? ["read", "inquiry"] : ["read"];
+      const res = await onCreateClient(newPartnerName.trim(), scopes);
+      setCreatedKey({ name: res.client.name, key: res.key, note: res.note });
+      setNewPartnerName("");
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : "Failed to create key");
+    }
+    setCreatingKey(false);
+  };
+
+  const handleRevoke = async (id: string) => {
+    setRevokingId(id);
+    setKeyError(null);
+    try {
+      await onRevokeClient(id);
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : "Failed to revoke key");
+    }
+    setRevokingId(null);
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Action Needed Banner */}
+      {needsAttention && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 space-y-2">
+          <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
+            <AlertTriangle className="w-4 h-4" /> Action Needed
+          </div>
+          <div className="flex flex-wrap gap-3 text-xs text-amber-100">
+            {data.inquiries.counts.queuedForMatchrv > 0 && (
+              <a href="/ops/leads" className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/30 hover:bg-amber-500/30 font-semibold">
+                {data.inquiries.counts.queuedForMatchrv} inquiry(ies) queued for MatchRV forwarding →
+              </a>
+            )}
+            {data.inquiries.counts.failed > 0 && (
+              <a href="/ops/leads" className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 hover:bg-rose-500/30 font-semibold text-rose-200">
+                {data.inquiries.counts.failed} failed dealer delivery(ies) →
+              </a>
+            )}
+            {data.storage.freeze.frozen && (
+              <span className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 font-semibold text-rose-200">
+                Data directory writes are FROZEN ({data.storage.freeze.reason ?? "check storage"})
+              </span>
+            )}
+            {criticalWarnings.map((w) => (
+              <span key={w.code} className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-200">
+                {w.detail}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Owner Quick-Jump Bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <a href="/ops/leads" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-indigo-500/50 p-4 transition block">
+          <div className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Ops Inbox</div>
+          <div className="text-sm font-bold text-white mt-1">Dealer Lead Inbox →</div>
+          <div className="text-xs text-gray-500 mt-0.5">Forward queued inquiries &amp; record replies</div>
+        </a>
+        <a href="/ops/leads-dashboard" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-emerald-500/50 p-4 transition block">
+          <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Billing &amp; Credit</div>
+          <div className="text-sm font-bold text-white mt-1">Leads &amp; Credit Dashboard →</div>
+          <div className="text-xs text-gray-500 mt-0.5">CSV export, dealer response SLA &amp; disputes</div>
+        </a>
+        <a href="/ops/leads-dashboard/forms" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-cyan-500/50 p-4 transition block">
+          <div className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Website Forms</div>
+          <div className="text-sm font-bold text-white mt-1">Form Leads ({data.formLeads.total}) →</div>
+          <div className="text-xs text-gray-500 mt-0.5">Contact, Match Report, sell &amp; price alerts</div>
+        </a>
+        <a href="https://dealer.matchrv.com" target="_blank" rel="noopener noreferrer" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-purple-500/50 p-4 transition block">
+          <div className="text-xs font-bold text-purple-400 uppercase tracking-wider">Dealer Portal</div>
+          <div className="text-sm font-bold text-white mt-1">dealer.matchrv.com →</div>
+          <div className="text-xs text-gray-500 mt-0.5">Public dealer visibility &amp; onboarding site</div>
+        </a>
+      </div>
+
+      {/* Headline Business KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard icon={Database} label="Live Photo RVs" value={data.inventory?.total ?? 0} color="indigo" />
+        <StatCard icon={Target} label="Dealer Inquiries" value={data.inquiries.counts.total} color="cyan" />
+        <StatCard icon={CheckCircle} label="Confirmed Receipts" value={data.inquiries.counts.confirmedReceipt} color="emerald" />
+        <StatCard icon={Lock} label="Active Partner Keys" value={activeClients.length} color="purple" />
+      </div>
+
+      {/* 5-Stage Agent Journey Diagnostics Funnel */}
+      <AgentJourneyFunnelPanel funnel={data.agentFunnel} timeLabel={timeLabel} />
+
+      {/* Recent Inquiries & Form Leads */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <Panel title="Recent Dealer Inquiries" subtitle="Latest non-test shopper inquiries (ids & status only)" icon={Target}>
+          {data.inquiries.recent.length > 0 ? (
+            <div className="space-y-2.5">
+              {data.inquiries.recent.slice(0, 8).map((inq) => (
+                <div key={inq.id} className="rounded-xl bg-gray-950/60 border border-gray-800 p-3.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-white truncate">{inq.unitTitle}</div>
+                    <div className="text-xs text-gray-400 truncate">
+                      {inq.dealerName} · {inq.dealerCity}, {inq.dealerState} · {inq.priceDisplay}
+                    </div>
+                    <div className="text-[11px] text-gray-500 mt-1">
+                      {inq.source} · {new Date(inq.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      inq.status === "delivered" || inq.status === "forwarded"
+                        ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                        : inq.status === "queued_for_matchrv"
+                        ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                        : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                    }`}>
+                      {inq.status.replace(/_/g, " ")}
+                    </span>
+                    {inq.confirmedReceipt && (
+                      <span className="text-[10px] font-semibold text-emerald-400">Receipt confirmed</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="No dealer inquiries recorded yet" />
+          )}
+        </Panel>
+
+        {/* Partner API Keys Manager */}
+        <Panel title="Verified Partner API Keys" subtitle="Issue or revoke billing-grade MCP partner keys" icon={Lock}>
+          <form onSubmit={handleCreateKey} className="space-y-3 mb-5">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={newPartnerName}
+                onChange={(e) => setNewPartnerName(e.target.value)}
+                placeholder="Partner name (e.g. Acme RV AI)"
+                className="flex-1 h-10 px-3 rounded-lg bg-gray-950 border border-gray-800 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={creatingKey || !newPartnerName.trim()}
+                className="h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-bold text-white transition"
+              >
+                {creatingKey ? "Creating…" : "Issue Key"}
+              </button>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowInquiryScope}
+                onChange={(e) => setAllowInquiryScope(e.target.checked)}
+                className="rounded border-gray-700"
+              />
+              Allow inquiry submission scope (read + inquiry)
+            </label>
+          </form>
+
+          {keyError && <p className="text-xs text-rose-400 mb-3">{keyError}</p>}
+
+          {createdKey && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 mb-4 space-y-2">
+              <div className="text-xs font-bold text-emerald-300">New key issued for {createdKey.name} (shown once)</div>
+              <code className="block break-all text-xs bg-gray-950 text-emerald-200 p-2 rounded-lg border border-emerald-500/20">
+                {createdKey.key}
+              </code>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-emerald-100/80">{createdKey.note}</span>
+                <button
+                  type="button"
+                  onClick={() => navigator.clipboard?.writeText(createdKey.key)}
+                  className="text-xs font-bold text-emerald-300 underline ml-2 flex-shrink-0"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          )}
+
+          {data.partnerClients.length > 0 ? (
+            <div className="space-y-2">
+              {data.partnerClients.map((c) => (
+                <div key={c.id} className="rounded-lg bg-gray-950/60 border border-gray-800 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{c.name}</div>
+                    <div className="text-[11px] text-gray-500">
+                      {c.id} · scopes: {c.scopes.join(", ")}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      c.status === "active"
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : "bg-gray-800 text-gray-500"
+                    }`}>
+                      {c.status}
+                    </span>
+                    {c.status === "active" && (
+                      <button
+                        type="button"
+                        disabled={revokingId === c.id}
+                        onClick={() => handleRevoke(c.id)}
+                        className="text-xs font-semibold text-rose-400 hover:text-rose-300 disabled:opacity-50"
+                      >
+                        {revokingId === c.id ? "Revoking…" : "Revoke"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-xs text-gray-500 py-6 text-center">No partner API keys issued yet.</div>
+          )}
+        </Panel>
+      </div>
+
+      {/* System & Storage Health */}
+      <Panel title="System & Storage Health" subtitle="Durable store health, disk free space, and deployment mode" icon={Database}>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Database Mode</div>
+            <div className="text-sm font-bold text-white mt-1 uppercase">{data.dbMode}</div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Data Dir Writes</div>
+            <div className={`text-sm font-bold mt-1 ${data.storage.freeze.frozen ? "text-rose-400" : "text-emerald-400"}`}>
+              {data.storage.freeze.frozen ? "FROZEN" : "Active"}
+            </div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Disk Free</div>
+            <div className="text-sm font-bold text-white mt-1">
+              {data.storage.disk ? `${data.storage.disk.freePct}%` : "—"}
+            </div>
+          </div>
+          <div className="rounded-lg bg-gray-950/60 border border-gray-800 p-3">
+            <div className="text-xs text-gray-500">Storage Warnings</div>
+            <div className={`text-sm font-bold mt-1 ${data.storage.warnings.length > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              {data.storage.warnings.length}
+            </div>
+          </div>
+        </div>
+        {data.storage.warnings.length > 0 && (
+          <div className="space-y-1.5">
+            {data.storage.warnings.map((w) => (
+              <div key={w.code} className={`text-xs rounded-lg px-3 py-2 border ${
+                w.critical
+                  ? "bg-rose-500/10 border-rose-500/30 text-rose-200"
+                  : "bg-amber-500/10 border-amber-500/30 text-amber-200"
+              }`}>
+                <span className="font-bold mr-1.5">[{w.code}]</span>
+                {w.detail}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }

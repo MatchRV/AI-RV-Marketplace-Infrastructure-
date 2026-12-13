@@ -42,6 +42,7 @@ import { buildCreditSummary, wrongNumberFlags, WRONG_NUMBER_FLAG_DAYS, WRONG_NUM
 import { getClickMatch, recordClickMatch, recordClickMatchReview } from "../services/click-matches";
 import { outboundSummary } from "../services/outbound-clicks";
 import { dashboardToken, leadTrackingEnabled } from "../services/lead-tracking-config";
+import { reviewBucket } from "../services/form-review";
 import { FORM_LEAD_LABEL, listFormLeads, summarizeDetails, type FormLead } from "../services/form-leads";
 
 const router: IRouter = Router();
@@ -421,10 +422,12 @@ router.get(["/ops/leads-dashboard", "/ops/leads-dashboard/"], (req: Request, res
 
 /** Website form leads saved without a database (services/form-leads.ts). Owner only; shows contact details. */
 export function renderFormLeads(leads: FormLead[]): string {
-  const rows = leads.map((l) => `<tr><td>${esc(l.at.slice(0, 16).replace("T", " "))}</td><td>${esc(FORM_LEAD_LABEL[l.kind] ?? l.kind)}${l.source ? `<br><span class="muted">${esc(l.source)}</span>` : ""}</td>
+  const candidates = leads.filter(l => reviewBucket(l) === "Check for existing inquiry").length;
+  const rows = leads.map((l) => `<tr><td>${esc(l.at.slice(0, 16).replace("T", " "))}</td><td>${esc(FORM_LEAD_LABEL[l.kind] ?? l.kind)}<br><strong>${esc(reviewBucket(l))}</strong><br><small>${esc(l.id)}</small>${l.source ? `<br><span class="muted">${esc(l.source)}</span>` : ""}</td>
 <td>${esc(l.name ?? "—")}</td><td>${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : "—"}</td><td>${l.phone ? `<a href="tel:${esc(l.phone)}">${esc(l.phone)}</a>` : "—"}</td>
 <td>${l.message ? `<div class="msg">${esc(l.message)}</div>` : ""}${summarizeDetails(l).map((d) => `<div class="muted">${esc(d)}</div>`).join("")}${l.page ? `<div class="muted">Page: ${esc(l.page)}</div>` : ""}</td></tr>`).join("");
   return page("MatchRV website form leads", `<section><p><a href="/ops/leads-dashboard">← Leads dashboard</a></p>
+<p><b>${candidates} possible dealer requests in this sample.</b> Compare contact, unit and time against the <a href="/ops/leads">inquiry inbox</a> before follow-up. A form alone does not establish consent or dealer delivery. Do not forward a duplicate.</p>
 <p class="muted">Contact, contact-a-dealer, Match Report, sell-my-RV and price-alert forms. Newest first, last ${leads.length}. Times are UTC.</p>
 <table><tr><th>When (UTC)</th><th>Form</th><th>Name</th><th>Email</th><th>Phone</th><th>Message and details</th></tr>${rows || `<tr><td colspan="6" class="muted">No form leads yet.</td></tr>`}</table></section>`);
 }

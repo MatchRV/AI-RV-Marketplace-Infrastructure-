@@ -150,13 +150,18 @@ export const OPS_LEADS_HTML = `<!doctype html>
   }
   function render(list) {
     var root = $("list"); root.textContent = "";
-    $("count").textContent = list.length + (list.length === 1 ? " lead" : " leads") + " · newest first";
+    var live = list.filter(function (i) { return !isTest(i); });
+    var queued = live.filter(function (i) { return i.status === "queued_for_matchrv"; });
+    var failures = live.filter(function (i) { return i.status === "failed"; });
+    var overdue = queued.filter(function (i) { return Date.now() - Date.parse(i.queuedAt || i.createdAt) >= 86400000; });
+    $("count").textContent = live.length + " non-test records · " + queued.length + " queued · " + overdue.length + " queued 24h+ · " + failures.length + " failed · " + (list.length - live.length) + " tests in this view";
     if (!list.length) { root.appendChild(el("p", { class: "muted" }, "No leads yet. Leads are kept for 90 days.")); return; }
     list.forEach(function (i) {
       var test = isTest(i);
       var p = i.preview || {}, s = p.shopper || {}, u = p.unit || {}, d = p.dealer || {};
       var card = el("article", { class: "lead" + (test ? " test" : ""), "data-id": i.id });
       var top = el("div", { class: "row" });
+      if (overdue.indexOf(i) !== -1) top.appendChild(el("span", { class: "badge failed" }, "24h+ · check forwarding"));
       if (test) top.appendChild(el("span", { class: "badge test" }, i.dryRun ? "TEST · dry run" : "TEST · do not forward"));
       top.appendChild(el("span", { class: "badge " + i.status }, String(i.status).replace(/_/g, " ")));
       top.appendChild(el("span", { class: "muted" }, fmtTime(i.createdAt) + " · " + i.id));

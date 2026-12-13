@@ -80,7 +80,11 @@ describe('MCP 2.2.7 — refine + walkthrough, tool surface unchanged from 2.2.6'
       expect(dropHeavyTow(live)).toEqual(dropHeavyTow(frozen));
       if (tool.name === 'search_rvs') {
         const expected = prev.description.replace(localSentence, ranking + localSentence + widened) + SWIPE_OR_CHAT_DESCRIPTION;
-        expect(tool.description).toBe(expected);
+        const current = readFileSync(new URL('./fixtures/search-rvs-browse-first.txt', import.meta.url), 'utf8').trim();
+        expect(tool.description).toBe(current);
+        // Ranking and coverage instructions remain identical to the reviewed version.
+        expect(current).toContain(ranking + localSentence + widened);
+        expect(expected).toContain(ranking + localSentence + widened);
       } else if (tool.name !== 'outfitter_discovery') {
         expect(tool.description).toBe(prev.description);
       }

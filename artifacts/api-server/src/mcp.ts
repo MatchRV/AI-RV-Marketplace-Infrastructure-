@@ -912,7 +912,8 @@ function buildMatchRvServer(): McpServer {
         const profile = withTextFacts(profileFrom(input as unknown as Record<string, unknown>, baseConstraints, { waived: waiver.waived, towVehicleUnknown }), input.query);
         const discovery = assessDiscovery(profile);
         const road = assessRoadToSale(profile);
-        const browse = canBrowseNow(profile);
+        const browse = canBrowseNow(profile) && !waiver.rejected &&
+          !(profile.paymentMethod === "finance" && road.missingForProducts.some(id => String(id).startsWith("fin_")));
         // Only unscoped searches need the opening interview.
         // Do not stash fit facts on this turn. A verified "just show me" still searches.
         if (!waiver.waived && !browse) {
@@ -967,7 +968,7 @@ function buildMatchRvServer(): McpServer {
         const place = constraints.location?.place;
         const corpus = applyMemory(scope, candidateUnits(place));
         const outcome = runSearch(corpus, constraints, learnedTow);
-        const shortlistSize = Math.min(10, Math.max(1, input.limit ?? SHORTLIST_DEFAULT));
+        const shortlistSize = Math.min(10, Math.max(1, input.limit ?? (browse && !road.readyForProducts && !road.waived ? 3 : SHORTLIST_DEFAULT)));
         let ranked = diversifyShortlist(shortlistOrder(outcome.results), shortlistSize);
         // Second index read, immediately before rows are returned. Flag off skips it.
         const fresh = inventoryFreshnessRecheckEnabled() ? recheckForRecommend() : null;

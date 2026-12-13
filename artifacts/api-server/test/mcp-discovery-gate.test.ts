@@ -31,13 +31,13 @@ const COMPLETE = { ...GT, query: 'travel trailer', location: 'Tacoma, WA', radiu
 const PRODUCT_SELECTION = ['rv_type', 'price_range', 'use', 'activities', 'vacation', 'who_going', 'buyers', 'trade', 'trade_details', 'towing', 'storage', 'length_reason', 'length_flex', 'trips', 'location', 'pay_way', 'fin_down', 'fin_monthly', 'fin_cash', 'pay_numbers'];
 
 describe('MCP 2.2.7 interview gate (fit facts + covered steps) + shortlist', () => {
-  it("vague 'travel trailer for my family near Tacoma' asks the price range and returns no RVs", async () => {
+  it("local trailer browsing shows matches while guided discovery still asks for price", async () => {
     const d = await call('search_rvs', { query: 'travel trailer for my family near Tacoma' });
-    expect(d.status).toBe('needs_discovery');
-    expect(d.route).toBe('basics');
-    expect(d.results).toEqual([]);
-    expect(d.nextQuestion.id).toBe('price_range');
-    expect(d.knownSummary.join(' | ')).toContain('travel trailer');
+    expect(d.status).toBe('shortlist');
+    expect(d.roadToSale.waived).toBeFalsy();
+    expect(d.roadToSale.swipeUrl).toContain('type=travel_trailer');
+    expect(d.results.length).toBeLessThanOrEqual(3);
+
     expect(JSON.stringify(d)).not.toMatch(COUNT_TEXT);
     const disc = await call('outfitter_discovery', { rv_types: ['travel_trailer'], location: 'Tacoma, WA' });
     expect(disc.status).toBe('needs_discovery');
@@ -54,10 +54,11 @@ describe('MCP 2.2.7 interview gate (fit facts + covered steps) + shortlist', () 
     expect(disc.missingForProducts).toEqual(open);
     expect(JSON.stringify(disc.nextQuestions)).not.toMatch(/how many will|making payments, or paying cash|cash budget/i);
     const search = await call('search_rvs', { query: COUPLE_MSG });
-    expect(search.status).toBe('choose_swipe_or_chat');
-    expect(search.results).toEqual([]);
-    expect(search.knownProfile).toMatchObject({ rvTypes: ['travel_trailer'], place: 'Tacoma', sleepers: 2, paymentMethod: 'cash', cashBudgetUsd: 35000 });
-    expect(search.choices[1].url).toContain('price_max=35000');
+    expect(search.status).toBe('shortlist');
+    expect(search.appliedConstraints.sleepsMin).toBe(2);
+    expect(search.roadToSale.swipeUrl).toContain('price_max=35000');
+    expect(search.roadToSale.swipeUrl).toContain('Tacoma');
+
   }, 60000);
 
   it('never re-asks: covered steps walk the list once, in order, then shows a full page', async () => {
@@ -108,17 +109,18 @@ describe('MCP 2.2.7 interview gate (fit facts + covered steps) + shortlist', () 
     expect(done.appliedConstraints.priceMaxUsd).toBe(Math.round(8000 + 600 * 111.4));
   }, 60000);
 
-  it('the guessed ChatGPT call (sleeps 4 + price, nothing else) offers swipe or chat and returns no RVs', async () => {
+  it('scoped ChatGPT search returns inventory without filling in interview answers', async () => {
     const d = await call('search_rvs', { location: 'Tacoma, WA', radius_miles: 75, sleeps_min: 4, price_max_usd: 35000, rv_types: ['travel_trailer'], condition: 'any' });
-    expect(d.status).toBe('choose_swipe_or_chat');
-    expect(d.results).toEqual([]);
-    expect(d.choices[1].url).toContain('type=travel_trailer');
-    expect(d.choices[1].url).toContain('price_max=35000');
-    expect(ids(d.nextQuestions)).toEqual(['use']);
-    expect(d.knownSummary.join(' | ')).toContain('Tacoma');
+    expect(d.status).toBe('shortlist');
+    expect(d.results.length).toBeLessThanOrEqual(3);
+    expect(d.roadToSale.swipeUrl).toContain('type=travel_trailer');
+    expect(d.roadToSale.swipeUrl).toContain('price_max=35000');
+    expect(d.appliedConstraints.sleepsMin).toBe(4);
+    expect(d.roadToSale.waived).toBeFalsy();
+
   }, 60000);
 
-  it("only an explicit skip in the shopper's words bypasses; named models do not", async () => {
+  it("a scoped search never fabricates a waiver, and a false skip is rejected", async () => {
     const rejected = await call('search_rvs', { query: 'travel trailer near Tacoma', shopper_requested_results_now: true, shopper_words: 'I want a travel trailer for my family' });
     expect(rejected.status).toBe('needs_discovery');
     expect(rejected.route).toBe('basics');
@@ -126,13 +128,14 @@ describe('MCP 2.2.7 interview gate (fit facts + covered steps) + shortlist', () 
     expect(rejected.nextQuestion.id).toBe('price_range');
     expect(rejected.waiverRejected).toMatch(/shopper_words/);
     const legacy = await call('search_rvs', { query: 'travel trailer near Tacoma', constraints: { sherpa: { discoveryWaived: true } } });
-    expect(legacy.status).toBe('needs_discovery');
-    expect(legacy.nextQuestion.id).toBe('price_range');
-    expect(legacy.results).toEqual([]);
+    expect(legacy.status).toBe('shortlist');
+    expect(legacy.roadToSale.waived).toBeFalsy();
+
     const model = await call('search_rvs', { make: 'Tiffin', model: 'Allegro RED', location: 'Tacoma, WA', radius_miles: 150, party_size: 2, payment_method: 'cash', declined_questions: ['payment'] });
-    expect(model.status).toBe('choose_swipe_or_chat');
-    expect(model.results).toEqual([]);
-    expect(model.knownSummary.join(' | ')).toMatch(/Tiffin/);
+    expect(model.status).toBe('shortlist');
+    expect(model.roadToSale.waived).toBeFalsy();
+    for (const rv of model.results) expect(rv.series).toBe('Allegro RED');
+
     const skip = await call('search_rvs', { query: 'travel trailer near Tacoma', shopper_requested_results_now: true, shopper_words: 'Skip the questions, just show me what you have' });
     expect(skip.status).toBe('shortlist');
     expect(skip.results.length).toBeGreaterThan(0);

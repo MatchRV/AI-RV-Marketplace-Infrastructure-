@@ -52,13 +52,13 @@ describe('MCP release transport', () => {
     const body = JSON.parse(result.content[0].text);
     for (const r of body.results) expect(r.price).toBeGreaterThanOrEqual(8000);
   });
-  it('sherpa gate: asks who sleeps in it (and how they will pay) before showing any trailer', async () => {
+  it('scoped search respects the tow limit and labels incomplete fit preliminary', async () => {
     const gated = await rpc('tools/call', { name: 'search_rvs', arguments: { location: 'Fife, WA', constraints: { rvTypes: ['travel_trailer'], maxWeightLbs: 6000, towVehicle: '2021 Ford F-150 3.5L EcoBoost' } } });
     const data = JSON.parse(gated.content.find((c: any) => c.type === 'text').text);
-    expect(data.status).toBe('needs_discovery');
-    expect(data.route).toBe('basics');
-    expect(data.results).toEqual([]);
-    expect(data.nextQuestion.id).toBe('price_range');
+    expect(data.status).toBe('shortlist');
+    expect(data.sherpa.towStatus).toContain('preliminary');
+    expect(data.appliedConstraints.maxWeightLbs).toBe(6000);
+    expect(data.roadToSale.waived).toBeFalsy();
     // Same request with the party and the way they'll pay known searches normally.
     const open = await rpc('tools/call', { name: 'search_rvs', arguments: { ...GT, location: 'Fife, WA', party_size: 2, no_length_limit: true, payment_method: 'cash', budget_max_usd: 60000, constraints: { rvTypes: ['travel_trailer'], maxWeightLbs: 6000, towVehicle: '2021 Ford F-150 3.5L EcoBoost' } } });
     const openData = JSON.parse(open.content.find((c: any) => c.type === 'text').text);

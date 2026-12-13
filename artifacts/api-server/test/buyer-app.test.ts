@@ -1,7 +1,22 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { request, type Server } from "node:http";
 import app, { consumerHomeIsApp, consumerHomeMode, renderConsumerHome } from "../src/app";
+
+// API-only CI runs before the marketplace build. Supply only the missing
+// static shell, keeping the real host routing, headers and Express response.
+// Use the built dealer page unchanged whenever dist is available.
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const isMissingShell = (p: unknown) => typeof p === "string" &&
+    p.replaceAll("\\", "/").endsWith("/rv-marketplace/dist/public/index.html") && !fs.existsSync(p);
+  return {
+    ...fs,
+    existsSync: (p: Parameters<typeof fs.existsSync>[0]) => isMissingShell(p) || fs.existsSync(p),
+    readFileSync: (p: Parameters<typeof fs.readFileSync>[0], options?: Parameters<typeof fs.readFileSync>[1]) =>
+      isMissingShell(p) ? "<html><head></head><body>Dealer shell fixture</body></html>" : fs.readFileSync(p, options),
+  };
+});
 
 let server: Server;
 let base = "";

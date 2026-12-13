@@ -80,7 +80,7 @@ describe('MCP 2.2.7 — Road to the Sale + make/model search', () => {
     expect(d.roadToSale.browseFirst).toBe(true);
     expect(d.roadToSale.waived).toBeFalsy();
     expect(d.roadToSale.resumeQuestions.length).toBeGreaterThan(0);
-    for (const rv of d.results) expect(rv.title).toMatch(/Allegro RED/i);
+    for (const rv of d.results) expect(rv.series).toBe('Allegro RED');
   }, 60000);
 
   it('"just show me" lists results and hands back the questions to resume', async () => {

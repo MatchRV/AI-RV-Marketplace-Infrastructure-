@@ -24,14 +24,17 @@ const textOf = (result: any) => JSON.parse(result.content.find((c: any) => c.typ
 const JUST_SHOW = { shopper_requested_results_now: true, shopper_words: "just show me" };
 
 describe("RV cards on /mcp: backward compatibility", () => {
-  it("lists every prior tool with unchanged name, title, description, input schema and annotations", async () => {
+  it("lists every prior tool with unchanged name, title, input schema and annotations and approved descriptions", async () => {
     const { tools } = await rpc("tools/list");
     const now = new Map(tools.map((t: any) => [t.name, t]));
     expect([...now.keys()].sort()).toEqual(before.map((t) => t.name));
     for (const prev of before) {
       const live = now.get(prev.name) as any;
       expect(live.title).toBe(prev.title);
-      expect(live.description).toBe(prev.description);
+      const expected = prev.name === "search_rvs"
+        ? readFileSync(new URL("./fixtures/search-rvs-browse-first.txt", import.meta.url), "utf8").trim()
+        : prev.description;
+      expect(live.description).toBe(expected);
       expect(live.inputSchema).toEqual(prev.inputSchema);
       expect(live.annotations).toEqual(prev.annotations);
     }

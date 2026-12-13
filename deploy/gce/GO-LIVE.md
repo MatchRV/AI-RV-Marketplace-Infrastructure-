@@ -1,15 +1,23 @@
 # Go-live: shopper app on matchrv.com, dealer site on dealer.matchrv.com, Market Pulse
 
-Nothing here has been run against production. Each step needs Jonathan's go, has a check, and has an undo.
-DNS is already in place: `matchrv.com` and `dealer.matchrv.com` both resolve to `34.171.66.221` (checked 2026-12-06).
+Production runs on Google Compute Engine. Check the active release and environment before any switch.
+Merging a PR does not refresh the bundled Expo app or change the live VM.
+
+## Shopper release checks
+
+1. Build and test MatchRV-APP [PR 5](https://github.com/MatchRV/MatchRV-APP/pull/5) with any later UX changes preserved. Compare the existing buyer-app/SOURCE_COMMIT against the intended app commit. From mobile, run `EXPO_WEB_BASE_URL=/app npm run export:web` in a clean Linux checkout. Package the verified dist contents as artifacts/api-server/buyer-app and record the exact app commit in SOURCE_COMMIT. Never use a partial export.
+2. Leave HOME_APP_FILTERS unset for the swipe fallback. Only set HOME_APP_FILTERS=1 after the packaged app honors /app/?from=home&type=class_a&zip=98444&max=75000 on first load. Verify filters and a 250 mile radius with a fresh session. Unset and restart to roll back that integration.
+3. In isolated staging with synthetic data, disabled external transports and a test inbox, verify one authorized contact, queue, failure, duplicate and dry run. Verify that saves and price alerts produce no dealer contact. Check /ops/leads and /ops/leads-dashboard/forms separately. Never replay historical forms automatically. Verify LEAD_TRACKING_ENABLED and receipt settings separately without printing keys.
+4. Verify /mcp using type, price and location without skip flags. Confirm a shortlist, preserved price ceiling, no implied tow approval, then a vague request that still asks one question. Refresh installed client guidance when publishing the MCP change.
+5. Compare non-bot website_inquiry_step actions (inquiry_open, preview_ready, preview_error, confirm_click, send_error) to server inquiry_outcome. Count unique canonical inquiry IDs for leads. Keep dealer clicks, tests, anonymous requests, queued submissions and dealer acknowledgments separate. Exclude staging and monitoring.
 
 ## What changes for visitors
 
-| URL | Today | After |
+| URL | Original baseline | Intended behavior |
 | --- | --- | --- |
-| `https://matchrv.com/` | Dealer AI-visibility homepage | 302 to `/app`, the shopper app (same app as the phone app) |
-| `https://matchrv.com/app` | Not deployed (main only) | Shopper app with Market Pulse on each RV and a `/app/pulse` overview |
-| `https://dealer.matchrv.com/` | HTTPS fails (no Caddy site) | Dealer homepage, same content as today's matchrv.com homepage |
+| `https://matchrv.com/` | Dealer AI-visibility homepage | 200 gateway with inventory search by default, 302 to `/app/` only for CONSUMER_HOME=app |
+| `https://matchrv.com/app` | Not deployed (main only) | 301 to `/app/`, then shopper app with Market Pulse on each RV and a `/app/pulse` overview |
+| `https://dealer.matchrv.com/` | Before Caddy setup | Dealer homepage, same content as today's matchrv.com homepage |
 | `matchrv.com/lotai`, `/visibility-report`, `/visibility-solution`, `/for-dealers`, `/book`, `/dealer-tools`, `/dealers/chatgpt-advertising`, `/dealers`, `/dealers/login`, `/dealer-login`, `/advertising` | Dealer pages on the apex | 301 to the same page on `dealer.matchrv.com` |
 | `matchrv.com/about`, `/contact` | Dealer copy | Shopper copy on the apex; dealer copy on the dealer host |
 | `/mcp`, `/mcp/v1`, `/api/*`, `/.well-known/*`, `/ops/*`, `/swipe`, `/listing/*`, `/rvs/*` | Apex | Unchanged. Never redirected. |
@@ -46,7 +54,7 @@ matchrv.com/ serves the previous shopper homepage again while everything else st
 
 ## Checks `go-live.sh verify` runs
 
-matchrv.com `/` 302 → `/app`; `/app` 200; `/lotai`, `/visibility-solution`, `/dealers/login` 301 → dealer host;
+matchrv.com `/` 200 with the search form in gateway mode, 302 to `/app/` in app mode or 200 in site mode. `/app` 301 and `/app/` 200; `/lotai`, `/visibility-solution`, `/dealers/login` 301 → dealer host;
 `/swipe` 200; `/api/pulse` and `/api/market-pulse/health` 200; sitemap 200; dealer `/`, `/lotai`, `/book`,
 `/for-dealers` 200; dealer `/shop` 301 → apex; `/mcp` initialize 200 (not a redirect).
 

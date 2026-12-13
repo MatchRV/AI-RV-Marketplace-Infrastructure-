@@ -83,6 +83,15 @@ export function Swipe() {
     }
   };
 
+  // A gateway form submit is already an explicit request for results.
+  const firstSearch = useRef({ search, filter });
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || new URLSearchParams(firstSearch.current.search).get("from") !== "home") return;
+    started.current = true;
+    void load(firstSearch.current.filter);
+  }, [load]);
+
   useEffect(() => {
     if (phase !== "deck" || !deck?.current) return;
     let sessionId: string | undefined;

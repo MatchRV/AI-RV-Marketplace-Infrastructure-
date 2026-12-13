@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MatchRV — Unlock the New Way to Find Your Next RV</title>
+<title>Search RVs for Sale by ZIP, Type and Price | MatchRV</title>
 <meta name="description" content="Shop live dealer RV inventory with MatchRV: an AI helper that decodes floorplans, Swipe or Grid search, and Market Pulse asking-price comps.">
 <link rel="canonical" href="https://matchrv.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://matchrv.com/">
-<meta property="og:title" content="MatchRV — Unlock the New Way to Find Your Next RV">
+<meta property="og:title" content="Search RVs for Sale by ZIP, Type and Price | MatchRV">
 <meta property="og:description" content="Shop live dealer RV inventory with an AI helper, Swipe or Grid search, and Market Pulse asking-price comps.">
 <meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
 <meta name="theme-color" content="#040B12">
@@ -99,6 +99,20 @@ footer a:hover { color: var(--aqua); }
   .cta { padding: 18px 34px; font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .cta { transition: none; } }
+.hero-inner { padding:clamp(24px,6vw,70px) 18px 42px }
+.rv-search,.sample-rvs { display:grid;gap:12px;text-align:left;margin:26px auto 0 }
+.rv-search { grid-template-columns:1.25fr 1fr 1fr auto;align-items:end;padding:18px;background:#102332;border:1px solid #385562;border-radius:18px }
+.rv-search label { color:#d4e8ee;font-size:14px;font-weight:600;min-width:0 }
+.rv-search :is(input,select,button) { display:block;border:0;width:100%;min-width:0;border-radius:9px;background:#fff;color:#102332;font:inherit;font-size:16px;height:48px;padding:0 12px;margin-top:7px }
+.rv-search button { background:var(--aqua-hi);font-weight:800;cursor:pointer;padding:0 20px }
+.hero-inner :focus-visible { outline:3px solid #ffce75;outline-offset:3px }
+.hero-inner .hint a { color:var(--aqua-hi);text-decoration:underline }
+.sample-rvs { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.sample-rvs a { padding:16px;color:#e6f4fa;background:#102332;border:1px solid #385562;border-radius:14px;overflow-wrap:anywhere }
+.sample-rvs strong,.sample-rvs small { display:block;margin-top:7px }
+.sample-rvs strong { color:var(--aqua-hi);font-size:19px }
+@media(max-width:760px){ .rv-search{grid-template-columns:1fr 1fr}.sample-rvs{grid-template-columns:1fr} }
+@media(max-width:480px){.rv-search{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -137,16 +151,23 @@ footer a:hover { color: var(--aqua); }
     </svg>
     <div class="rails"></div>
     <div class="hero-inner">
-      <span class="pill mono"><i></i>AI co-pilot locked in // portal open</span>
-      <div class="logo-card"><img src="/home-assets/matchrv-logo-light.png" alt="MatchRV"></div>
-      <h1>Unlock the New Way<br>to Find Your Next RV</h1>
-      <p class="lede">Before you cross the threshold into MatchRV.com, see what awaits inside: your personal AI helper locked in to decode floorplans, your choice of Swipe Style or Grid Style search across <span class="count" data-live-count>live dealer RVs</span>, direct dealer contact — and, as free accounts open, side-by-side comparisons of your favorites.</p>
-      <a class="cta" href="/app/">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6zM19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>
-        Click Here to Enter
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-      <div class="hint mono">Scroll below to preview the four arcane tools inside</div>
+      <span class="pill mono"><i></i>Dealer inventory across the US</span>
+      <h1>Find your next RV</h1>
+      <p class="lede">Search <span class="count" data-live-count>live dealer RVs</span>. Compare asking prices and check availability with the dealer.</p>
+      <form class="rv-search" action="/app/" method="get" role="search" aria-label="Find an RV">
+        <input type="hidden" name="from" value="home">
+        <label>RV type<select name="type">
+          <option value="">All RVs</option>
+          <option value="travel_trailer">Travel trailer</option><option value="fifth_wheel">Fifth wheel</option>
+          <option value="class_a">Class A</option><option value="class_b">Class B</option><option value="class_c">Class C</option>
+          <option value="toy_hauler">Toy hauler</option><option value="popup_camper">Pop-up</option><option value="truck_camper">Truck camper</option>
+        </select></label>
+        <label>ZIP · 250 miles<input name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="Nationwide"></label>
+        <label>Max price ($)<input name="max" type="number" min="1000" max="2000000" step="1" inputmode="numeric" placeholder="Any price"></label>
+        <button type="submit">Search RVs →</button>
+      </form>
+      <p class="hint"><a href="/app/">Browse all RVs</a> · <a href="/app/ask">Ask the AI Outfitter</a></p>
+      <!-- inventory-samples -->
     </div>
   </section>
   <div class="dots"></div>

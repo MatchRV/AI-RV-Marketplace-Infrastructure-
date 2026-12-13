@@ -1,3 +1,5 @@
+import { homeInventory } from "./lib/home-inventory";
+import { advertisablePrice } from "./lib/unit-insights";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
 import { recheckForRecommend } from "./services/inventory-state-freshness";
@@ -369,13 +371,17 @@ const homeIndex = resolvePath(homeDir, "index.html");
  * Re-checked at most every five minutes; null (generic wording) if the check fails.
  */
 let homeCount: { n: number | null; at: number } = { n: null, at: 0 };
+let homeSamples = "";
 function liveListingCount(): number | null {
   if (Date.now() - homeCount.at < 5 * 60_000) return homeCount.n;
   let n: number | null = null;
   try {
-    const eligible = recheckForRecommend().inventoryQuality.eligibleUnits;
+    const checked = recheckForRecommend();
+    const eligible = checked.inventoryQuality.eligibleUnits;
+    homeSamples = homeInventory(checked.units, advertisablePrice);
     n = Number.isFinite(eligible) && eligible > 0 ? eligible : null;
   } catch (err) {
+    homeSamples = "";
     console.warn("[home] live count unavailable:", err instanceof Error ? err.message : "error");
   }
   homeCount = { n, at: Date.now() };
@@ -416,7 +422,15 @@ if (existsSync(buyerAppIndex)) {
     }
     if (mode === "gateway" && existsSync(homeIndex)) {
       res.setHeader("Cache-Control", "no-cache");
-      res.type("html").send(renderConsumerHome(liveListingCount()));
+      let html = renderConsumerHome(liveListingCount());
+      // Older baked Expo bundles ignore gateway filters. Use the existing swipe
+      // search contract until the /app export supports the new query parameters.
+      if (process.env.HOME_APP_FILTERS !== "1") {
+        html = html.replace('action="/app/"', 'action="/swipe"')
+          .replace('name="max"', 'name="price_max"')
+          .replace('name="from" value="home"', 'name="from" value="home"><input type="hidden" name="radius_miles" value="250"');
+      }
+      res.type("html").send(html.replace("<!-- inventory-samples -->", () => homeSamples));
       return;
     }
     res.setHeader("Cache-Control", "no-store");

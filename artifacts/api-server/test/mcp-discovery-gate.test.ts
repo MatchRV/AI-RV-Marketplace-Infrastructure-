@@ -204,7 +204,10 @@ describe('MCP 2.2.7 interview gate (fit facts + covered steps) + shortlist', () 
     const props = Object.keys(search.inputSchema.properties);
     expect(props).toEqual(expect.arrayContaining(['party_size', 'tow_vehicle', 'towed_vehicle', 'length_max_ft', 'no_length_limit', 'payment_method', 'use_type', 'desired_features', 'covered_steps', 'declined_questions', 'budget_max_usd', 'shopper_requested_results_now', 'shopper_words']));
     for (const gone of ['discovery_waived', 'force_search', 'time_off', 'co_buyer_involved', 'owners', 'has_trade_in', 'trade_description', 'trade_reason', 'planned_trips', 'party_notes', 'activities', 'message']) expect(props).not.toContain(gone);
-    expect(search.inputSchema.properties.limit.default).toBe(10);
+    // No static default: first-look and complete-profile searches use different sizes.
+    expect(search.inputSchema.properties.limit.default).toBeUndefined();
+    expect(search.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 10 });
+    expect(search.inputSchema.properties.limit.description).toContain('3 initial picks');
     const d = await call('search_rvs', { query: 'travel trailer' });
     expect(JSON.stringify(d.nextQuestions)).not.toMatch(/golden/i);
     expect(PRODUCT_SELECTION).toContain(d.nextQuestions[0].id);

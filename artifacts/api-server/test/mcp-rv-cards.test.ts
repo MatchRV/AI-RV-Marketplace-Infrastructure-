@@ -35,7 +35,12 @@ describe("RV cards on /mcp: backward compatibility", () => {
         ? readFileSync(new URL("./fixtures/search-rvs-browse-first.txt", import.meta.url), "utf8").trim()
         : prev.description;
       expect(live.description).toBe(expected);
-      expect(live.inputSchema).toEqual(prev.inputSchema);
+      const schema = structuredClone(prev.inputSchema);
+      if (prev.name === "search_rvs") {
+        delete schema.properties.limit.default;
+        schema.properties.limit.description = "Shortlist size (1 to 10). Omit for 3 initial picks or a full page after discovery. Pass a number when the shopper requests a specific count.";
+      }
+      expect(live.inputSchema).toEqual(schema);
       expect(live.annotations).toEqual(prev.annotations);
     }
   });

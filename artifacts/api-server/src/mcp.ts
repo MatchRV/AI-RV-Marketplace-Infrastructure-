@@ -119,7 +119,7 @@ const searchInput = z.object({
   shopper_requested_results_now: z.boolean().optional().describe("ONLY true when the shopper literally asked to skip the questions and see RVs now (e.g. \"just show me\"). Never set it on your own. Requires shopper_words; the server checks them."),
   shopper_words: z.string().max(200).optional().describe("Only with shopper_requested_results_now: the shopper's exact words asking to skip the questions (e.g. \"just show me\"). Nothing else."),
   session_key: z.string().max(80).optional().describe("Optional. Opaque key returned by teach_outfitter, to recall facts this shopper confirmed."),
-  limit: z.number().int().min(1).max(10).optional().default(10).describe("Shortlist size. Default is a full page of 10 fits; pass a smaller limit only when the shopper asks to see fewer."),
+  limit: z.number().int().min(1).max(10).optional().describe("Shortlist size (1 to 10). Omit for 3 initial picks or a full page after discovery. Pass a number when the shopper requests a specific count."),
 });
 
 const profileInput = z.object({

@@ -53,7 +53,7 @@ verify() { # port
       # Read the whole body first: with pipefail, `curl | grep -q` fails when grep stops reading early.
       local home_body
       home_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/") || true
-      if [[ "$home_body" == *"Unlock the New Way"* ]]; then echo "ok   matchrv.com/ is the gateway page"; else echo "FAIL matchrv.com/ is not the gateway page"; bad=1; fi
+      if [[ "$home_body" == *'class="rv-search"'* && "$home_body" == *'name="zip"'* && "$home_body" == *'name="type"'* ]]; then echo "ok   matchrv.com/ is the gateway page"; else echo "FAIL matchrv.com/ is not the gateway page"; bad=1; fi
       check "$p" matchrv.com /home-assets/hero-night.webp 200 || bad=1
       ;;
   esac

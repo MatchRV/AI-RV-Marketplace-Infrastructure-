@@ -24,15 +24,23 @@ const textOf = (result: any) => JSON.parse(result.content.find((c: any) => c.typ
 const JUST_SHOW = { shopper_requested_results_now: true, shopper_words: "just show me" };
 
 describe("RV cards on /mcp: backward compatibility", () => {
-  it("lists every prior tool with unchanged name, title, description, input schema and annotations", async () => {
+  it("lists every prior tool with unchanged name, title, input schema and annotations and approved descriptions", async () => {
     const { tools } = await rpc("tools/list");
     const now = new Map(tools.map((t: any) => [t.name, t]));
     expect([...now.keys()].sort()).toEqual(before.map((t) => t.name));
     for (const prev of before) {
       const live = now.get(prev.name) as any;
       expect(live.title).toBe(prev.title);
-      expect(live.description).toBe(prev.description);
-      expect(live.inputSchema).toEqual(prev.inputSchema);
+      const expected = prev.name === "search_rvs"
+        ? readFileSync(new URL("./fixtures/search-rvs-browse-first.txt", import.meta.url), "utf8").trim()
+        : prev.description;
+      expect(live.description).toBe(expected);
+      const schema = structuredClone(prev.inputSchema);
+      if (prev.name === "search_rvs") {
+        delete schema.properties.limit.default;
+        schema.properties.limit.description = "Shortlist size (1 to 10). Omit for 3 initial picks or a full page after discovery. Pass a number when the shopper requests a specific count.";
+      }
+      expect(live.inputSchema).toEqual(schema);
       expect(live.annotations).toEqual(prev.annotations);
     }
   });

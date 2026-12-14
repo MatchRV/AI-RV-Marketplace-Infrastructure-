@@ -71,7 +71,11 @@ describe("matchrv.com/ home", () => {
   it("serves the gateway landing page by default, with Enter and Sign in leading into the app", async () => {
     const res = await hit("/", "matchrv.com");
     expect(res.status).toBe(200);
-    expect(res.body).toContain("Unlock the New Way");
+    expect(res.body).toContain("Find your next RV");
+    expect(res.body).toContain('class="rv-search"');
+    expect(res.body).toContain('name="zip"');
+    expect(res.body).toContain('name="type"');
+    expect(res.body).toContain(process.env.HOME_APP_FILTERS === "1" ? 'name="max"' : 'name="price_max"');
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
     expect(res.body).toContain('href="/app/"');
     expect(res.body).toContain('href="/app/account">Sign in</a>');
@@ -106,7 +110,7 @@ describe("matchrv.com/ home", () => {
     const res = await hit("/", "dealer.matchrv.com");
     expect(res.status).toBe(200);
     expect(res.body).not.toContain('src="/app/_expo');
-    expect(res.body).not.toContain("Unlock the New Way");
+    expect(res.body).not.toContain("Find your next RV");
   });
 
   it("reads the mode; CONSUMER_HOME=site turns the new home off", () => {

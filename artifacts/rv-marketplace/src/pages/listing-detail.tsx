@@ -149,7 +149,6 @@ export function ListingDetail() {
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
-  const [smsOptIn, setSmsOptIn] = useState(false);
   const [alertPrice, setAlertPrice] = useState("");
   const [alertEmail, setAlertEmail] = useState("");
   const [alertSubmitting, setAlertSubmitting] = useState(false);
@@ -965,20 +964,6 @@ export function ListingDetail() {
                               onChange={e => setGuestPhone(e.target.value)}
                               className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                             />
-                            {guestPhone.trim() && (
-                              <label className="flex items-start gap-2.5 px-1 cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={smsOptIn}
-                                  onChange={e => setSmsOptIn(e.target.checked)}
-                                  className="mt-0.5 w-4 h-4 accent-[#0B1117] shrink-0 cursor-pointer"
-                                />
-                                <span className="text-xs text-[#3b4949] leading-relaxed">
-                                  Text me updates about this RV and matches from MatchRV. Message &amp; data rates may apply. Reply STOP to opt out at any time.{" "}
-                                  <a href="/privacy" className="underline hover:text-[#0B1117]" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-                                </span>
-                              </label>
-                            )}
                           </div>
                         )}
 
@@ -1006,6 +991,9 @@ export function ListingDetail() {
                           onChange={(e) => setContactMsg(e.target.value)}
                           className="w-full min-h-[80px] p-4 rounded-2xl border-2 border-[#E2E8F0] bg-white text-sm resize-none focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                         />
+                        <p className="mt-2 text-xs text-[#3b4949]">
+                          By selecting Contact Dealer you authorize MatchRV to share your message and contact details with {listing.dealer.name} about this RV. MatchRV may forward it manually.
+                        </p>
                         <button
                           disabled={
                             !contactMsg.trim() ||
@@ -1017,90 +1005,31 @@ export function ListingDetail() {
                             setIsContactSubmitting(true);
                             setContactError(null);
                             try {
-                              if (!isAuthenticated) {
-                                // Same inquiry system as the MatchRV MCP: works without the
-                                // database and lands in the MatchRV lead inbox (/ops/leads).
-                                const sent = await sendDealerInquiry({
-                                  unitId: String(listing.id),
-                                  surface: "unit_detail",
-                                  name: guestName.trim(),
-                                  email: guestEmail.trim(),
-                                  phone: guestPhone.trim() || null,
-                                  message: contactMsg.trim(),
-                                }, BASE);
-                                const ok = sent.ok;
-                                const error = sent.ok ? undefined : sent.error;
-                                if (ok) {
-                                  // Keep the buyer-profile lead for DB deployments; never blocks the inquiry.
-                                  void submitLead({
-                                    listing,
-                                    message: contactMsg,
-                                    leadSource: "contact_dealer",
-                                    outfitterSession: getOutfitterSession(),
-                                    BASE,
-                                    contactName: guestName.trim(),
-                                    contactEmail: guestEmail.trim(),
-                                    contactPhone: guestPhone.trim() || undefined,
-                                    smsOptIn: guestPhone.trim() ? smsOptIn : false,
-                                  });
-                                }
-                                if (ok && sent.ok) {
-                                  recordBuyerIntent("dealer_contact", { listingId: listing.id, dealerId: listing.dealerId as number });
-                                  trackLead("buyer_dealer_inquiry", { formId: "listing_contact_dealer", dedupeKey: listing.id, listingId: listing.id, dealerId: listing.dealerId as number, source: "listing_detail", surface: "unit_detail", placement: "listing_contact_form", value: listing.price });
-                                  posthog.capture("listing_contact_submitted", {
-                                    listing_id: listing.id,
-                                    listing_type: listing.type,
-                                    is_authenticated: false,
-                                  });
-                                  setContactInquiry({ inquiryId: sent.inquiryId, status: sent.status, statusToken: sent.statusToken });
-                                  setContactMsg("");
-                                  setGuestName("");
-                                  setGuestEmail("");
-                                  setGuestPhone("");
-                                } else {
-                                  setContactError(error ?? "Unable to send message. Please try again.");
-                                }
-                                return;
-                              }
-                              const signedInName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") : "";
+                              // One canonical send. Never mirror this into /leads or a second message.
+                              const fullName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") : "";
                               const sent = await sendDealerInquiry({
                                 unitId: String(listing.id),
-                                  surface: "unit_detail",
-                                name: signedInName || "MatchRV shopper",
-                                email: user?.email ?? null,
+                                surface: "unit_detail",
+                                name: isAuthenticated ? fullName || "MatchRV shopper" : guestName.trim(),
+                                email: isAuthenticated ? user?.email ?? null : guestEmail.trim(),
+                                phone: isAuthenticated ? null : guestPhone.trim() || null,
                                 message: contactMsg.trim(),
                               }, BASE);
-                              const ok = sent.ok;
-                              const error = sent.ok ? undefined : sent.error;
-                              if (ok) {
-                                // Best effort on DB deployments: in-app message thread + buyer-profile lead.
-                                void fetch(`${BASE}api/user/messages`, {
-                                  method: "POST", credentials: "include",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ dealerId: listing.dealerId, listingId: listing.id, body: contactMsg }),
-                                }).catch(() => {});
-                                void submitLead({
-                                  listing,
-                                  message: contactMsg,
-                                  leadSource: "contact_dealer",
-                                  outfitterSession: getOutfitterSession(),
-                                  BASE,
-                                  contactName: signedInName || undefined,
-                                  contactEmail: user?.email ?? undefined,
-                                });
+                              if (!sent.ok) {
+                                setContactError(sent.error);
+                                return;
                               }
-                              if (ok && sent.ok) {
+                              setContactInquiry({ inquiryId: sent.inquiryId, status: sent.status, statusToken: sent.statusToken });
+                              setContactMsg("");
+                              setGuestName("");
+                              setGuestEmail("");
+                              setGuestPhone("");
+                              if (!sent.duplicate && ["delivered", "queued_for_matchrv", "forwarded"].includes(sent.status)) {
                                 recordBuyerIntent("dealer_contact", { listingId: listing.id, dealerId: listing.dealerId as number });
-                                  trackLead("buyer_dealer_inquiry", { formId: "listing_contact_dealer", dedupeKey: listing.id, listingId: listing.id, dealerId: listing.dealerId as number, source: "listing_detail", surface: "unit_detail", placement: "listing_contact_form", value: listing.price });
+                                trackLead("buyer_dealer_inquiry", { formId: "listing_contact_dealer", dedupeKey: sent.inquiryId, listingId: listing.id, dealerId: listing.dealerId as number, source: "listing_detail", surface: "unit_detail", placement: "listing_contact_form", value: listing.price });
                                 posthog.capture("listing_contact_submitted", {
-                                  listing_id: listing.id,
-                                  listing_type: listing.type,
-                                  is_authenticated: true,
+                                  listing_id: listing.id, listing_type: listing.type, is_authenticated: isAuthenticated,
                                 });
-                                setContactInquiry({ inquiryId: sent.inquiryId, status: sent.status, statusToken: sent.statusToken });
-                                setContactMsg("");
-                              } else {
-                                setContactError(error ?? "Unable to send message. Please try again.");
                               }
                             } finally {
                               setIsContactSubmitting(false);

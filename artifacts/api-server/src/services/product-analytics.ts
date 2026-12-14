@@ -30,6 +30,7 @@ const WEBSITE_EVENTS = new Set([
   "website_inventory_attention",
   "website_search_results",
   "website_dealer_click",
+  "website_inquiry_step",
 ]);
 
 const SERVER_EVENTS = new Set([
@@ -49,6 +50,7 @@ const SURFACES = new Set([
 ]);
 
 const ACTIONS = new Set(["like", "detail_open", "save"]);
+const INQUIRY_ACTIONS = new Set(["inquiry_open", "preview_ready", "preview_error", "confirm_click", "send_error"]);
 
 const INQUIRY_CHANNELS = new Set(["dealer_email", "matchrv_forward", "demo_lead_record", "none"]);
 
@@ -400,7 +402,12 @@ export function sanitizeProductEvent(event: ProductEvent): ProductEvent | null {
   if (dealer) clean.dealer_id = dealer;
   if (typeof event.surface === "string" && SURFACES.has(event.surface)) clean.surface = event.surface;
   if (typeof event.rv_type === "string" && RV_TYPES.has(event.rv_type)) clean.rv_type = event.rv_type;
-  if (typeof event.action === "string" && ACTIONS.has(event.action)) clean.action = event.action;
+  if (name === "website_inquiry_step") {
+    if (typeof event.action !== "string" || !INQUIRY_ACTIONS.has(event.action)) return null;
+    clean.action = event.action;
+  } else if (name === "website_dealer_click" && (event.action === "dealer_listing" || event.action === "dealer_site")) {
+    clean.action = event.action;
+  } else if (typeof event.action === "string" && ACTIONS.has(event.action)) clean.action = event.action;
   const resultCount = safeCount(event.result_count);
   const matched = safeCount(event.matched_count);
   if (resultCount !== undefined) clean.result_count = resultCount;

@@ -21,7 +21,7 @@ export interface DealerInquiryInput {
   surface?: import("./lead-attribution").WebsiteLeadSurface;
 }
 export type DealerInquiryResult =
-  | { ok: true; inquiryId: string; status: string; statusDetail: string; statusToken?: string }
+  | { ok: true; duplicate?: boolean; inquiryId: string; status: string; statusDetail: string; statusToken?: string }
   | { ok: false; error: string };
 
 /** How often the shopper page re-reads a queued inquiry. The safety sweep is separate. */
@@ -113,12 +113,13 @@ export async function sendDealerInquiry(
       body: JSON.stringify({ confirmation_token: confirmationToken, confirmed: true }),
     });
     if (!sent.ok) return { ok: false, error: await readError(sent, "Unable to send message. Please try again.") };
-    const body = (await sent.json()) as { inquiry?: { inquiryId: string; status: string; statusDetail: string }; statusToken?: string | null };
+    const body = (await sent.json()) as { duplicate?: boolean; inquiry?: { inquiryId: string; status: string; statusDetail: string }; statusToken?: string | null };
     const inquiry = body.inquiry;
     if (!inquiry) return { ok: false, error: "Unable to send message. Please try again." };
     if (inquiry.status === "failed") return { ok: false, error: inquiry.statusDetail || "We couldn't reach the dealership right now. Please contact them directly." };
     return {
       ok: true,
+      ...(body.duplicate ? { duplicate: true } : {}),
       inquiryId: inquiry.inquiryId,
       status: inquiry.status,
       statusDetail: inquiry.statusDetail,

@@ -1,3 +1,4 @@
+import { comparison, entryScript } from "./lib/shopper-comparison";
 import { homeInventory } from "./lib/home-inventory";
 import { advertisablePrice } from "./lib/unit-insights";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
@@ -335,6 +336,23 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.redirect(301, target);
 });
 
+let comparisonCache: { at: number; index: ReturnType<typeof getInventory>; units: ReturnType<typeof recheckForRecommend>["units"] } | undefined;
+app.get(/^\/compare-rvs(?:\/([a-z0-9-]+))?\/?$/, (req: Request, res: Response, next: NextFunction) => {
+  if (requestSite(req) !== "consumer") return next();
+  try {
+    const params = new URL(req.originalUrl, "https://matchrv.com").searchParams;
+    const index = getInventory();
+    if (!comparisonCache || comparisonCache.index !== index || Date.now() - comparisonCache.at > 120_000) {
+      comparisonCache = { index, at: Date.now(), units: recheckForRecommend().units };
+    }
+    const html = comparison(comparisonCache.units, req.params[0] ?? "", params);
+    if (!html) { res.status(404).send("Comparison not found"); return; }
+    res.set("Cache-Control", params.size ? "no-store" : "public, max-age=120").type("html").send(html);
+  } catch {
+    res.set("Retry-After", "120").status(503).send("Inventory temporarily unavailable");
+  }
+});
+
 // ── Buyer app at /app ───────────────────────────────────────────────────────
 // The MatchRV phone app (MatchRV/MatchRV-APP, Expo) exported for the web, so
 // buyers can use the exact app in a browser before the store launch. The files
@@ -430,7 +448,7 @@ if (existsSync(buyerAppIndex)) {
           .replace('name="max"', 'name="price_max"')
           .replace('name="from" value="home"', 'name="from" value="home"><input type="hidden" name="radius_miles" value="250"');
       }
-      res.type("html").send(html.replace("<!-- inventory-samples -->", () => homeSamples));
+      res.type("html").send(html.replace("<!-- inventory-samples -->", () => homeSamples).replace("</body>", entryScript + "</body>"));
       return;
     }
     res.setHeader("Cache-Control", "no-store");
@@ -450,7 +468,7 @@ if (existsSync(buyerAppIndex)) {
   app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
     if (req.path === "/app" || req.path === "/app/") {
-      res.type("html").send(buyerAppEntry());
+      res.type("html").send(buyerAppEntry().replace("</body>", entryScript + "</body>"));
       return;
     }
     res.sendFile(buyerAppIndex);

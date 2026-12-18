@@ -448,6 +448,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function Admin() {
   const [adminKey, setAdminKey] = useState("");
+  const [dbDisabled, setDbDisabled] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -458,12 +459,12 @@ export function Admin() {
 
   const { data: ownerData, loading: ownerLoading, refresh: refreshOwner, createClient, revokeClient } =
     useOwnerOverview(authenticated ? adminKey : "", days);
-  const { data, loading: analyticsLoading, refresh: refreshAnalytics } = useAdminData(authenticated ? adminKey : "", days);
-  const { data: kpiData, loading: kpiLoading, refresh: refreshKpis } = useKpiData(authenticated ? adminKey : "", days);
+  const { data, loading: analyticsLoading, refresh: refreshAnalytics } = useAdminData(authenticated && !dbDisabled && activeTab === "analytics" ? adminKey : "", days);
+  const { data: kpiData, loading: kpiLoading, refresh: refreshKpis } = useKpiData(authenticated && !dbDisabled && activeTab === "kpis" ? adminKey : "", days);
   const { leads, total, newCount, loading: leadsLoading, statusFilter, setStatusFilter, refresh: refreshLeads, updateLeadStatus, retryCrmSync } =
     useLeadsData(authenticated ? adminKey : "");
   const { events: activityEvents, loading: activityLoading, refresh: refreshActivity } =
-    useActivityData(authenticated ? adminKey : "");
+    useActivityData(authenticated && !dbDisabled && activeTab === "activity" ? adminKey : "");
   const { runs: importRuns, loading: importsLoading, refresh: refreshImports } =
     useImportRunsData(authenticated ? adminKey : "");
 
@@ -472,12 +473,14 @@ export function Admin() {
     setLoginError("");
     setLoginLoading(true);
     try {
-      const r = await fetch(`${BASE}api/admin/owner/overview?days=7`, { headers: { "x-admin-key": keyInput } });
+      const r = await fetch(`${BASE}api/admin/owner/session`, { headers: { "x-admin-key": keyInput } });
       if (!r.ok) {
-        setLoginError("Invalid key — please try again");
+        setLoginError(r.status === 401 ? "Invalid key — please try again" : `Admin service unavailable (HTTP ${r.status})`);
         setLoginLoading(false);
         return;
       }
+      setDbDisabled((await r.json()).dbMode === "none");
+      setKeyInput("");
       setAdminKey(keyInput);
       setAuthenticated(true);
       // check scraper status right after login (best-effort)
@@ -494,6 +497,7 @@ export function Admin() {
   if (!authenticated) {
     return (
       <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+        <SEO title="Admin Dashboard" noIndex />
         <div className="w-full max-w-md">
           <div className="text-center mb-8">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 mb-4">
@@ -705,16 +709,19 @@ export function Admin() {
             retryCrmSync={retryCrmSync}
           />
         )}
-        {activeTab === "analytics" && data && (
+        {dbDisabled && ["analytics", "kpis", "activity"].includes(activeTab) && (
+          <EmptyState message="Event reporting requires Postgres. Open Owner Hub for inventory, inquiries and agent activity." />
+        )}
+        {!dbDisabled && activeTab === "analytics" && data && (
           <AnalyticsTab data={data} days={days} />
         )}
         {activeTab === "scraper" && (
           <ScraperTab adminKey={adminKey} onDataChange={setHasScraperData} />
         )}
-        {activeTab === "kpis" && (
+        {!dbDisabled && activeTab === "kpis" && (
           <KpisTab data={kpiData} loading={kpiLoading} days={days} />
         )}
-        {activeTab === "activity" && (
+        {!dbDisabled && activeTab === "activity" && (
           <ActivityTab events={activityEvents} loading={activityLoading} onRefresh={refreshActivity} />
         )}
         {activeTab === "imports" && (
@@ -741,7 +748,7 @@ function OwnerHubTab({
   onRevokeClient: (id: string) => Promise<void>;
 }) {
   const [newPartnerName, setNewPartnerName] = useState("");
-  const [allowInquiryScope, setAllowInquiryScope] = useState(true);
+  const [allowInquiryScope, setAllowInquiryScope] = useState(false);
   const [creatingKey, setCreatingKey] = useState(false);
   const [createdKey, setCreatedKey] = useState<{ name: string; key: string; note: string } | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
@@ -779,6 +786,7 @@ function OwnerHubTab({
       const res = await onCreateClient(newPartnerName.trim(), scopes);
       setCreatedKey({ name: res.client.name, key: res.key, note: res.note });
       setNewPartnerName("");
+      setAllowInquiryScope(false);
     } catch (err) {
       setKeyError(err instanceof Error ? err.message : "Failed to create key");
     }
@@ -843,7 +851,7 @@ function OwnerHubTab({
         </a>
         <a href="/ops/leads-dashboard/forms" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-cyan-500/50 p-4 transition block">
           <div className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Website Forms</div>
-          <div className="text-sm font-bold text-white mt-1">Form Leads ({data.formLeads.total}) →</div>
+          <div className="text-sm font-bold text-white mt-1">Form Leads ({data.formLeads.total} all time) →</div>
           <div className="text-xs text-gray-500 mt-0.5">Contact, Match Report, sell &amp; price alerts</div>
         </a>
         <a href="https://dealer.matchrv.com" target="_blank" rel="noopener noreferrer" className="rounded-xl bg-gray-900 border border-gray-800 hover:border-purple-500/50 p-4 transition block">
@@ -856,8 +864,8 @@ function OwnerHubTab({
       {/* Headline Business KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={Database} label="Live Photo RVs" value={data.inventory?.total ?? 0} color="indigo" />
-        <StatCard icon={Target} label="Dealer Inquiries" value={data.inquiries.counts.total} color="cyan" />
-        <StatCard icon={CheckCircle} label="Confirmed Receipts" value={data.inquiries.counts.confirmedReceipt} color="emerald" />
+        <StatCard icon={Target} label="Dealer Inquiries (all time)" value={data.inquiries.counts.total} color="cyan" />
+        <StatCard icon={CheckCircle} label="Confirmed Receipts (all time)" value={data.inquiries.counts.confirmedReceipt} color="emerald" />
         <StatCard icon={Lock} label="Active Partner Keys" value={activeClients.length} color="purple" />
       </div>
 
@@ -949,6 +957,7 @@ function OwnerHubTab({
                 >
                   Copy
                 </button>
+                <button type="button" className="ml-2 text-xs underline" onClick={() => setCreatedKey(null)}>Hide key</button>
               </div>
             </div>
           )}

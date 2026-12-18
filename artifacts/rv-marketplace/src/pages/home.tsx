@@ -285,9 +285,6 @@ export function Home() {
                   </strong>
                   <span>live dealer RVs</span>
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0A1A27] border border-white/12 text-[#FFB561] font-app-mono text-xs uppercase tracking-wider">
-                  <Smartphone className="w-3.5 h-3.5" /> New MatchRV App Experience
-                </span>
               </div>
               <p className="sr-only">
                 <span data-rv-count-status="total">
@@ -297,12 +294,12 @@ export function Home() {
 
               <h1 className="font-app-display font-extrabold text-4xl sm:text-6xl xl:text-[4.25rem] leading-[1.03] tracking-tight text-[#EAF2F5] mb-5">
                 Search in your own words.{" "}
-                <span className="text-[#2DE2D2]">Swipe. Compare. Ask the dealer.</span>
+                <span className="text-[#2DE2D2]">Compare specs. Ask the dealer.</span>
               </h1>
 
               <p className="text-base sm:text-xl text-[#A3B5C1] max-w-2xl leading-relaxed mb-7">
-                RV shopping rebuilt from the hitch up. Describe your trip, who’s coming, and what you tow — MatchRV
-                turns live nationwide dealer stock into a fast, honest shortlist on the web and in the new MatchRV app.
+                Describe your trip, who’s coming, and what you tow — MatchRV turns live nationwide dealer stock into a
+                clean shortlist with real weights, pricing, and direct dealer contact.
               </p>
 
               {/* Plain-English AI Search Bar */}
@@ -341,28 +338,22 @@ export function Home() {
 
               {/* Primary consumer CTAs */}
               <div className="flex flex-wrap gap-3">
+                <Link href="/shop">
+                  <button
+                    type="button"
+                    onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "shop_grid" } })}
+                    className="rounded-xl bg-[#0E2231] border border-[#2DE2D2]/50 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-[#16303F] transition-colors"
+                  >
+                    <Compass className="w-4 h-4 text-[#2DE2D2]" /> Shop &amp; Filter RVs
+                  </button>
+                </Link>
                 <Link href="/swipe">
                   <button
                     type="button"
                     onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "start_swiping" } })}
-                    className="rounded-xl bg-[#0E2231] border border-[#2DE2D2]/50 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-[#16303F] transition-colors"
+                    className="rounded-xl border border-white/15 bg-[#07131D]/80 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:border-[#2DE2D2]/50 transition-colors"
                   >
-                    <Layers className="w-4 h-4 text-[#2DE2D2]" /> Start Swiping Live RVs
-                  </button>
-                </Link>
-                <a
-                  href="/rvs"
-                  className="rounded-xl border border-white/15 bg-[#07131D]/80 text-[#EAF2F5] px-6 py-3.5 font-bold text-sm sm:text-base inline-flex items-center gap-2 hover:border-[#2DE2D2]/50 transition-colors"
-                >
-                  <MapPin className="w-4 h-4 text-[#2DE2D2]" /> Browse by State
-                </a>
-                <Link href="/match">
-                  <button
-                    type="button"
-                    onClick={() => trackEvent("hero_cta_click", { metadata: { cta: "get_match_report" } })}
-                    className="rounded-xl border border-white/15 bg-transparent text-[#A3B5C1] px-5 py-3.5 font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:text-white hover:border-white/30 transition-colors"
-                  >
-                    Free Match Report <ArrowRight className="w-4 h-4" />
+                    <Layers className="w-4 h-4 text-[#2DE2D2]" /> Swipe Live RVs
                   </button>
                 </Link>
               </div>

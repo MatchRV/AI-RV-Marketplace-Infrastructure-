@@ -517,6 +517,12 @@ router.get("/admin/analytics/kpis", adminAuth, async (req, res) => {
   }
 });
 
+// Authenticate independently of inventory, report generation and disk health.
+router.get("/admin/owner/session", adminAuth, (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ dbMode: DB_MODE });
+});
+
 router.get("/admin/owner/overview", adminAuth, (req, res) => {
   try {
     res.setHeader("Cache-Control", "no-store");
@@ -579,7 +585,7 @@ router.get("/admin/owner/overview", adminAuth, (req, res) => {
         confirmedReceipt: hasConfirmedReceiptForInquiry(inq.id) || inq.dealerReply != null,
       }));
 
-    const allForms = listFormLeads(200);
+    const allForms = listFormLeads(Number.MAX_SAFE_INTEGER);
     const recentForms = allForms.slice(0, 10).map((f) => ({
       id: f.id,
       at: f.at,

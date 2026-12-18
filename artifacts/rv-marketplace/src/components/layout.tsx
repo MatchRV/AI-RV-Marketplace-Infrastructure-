@@ -60,7 +60,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#040B12]">
+    <div className="min-h-screen flex flex-col bg-[#040B12] [color-scheme:dark]">
       <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#040B12]/95 backdrop-blur-md shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16 md:h-20">
@@ -68,7 +68,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <img
                 src="/matchrv-logo-dark.png"
                 alt="MatchRV"
-                className="h-20 md:h-24 w-auto object-contain"
+                className="h-10 md:h-12 w-auto object-contain"
               />
             </Link>
 
@@ -139,40 +139,41 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     )}
                   </button>
                   {isUserMenuOpen && (
-                    <div className="absolute right-0 top-12 w-56 bg-white border border-[#E2E8F0] rounded-xl shadow-2xl py-2 z-50">
-                      <div className="px-4 py-2 border-b border-[#E2E8F0]">
-                        <p className="text-sm font-medium text-[#161d1d] truncate">{user?.firstName} {user?.lastName}</p>
-                        <p className="text-xs text-[#3b4949] truncate">{user?.email}</p>
+                    <div className="absolute right-0 top-12 w-56 bg-[#07131D] border border-white/15 rounded-xl shadow-2xl py-2 z-50 text-[#EAF2F5]">
+                      <div className="px-4 py-2 border-b border-white/10">
+                        <p className="text-sm font-medium text-[#EAF2F5] truncate">{user?.firstName} {user?.lastName}</p>
+                        <p className="text-xs text-[#A3B5C1] truncate">{user?.email}</p>
                       </div>
                       <Link href="/account" onClick={() => setIsUserMenuOpen(false)}>
-                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#3b4949] hover:bg-muted hover:text-[#161d1d] transition-colors cursor-pointer font-medium">
+                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#A3B5C1] hover:bg-white/5 hover:text-[#EAF2F5] transition-colors cursor-pointer font-medium">
                           <Settings className="w-4 h-4" /> My Account
                         </div>
                       </Link>
-                      <div className="border-t border-[#E2E8F0] mx-3 my-1" />
+                      <div className="border-t border-white/10 mx-3 my-1" />
                       <Link href="/saved" onClick={() => setIsUserMenuOpen(false)}>
-                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#3b4949] hover:bg-muted hover:text-[#161d1d] transition-colors cursor-pointer">
+                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#A3B5C1] hover:bg-white/5 hover:text-[#EAF2F5] transition-colors cursor-pointer">
                           <Heart className="w-4 h-4" /> Saved Listings
                           {savedCount > 0 && (
-                            <span className="ml-auto bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{savedCount}</span>
+                            <span className="ml-auto bg-[#2DE2D2] text-[#040B12] text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{savedCount}</span>
                           )}
                         </div>
                       </Link>
                       <Link href="/searches" onClick={() => setIsUserMenuOpen(false)}>
-                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors cursor-pointer">
+                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#A3B5C1] hover:bg-white/5 hover:text-[#EAF2F5] transition-colors cursor-pointer">
                           <Bookmark className="w-4 h-4" /> My Searches
                         </div>
                       </Link>
                       {savedSearches.length > 0 && (
-                        <div className="border-t border-border/50 mx-3 my-1">
+                        <div className="border-t border-white/10 mx-3 my-1">
                           {savedSearches.map((s) => {
                             const params = new URLSearchParams();
-                            if (s.filters) Object.entries(s.filters).forEach(([k, v]) => { if (v != null) params.set(k, String(v)); });
-                            const href = `/shop`;
+                            if (s.filters) Object.entries(s.filters).forEach(([k, v]) => { if (v != null && String(v) !== "") params.set(k, String(v)); });
+                            const qs = params.toString();
+                            const href = qs ? `/shop?${qs}` : "/shop";
                             return (
                               <Link key={s.id} href={href} onClick={() => setIsUserMenuOpen(false)}>
-                                <div className="flex items-center gap-2 px-4 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
-                                  <Search className="w-3 h-3 shrink-0" />
+                                <div className="flex items-center gap-2 px-4 py-1.5 text-xs text-[#A3B5C1] hover:text-[#EAF2F5] hover:bg-white/5 transition-colors cursor-pointer">
+                                  <Search className="w-3 h-3 shrink-0 text-[#2DE2D2]" />
                                   <span className="truncate">{s.name}</span>
                                 </div>
                               </Link>
@@ -181,20 +182,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         </div>
                       )}
                       <Link href="/alerts" onClick={() => setIsUserMenuOpen(false)}>
-                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors cursor-pointer">
+                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#A3B5C1] hover:bg-white/5 hover:text-[#EAF2F5] transition-colors cursor-pointer">
                           <Bell className="w-4 h-4" /> Price Alerts
                         </div>
                       </Link>
                       <Link href="/messages" onClick={() => setIsUserMenuOpen(false)}>
-                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors cursor-pointer">
+                        <div className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#A3B5C1] hover:bg-white/5 hover:text-[#EAF2F5] transition-colors cursor-pointer">
                           <MessageSquare className="w-4 h-4" /> Messages
                           {messageCount > 0 && (
-                            <span className="ml-auto bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{messageCount}</span>
+                            <span className="ml-auto bg-[#2DE2D2] text-[#040B12] text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{messageCount}</span>
                           )}
                         </div>
                       </Link>
-                      <div className="border-t border-border mt-1 pt-1">
-                        <button onClick={logout} className="flex items-center gap-3 px-4 py-2.5 text-sm text-red-500 hover:bg-muted transition-colors w-full text-left">
+                      <div className="border-t border-white/10 mt-1 pt-1">
+                        <button onClick={logout} className="flex items-center gap-3 px-4 py-2.5 text-sm text-rose-400 hover:bg-white/5 transition-colors w-full text-left">
                           <LogOut className="w-4 h-4" /> Sign Out
                         </button>
                       </div>
@@ -279,7 +280,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     </button>
                   </>
                 ) : (
-                  <button onClick={login} className="w-full bg-[#00CED1] text-[#0B1117] py-3.5 rounded-xl font-bold text-sm glow-cyan">
+                  <button onClick={login} className="w-full bg-[#2DE2D2] text-[#040B12] py-3.5 rounded-xl font-bold text-sm hover:brightness-110 transition-all">
                     Sign In to MatchRV
                   </button>
                 )}
@@ -298,7 +299,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <OutfitterFAB />
 
       {/* Mobile bottom navigation bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#0B1117]/95 backdrop-blur-md border-t border-white/10 safe-area-pb">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#040B12]/95 backdrop-blur-md border-t border-white/10 safe-area-pb">
         <div className="flex items-stretch">
           {bottomNavLinks.map(({ href, label, icon: Icon }) => {
             const active = location === href || (href === "/shop" && location.startsWith("/listing"));
@@ -306,7 +307,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link key={href} href={href} className="flex-1">
                 <div className={cn(
                   "flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 transition-colors",
-                  active ? "text-[#00CED1]" : "text-white/40"
+                  active ? "text-[#2DE2D2]" : "text-white/45"
                 )}>
                   <div className="relative">
                     <Icon className={cn("w-5 h-5", active && "stroke-[2.5]")} />

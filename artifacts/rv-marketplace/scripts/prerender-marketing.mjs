@@ -58,6 +58,7 @@ const pages = [
 const vite = await createServer({
   configFile: resolve(root, "vite.config.ts"),
   optimizeDeps: { noDiscovery: true, include: [] },
+  ssr: { noExternal: ["@workspace/api-client-react", "@tanstack/react-query"] },
   server: { middlewareMode: true },
   appType: "custom",
 });

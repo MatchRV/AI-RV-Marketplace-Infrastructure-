@@ -30,7 +30,7 @@ const DEALER_PATHS = new Set([
 ]);
 
 /** Served on both hosts. Each host canonicalizes to itself. */
-const SHARED_PATHS = new Set(["/about", "/contact", "/privacy", "/terms"]);
+const SHARED_PATHS = new Set(["/about", "/contact", "/privacy", "/terms", "/admin", "/analytics"]);
 
 /** Old dealer URLs that should land on one dealer path, in a single hop. */
 const DEALER_ALIASES: Record<string, string> = {

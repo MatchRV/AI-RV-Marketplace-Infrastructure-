@@ -243,6 +243,7 @@ function AppRouter() {
       <Route path="/match" component={Match} />
       <Route path="/match-report" component={MatchReport} />
       <Route path="/admin" component={Admin} />
+      <Route path="/analytics" component={Admin} />
       <Route path="/account" component={Account} />
       <Route path="/saved" component={Saved} />
       <Route path="/searches" component={Searches} />

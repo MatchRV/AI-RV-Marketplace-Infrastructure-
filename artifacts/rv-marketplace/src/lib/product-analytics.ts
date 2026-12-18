@@ -138,6 +138,14 @@ export function trackWebsiteProductEvent(event: WebsiteProductEvent): boolean {
     if (!needsListing && listing === "reject") return false;
     const dealer = dealerId(event.dealerId);
     const body: Record<string, unknown> = { event: event.event, source: "website" };
+    // Only coarse, known referral signals leave the browser.
+    try {
+      const domains = ["chatgpt.com", "chat.openai.com", "google.com", "bing.com", "perplexity.ai", "claude.ai", "gemini.google.com", "facebook.com"];
+      const ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www[.]/, "") : "";
+      if (domains.includes(ref)) body.ref_domain = ref;
+      const tag = new URL(location.href).searchParams.get("utm_source")?.toLowerCase();
+      if (tag && [...domains, "chatgpt", "google", "bing", "facebook"].includes(tag)) body.utm_source = tag;
+    } catch { /* Unavailable referrer should not drop the event. */ }
     if (path) body.path = path;
     if (dealer) body.dealer_id = dealer;
     if (event.surface && SURFACES.has(event.surface)) body.surface = event.surface;

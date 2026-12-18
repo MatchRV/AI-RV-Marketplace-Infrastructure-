@@ -439,6 +439,25 @@ export function hubPageData(path: string, page = 1): HubPageData | null {
  * the page number is past the end. Every page links the next, so each
  * indexable unit is reachable from a crawlable page, not only the sitemap.
  */
+// The same eligible inventory and ordering as the statewide page. No paid ranking.
+function southSoundPicks(units: CanonicalUnit[]): CanonicalUnit[] {
+  const towns = new Set(["tacoma","parkland","fife","puyallup","sumner","lakewood","spanaway","bonney lake","auburn","federal way","kent","gig harbor"]);
+  const selected: CanonicalUnit[] = [];
+  const dealers = new Set<string>();
+  const titles = new Set<string>();
+  for (const u of units) {
+    if (u.dealer.state?.toUpperCase() !== "WA" || !towns.has((u.dealer.city ?? "").trim().toLowerCase())) continue;
+    const price = advertisablePrice(u);
+    const key = u.title.trim().toLowerCase();
+    if (!u.images?.[0] || price == null || price <= 0 || price > 30000 || !key || !u.dealer.id || dealers.has(u.dealer.id) || titles.has(key)) continue;
+    selected.push(u);
+    dealers.add(u.dealer.id);
+    titles.add(key);
+    if (selected.length === 3) break;
+  }
+  return selected;
+}
+
 export function renderHubPage(path: string, page = 1): string | null {
   const k = parseHubPath(path);
   if (!k) return null;
@@ -475,7 +494,7 @@ export function renderHubPage(path: string, page = 1): string | null {
   lead.push(`Prices and availability come from each dealer's own website when MatchRV last saw them; confirm with the dealership before you visit.`);
 
   const shown = units.slice((page - 1) * HUB_PAGE_UNITS, page * HUB_PAGE_UNITS);
-  const cards = shown.map((u) => {
+  const renderCard = (u: CanonicalUnit) => {
     const price = advertisablePrice(u);
     const facts = [
       u.sleeps?.value != null ? `Sleeps ${u.sleeps.value}` : null,
@@ -484,7 +503,15 @@ export function renderHubPage(path: string, page = 1): string | null {
     ].filter(Boolean).join(" · ");
     const img = u.images?.[0];
     return `<li class="card"><a href="${esc(unitUrl(u.id))}">${img ? `<img src="${esc(img)}" alt="${esc(u.title)}" loading="lazy" width="400" height="300">` : ""}<div class="body"><div class="t">${esc(`${u.condition === "new" ? "New" : u.condition === "used" ? "Used" : ""} ${u.title}`.trim())}</div><div class="p">${price != null ? esc(usd(price)) : "Price on request"}</div><div class="m">${esc(dealerDisplayName(u))}${unitLocation(u) ? ` · ${esc(unitLocation(u))}` : ""}</div>${facts ? `<div class="m">${esc(facts)}</div>` : ""}</div></a></li>`;
-  }).join("");
+  };
+  const cards = shown.map(renderCard).join("");
+  const nearby = page === 1 && k.state === "WA" && k.type === "travel_trailer" && k.cap === 30000
+    ? southSoundPicks(units) : [];
+  const localSection = nearby.length ? `<section id="tacoma" aria-labelledby="south-sound-heading">
+<h2 id="south-sound-heading">Travel trailers near Tacoma for $30,000 or less</h2>
+<p>Compare listings from dealerships in the South Sound area. Open a trailer and choose Contact Dealer to ask if it’s still available, request an itemized out-the-door price or arrange a walkthrough.</p>
+<ul class="grid">${nearby.map(renderCard).join("")}</ul>
+</section><h2>All Washington listings in this search</h2>` : "";
 
   // Related hubs: other price caps for this type, other types in this state.
   const related: HubRef[] = [];
@@ -559,6 +586,7 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 ${prices.length >= 5 ? `<div class="stat"><b>${esc(usd(pct(prices, 0.5)))}</b>median price</div>` : ""}
 ${newCount || usedCount ? `<div class="stat"><b>${newCount.toLocaleString("en-US")} / ${usedCount.toLocaleString("en-US")}</b>new / used</div>` : ""}
 </div>
+${localSection}
 ${pages > 1 ? `<p class="muted">Most recently seen first. Showing ${((page - 1) * HUB_PAGE_UNITS + 1).toLocaleString("en-US")} to ${((page - 1) * HUB_PAGE_UNITS + shown.length).toLocaleString("en-US")} of ${units.length.toLocaleString("en-US")}.</p>` : ""}
 <ul class="grid">${cards}</ul>
 ${pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a rel="prev" href="${esc(pageUrl(page - 1))}">← Previous</a>` : ""} Page ${page} of ${pages} ${page < pages ? `<a rel="next" href="${esc(pageUrl(page + 1))}">Next →</a>` : ""}</nav>` : ""}

@@ -24,6 +24,7 @@ export const POSTHOG_EU_HOST = "https://eu.i.posthog.com";
 const ALLOWED_HOSTS = new Set([POSTHOG_US_HOST, POSTHOG_EU_HOST]);
 
 const WEBSITE_EVENTS = new Set([
+  "website_entry",
   "website_page_view",
   "website_listing_view",
   "website_card_viewed",
@@ -392,10 +393,24 @@ export function sanitizeProductEvent(event: ProductEvent): ProductEvent | null {
     identity_scope: "anonymous_request",
   };
   const path = safePath(event.path);
-  if (name === "website_page_view") {
+  if (name === "website_page_view" || name === "website_entry") {
     if (!path) return null;
     clean.path = path;
   } else if (path) clean.path = path;
+  // Never accept a raw URL, arbitrary query, campaign string or referral hostname.
+  if (path) {
+    const section = path.split("/")[1] || "";
+    const route = ["", "listing", "rvs", "app", "swipe", "compare-rvs", "market-pulse", "guides"].includes(section) ? section : "other";
+    clean.$current_url = "https://matchrv.com/" + route;
+  }
+  const domains = ["chatgpt.com", "chat.openai.com", "google.com", "bing.com", "perplexity.ai", "claude.ai", "gemini.google.com", "facebook.com"];
+  if (typeof event.ref_domain === "string" && domains.includes(event.ref_domain)) {
+    clean.$referring_domain = event.ref_domain === "chat.openai.com" ? "chatgpt.com" : event.ref_domain;
+    clean.$referrer = "https://" + clean.$referring_domain + "/";
+  }
+  if (typeof event.utm_source === "string" && [...domains, "chatgpt", "google", "bing", "facebook"].includes(event.utm_source)) {
+    clean.utm_source = event.utm_source;
+  }
   const listing = telemetryListingId(event.listing_id);
   const dealer = telemetryDealerId(event.dealer_id);
   if (listing) clean.listing_id = listing;

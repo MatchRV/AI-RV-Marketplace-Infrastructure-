@@ -26,5 +26,18 @@ it("renders local comparisons with screened prices and excludes thin pages from 
   expect(html).not.toContain("<script>test");
   expect(comparison(units,"kent-wa",new URLSearchParams())).toContain("noindex");
   expect(comparison(units,"unknown",new URLSearchParams())).toBeNull();
-  expect(new Set(guides.map(g=>g.slug)).size).toBe(25);
+  expect(new Set(guides.map(g=>g.slug)).size).toBe(28);
+});
+
+it("puts both makes on page one and keeps one-sided comparisons out of search", () => {
+  const units = Array.from({length:30},(_,i)=>({
+    id:"unit"+i, title:i===29?"Dutch Star":"Phaeton", make:i===29?"Newmar":"Tiffin Motorhomes",
+    priceUsd:{value:100000+i}, rvType:"class_a", images:[], dealer:{state:"WA",name:"Dealer"}
+  })) as unknown as CanonicalUnit[];
+  const render = (slug:string, data=units) => comparison(data,slug,new URLSearchParams());
+  expect(render("tiffin-vs-newmar")).toContain("Dutch Star");
+  expect(render("tiffin-vs-newmar")).toContain("Phaeton");
+  expect(render("tiffin")).not.toContain("Dutch Star");
+  expect(render("tiffin-vs-newmar",units.slice(0,29))).toContain("noindex");
+  expect(render("tiffin")).toContain("application/ld+json");
 });

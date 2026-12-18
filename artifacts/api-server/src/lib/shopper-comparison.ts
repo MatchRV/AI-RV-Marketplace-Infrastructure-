@@ -78,6 +78,7 @@ function brandOf(u: CanonicalUnit): CoachBrand | undefined {
   const make = (u.make || "").trim().toLowerCase();
   if (/^tiffin\b/.test(make)) return "Tiffin";
   if (/^newmar\b/.test(make)) return "Newmar";
+  return undefined;
 }
 
 function coachSection(rows: Row[], duel: boolean, slug: string) {

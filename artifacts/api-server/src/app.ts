@@ -30,7 +30,7 @@ import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPage } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
-import { renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
+import { getLiveInventoryCounts, renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
 import internalRoutes from "./routes/internal";
 import { stampAnalyticsClientIp } from "./services/analytics-client";
 
@@ -337,9 +337,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.redirect(301, target);
 });
 
-app.get("/inventory-summary.json", (req: Request, res: Response) => {
+app.get("/inventory-summary.json", async (req: Request, res: Response) => {
   if (requestSite(req) !== "consumer") { res.sendStatus(404); return; }
-  res.set("Cache-Control","no-store").json({count:liveListingCount()});
+  res.set("Cache-Control","no-store").json({count: await liveListingCount()});
 });
 
 let comparisonCache: { at: number; index: ReturnType<typeof getInventory>; units: ReturnType<typeof recheckForRecommend>["units"] } | undefined;
@@ -390,22 +390,25 @@ const homeDir = resolvePath(import.meta.dirname, "../home");
 const homeIndex = resolvePath(homeDir, "index.html");
 
 /**
- * Live listing count for the landing page: the same screened, recommendable set that search_rvs
- * reports as eligibleUnits, which the app shows as "N live dealer RVs", so the two always agree.
- * Re-checked at most every five minutes; null (generic wording) if the check fails.
+ * Site-wide RV count for the landing page: the same total as GET /api/listings.
+ * Sample cards still come from the screened recommendable set. Re-checked at
+ * most every five minutes; null (generic wording) if the listings total is unavailable.
  */
 let homeCount: { n: number | null; at: number } = { n: null, at: 0 };
 let homeSamples = "";
-function liveListingCount(): number | null {
+async function liveListingCount(): Promise<number | null> {
   if (Date.now() - homeCount.at < 5 * 60_000) return homeCount.n;
-  let n: number | null = null;
   try {
-    const checked = recheckForRecommend();
-    const eligible = checked.inventoryQuality.eligibleUnits;
-    homeSamples = homeInventory(checked.units, advertisablePrice);
-    n = Number.isFinite(eligible) && eligible > 0 ? eligible : null;
+    homeSamples = homeInventory(recheckForRecommend().units, advertisablePrice);
   } catch (err) {
     homeSamples = "";
+    console.warn("[home] inventory samples unavailable:", err instanceof Error ? err.message : "error");
+  }
+  let n: number | null = null;
+  try {
+    const total = (await getLiveInventoryCounts())?.total;
+    n = typeof total === "number" && Number.isFinite(total) && total > 0 ? total : null;
+  } catch (err) {
     console.warn("[home] live count unavailable:", err instanceof Error ? err.message : "error");
   }
   homeCount = { n, at: Date.now() };
@@ -438,7 +441,7 @@ function buyerAppEntry(): string {
 }
 
 if (existsSync(buyerAppIndex)) {
-  app.get("/", (req: Request, res: Response, next: NextFunction) => {
+  app.get("/", async (req: Request, res: Response, next: NextFunction) => {
     const mode = consumerHomeMode();
     if (mode === "site" || requestSite(req) !== "consumer") {
       next();
@@ -446,7 +449,7 @@ if (existsSync(buyerAppIndex)) {
     }
     if (mode === "gateway" && existsSync(homeIndex)) {
       res.setHeader("Cache-Control", "no-cache");
-      let html = renderConsumerHome(liveListingCount());
+      let html = renderConsumerHome(await liveListingCount());
       // Older baked Expo bundles ignore gateway filters. Use the existing swipe
       // search contract until the /app export supports the new query parameters.
       if (process.env.HOME_APP_FILTERS !== "1") {

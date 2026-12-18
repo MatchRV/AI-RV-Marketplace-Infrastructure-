@@ -83,6 +83,14 @@ export function inventoryQualityIssues(unit: CanonicalUnit, opts: QualityOptions
     }
   }
   const name = `${unit.title} ${unit.model} ${unit.trim ?? ""}`;
+  // Only hold explicit make + family conflicts observed in Class A search.
+  // Keep original records and other classes intact for source reconciliation.
+  if (unit.rvType === "class_a" && (
+    (/^jayco\b/i.test(unit.make) && /\bredhawk\s+se\b/i.test(name)) ||
+    (/^thor\b/i.test(unit.make) && /\b(?:four\s+winds\s+22e|scope\s+18m)\b/i.test(name))
+  )) {
+    issues.push(`[${CATEGORY_CONFLICT_REASON}] Class A conflicts with the manufacturer's motorhome family. Confirm the class with the dealer before recommending.`);
+  }
   if (/forest\s*river/i.test(unit.make) && /\b(?:salem|wildwood)\s+fsx\b/i.test(name)
       && !["travel_trailer", "toy_hauler"].includes(unit.rvType)) {
     issues.push(`[${CATEGORY_CONFLICT_REASON}] RV category conflicts with manufacturer FSX towable family; original category retained, correction requires review.`);

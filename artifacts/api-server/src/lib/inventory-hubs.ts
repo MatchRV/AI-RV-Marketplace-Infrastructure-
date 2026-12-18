@@ -335,7 +335,7 @@ export function renderHubDirectory(): string | null {
 <style>${CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/compare-rvs">Compare RVs</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MatchRV</a> › RVs by State</nav>
 <h1>RVs for Sale by State</h1>
@@ -548,7 +548,7 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 <style>${CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/compare-rvs">Compare RVs</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.label) : `<a href="${esc(c.url)}">${esc(c.label)}</a>`)).join(" › ")}</nav>
 <h1>${esc(label)}${page > 1 ? ` <small>page ${page}</small>` : ""}</h1>

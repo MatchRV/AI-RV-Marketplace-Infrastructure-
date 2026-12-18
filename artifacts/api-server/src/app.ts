@@ -186,7 +186,8 @@ app.get("/llms.txt", async (_req: Request, res: Response) => {
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.type("text/plain; charset=utf-8").send(body);
+    const buyerLinks = requestSite(_req)==="consumer" ? "\n\n## Compare dealer listings\n- [Guest comparisons](https://matchrv.com/compare-rvs)\n- [Tiffin vs. Newmar Class A](https://matchrv.com/compare-rvs/tiffin-vs-newmar)\n- [Tiffin motorhomes](https://matchrv.com/compare-rvs/tiffin)\n- [Newmar motorhomes](https://matchrv.com/compare-rvs/newmar)\n" : "";
+    res.type("text/plain; charset=utf-8").send(body + buyerLinks);
   } catch (err) {
     console.error("[llms] render failed:", err);
     res.status(503).type("text/plain").send("llms.txt unavailable");
@@ -334,6 +335,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     return;
   }
   res.redirect(301, target);
+});
+
+app.get("/inventory-summary.json", (req: Request, res: Response) => {
+  if (requestSite(req) !== "consumer") { res.sendStatus(404); return; }
+  res.set("Cache-Control","no-store").json({count:liveListingCount()});
 });
 
 let comparisonCache: { at: number; index: ReturnType<typeof getInventory>; units: ReturnType<typeof recheckForRecommend>["units"] } | undefined;
@@ -488,7 +494,24 @@ app.get("/sitemap.xml", (req: Request, res: Response) => {
 });
 app.get("/sitemaps/core.xml", (req: Request, res: Response) => {
   res.setHeader("Vary", "Host");
-  res.type("application/xml").send(renderCoreSitemap(requestSite(req)));
+  const site = requestSite(req);
+  let xml = renderCoreSitemap(site);
+  if (site === "consumer") {
+    try {
+      const index = getInventory();
+      if (!comparisonCache || comparisonCache.index !== index || Date.now() - comparisonCache.at > 120_000) {
+        comparisonCache = {index, at:Date.now(),units:recheckForRecommend().units};
+      }
+      const units = comparisonCache.units;
+      const entries = ["","tiffin","newmar","tiffin-vs-newmar"].map(slug => {
+        const page = comparison(units,slug,new URLSearchParams());
+        if (!page || page.includes('content="noindex,follow"')) return "";
+        return "<url><loc>https://matchrv.com/compare-rvs"+(slug ? "/"+slug : "")+"</loc></url>";
+      }).join("\n");
+      xml = xml.replace("</urlset>",entries+"\n</urlset>");
+    } catch { /* Keep core navigation crawlable during an inventory outage. */ }
+  }
+  res.set("Cache-Control","public, max-age=120").type("application/xml").send(xml);
 });
 app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
   if (requestSite(req) === "dealer") {

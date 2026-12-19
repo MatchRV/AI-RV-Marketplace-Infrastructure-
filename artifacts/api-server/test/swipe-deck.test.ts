@@ -63,16 +63,22 @@ describe("swipe cards", () => {
     expect(deckConstraints({ makes: ["Tiffin"], fuelType: "diesel", priceMinUsd: 300000, zip: "98444", radiusMiles: 150 }))
       .toMatchObject({ makes: ["Tiffin"], fuelType: "diesel", priceMinUsd: 300000, location: { radiusMiles: 150 } });
   });
+  function localUnit(i: number): CanonicalUnit {
+    const u = sample();
+    const here = lookupZipCentroid("98337")!;
+    return { ...u, id: "unit-" + i, title: u.title + " " + i,
+      dealer: { ...u.dealer, city: "Bremerton", state: "WA", lat: here.lat, lng: here.lng },
+      images: ["https://example.com/" + i + ".jpg"] };
+  }
   it("recovers a unit when only the third distinct photo works", async () => {
     const images = ["a", "a", "b", "c"].map(k => "https://example.com/" + k + ".jpg");
-    const pool = await buildDeckPool({}, { corpus: [{ ...sample(), images }], photoCheck: async url => url.endsWith("/c.jpg") });
+    const pool = await buildDeckPool({ zip: "98337" }, { corpus: [{ ...localUnit(0), images }], photoCheck: async url => url.endsWith("/c.jpg") });
     expect(pool.cards[0]?.photo).toBe(images[3]);
     expect(pool.stats.photoRejected).toBe(0);
   });
   it("fills a sparse deck from later units when early photos fail", async () => {
-    const u = sample();
-    const corpus = Array.from({ length: 8 }, (_, i) => ({ ...u, id: "unit-" + i, images: ["https://example.com/" + i + ".jpg"] }));
-    const result = await buildDeckPool({}, { corpus, perDealerCap: 2, photoCheck: async url => !url.endsWith("/0.jpg") });
+    const corpus = Array.from({ length: 8 }, (_, i) => localUnit(i));
+    const result = await buildDeckPool({ zip: "98337" }, { corpus, perDealerCap: 2, photoCheck: async url => !url.endsWith("/0.jpg") });
     expect(result.cards).toHaveLength(7);
   });
   it("builds a fit+distance pool near Tacoma with a per-dealer cap and only photo-checked units", async () => {

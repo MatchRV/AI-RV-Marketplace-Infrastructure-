@@ -33,7 +33,9 @@ describe("RV cards on /mcp: backward compatibility", () => {
       expect(live.title).toBe(prev.title);
       const expected = prev.name === "search_rvs"
         ? readFileSync(new URL("./fixtures/search-rvs-browse-first.txt", import.meta.url), "utf8").trim()
-        : prev.description;
+        : prev.name === "outfitter_discovery"
+          ? readFileSync(new URL("./fixtures/outfitter-swipe.txt", import.meta.url), "utf8").trim()
+          : prev.description;
       expect(live.description).toBe(expected);
       const schema = structuredClone(prev.inputSchema);
       if (prev.name === "search_rvs") {

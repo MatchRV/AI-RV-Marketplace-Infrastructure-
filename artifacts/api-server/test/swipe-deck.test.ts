@@ -66,7 +66,7 @@ describe("swipe cards", () => {
   function localUnit(i: number): CanonicalUnit {
     const u = sample();
     const here = lookupZipCentroid("98337")!;
-    return { ...u, id: "unit-" + i, title: u.title + " " + i,
+    return { ...u, id: "unit-" + i, stockNumber: "stock-" + i, vin: null,
       dealer: { ...u.dealer, city: "Bremerton", state: "WA", lat: here.lat, lng: here.lng },
       images: ["https://example.com/" + i + ".jpg"] };
   }
@@ -76,7 +76,7 @@ describe("swipe cards", () => {
     expect(pool.cards[0]?.photo).toBe(images[3]);
     expect(pool.stats.photoRejected).toBe(0);
   });
-  it("fills a sparse deck from later units when early photos fail", async () => {
+  it("keeps distinct stock with identical title and price when the first unit has a broken photo", async () => {
     const corpus = Array.from({ length: 8 }, (_, i) => localUnit(i));
     const result = await buildDeckPool({ zip: "98337" }, { corpus, perDealerCap: 2, photoCheck: async url => !url.endsWith("/0.jpg") });
     expect(result.cards).toHaveLength(7);

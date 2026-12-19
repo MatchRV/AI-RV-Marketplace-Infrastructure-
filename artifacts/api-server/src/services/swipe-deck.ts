@@ -150,7 +150,7 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   const photoCheck = opts.photoCheck ?? checkPhoto;
   const constraints = deckConstraints(q);
   // The shopper's radius is a hard cap. Coverage widening stays on Outfitter search, not this deck.
-  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true });
+  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true, keepIndividualUnits: true });
   const ranked = outcome.results.filter((m) => m.hardStatus === "pass");
   const perDealer = new Map<string, number>();
   const candidates: UnitMatch[] = [];

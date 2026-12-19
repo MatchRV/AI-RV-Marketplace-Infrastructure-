@@ -18,6 +18,10 @@ const card = (id: string, price = 200000): SwipeCard => ({
 });
 
 describe("swipe handoff query", () => {
+  it("keeps brand, fuel, distance and price together", () => {
+    expect(parseSwipeSearch("?type=class_a&make=Tiffin&fuel=diesel&price_min=300000&radius_miles=150"))
+      .toMatchObject({ makes: ["Tiffin"], fuelType: "diesel", radiusMiles: 150, priceMinUsd: 300000 });
+  });
   it("keeps a floor, a ceiling, a type, and a place, and ignores junk", () => {
     const q = parseSwipeSearch("?type=class_a&price_min=200000&place=Tacoma,%20WA&token=secret&account=9");
     expect(q).toMatchObject({ rvType: "class_a", priceMinUsd: 200000, priceMaxUsd: null, place: "Tacoma, WA" });

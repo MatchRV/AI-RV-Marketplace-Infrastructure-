@@ -478,9 +478,11 @@ function priceKnown(profile: BuyerProfile, input: { covered_steps?: readonly str
 }
 
 /** Link carries only whitelisted RV-fit facts. A ceiling is price_max; a stated floor is price_min (never invented). */
-export function swipeHandoffUrl(profile: BuyerProfile): string {
+export function swipeHandoffUrl(profile: BuyerProfile, fuel?: Constraints["fuelType"]): string {
   const params = new URLSearchParams();
   if (profile.rvTypes?.length === 1) params.set("type", profile.rvTypes[0]);
+  for (const make of profile.makes ?? []) params.append("make", make);
+  if (fuel) params.set("fuel", fuel);
   const ceiling = profile.budgetMaxUsd ?? profile.cashBudgetUsd ?? profile.outTheDoorBudgetUsd ?? null;
   if (profile.budgetMinUsd != null) params.set("price_min", String(Math.round(profile.budgetMinUsd)));
   if (ceiling != null) params.set("price_max", String(Math.round(ceiling)));
@@ -507,9 +509,9 @@ function basicsResult(question: typeof TYPE_QUESTION, road: { knownSummary: stri
   });
 }
 
-function choiceResult(road: { knownSummary: string[]; nextQuestions: { id?: string }[]; missingForProducts: string[] }, profile: BuyerProfile, extra: Record<string, unknown> = {}) {
+function choiceResult(road: { knownSummary: string[]; nextQuestions: { id?: string }[]; missingForProducts: string[] }, profile: BuyerProfile, fuel: Constraints["fuelType"], extra: Record<string, unknown> = {}) {
   const next = road.nextQuestions.filter((q) => q.id !== "rv_type" && q.id !== "pay_way" && q.id !== "pay_numbers").slice(0, 1);
-  const link = swipeHandoffUrl(profile);
+  const link = swipeHandoffUrl(profile, fuel);
   const choices = SWIPE_OR_CHAT_CHOICES.map((choice) => choice.id === "swipe" ? { ...choice, url: link } : choice);
   return textResult({
     ...extra,
@@ -526,17 +528,17 @@ function choiceResult(road: { knownSummary: string[]; nextQuestions: { id?: stri
     missingForProducts: road.missingForProducts,
     missingEssentials: road.missingForProducts,
     results: [],
-    guidance: SWIPE_OR_CHAT_GUIDANCE,
+    guidance: SWIPE_OR_CHAT_GUIDANCE.replace(SWIPE_URL, () => link),
   });
 }
 
 /** Type, then price, then the offer. A greeting re-offers once both basics are settled. Null means continue the interview. */
-function basicsOrOffer(profile: BuyerProfile, input: { request_kind?: string; covered_steps?: readonly string[]; declined_questions?: readonly string[] }, road: { knownSummary: string[]; nextQuestions: { id?: string }[]; missingForProducts: string[] }, extra: Record<string, unknown> = {}) {
+function basicsOrOffer(profile: BuyerProfile, input: { request_kind?: string; covered_steps?: readonly string[]; declined_questions?: readonly string[] }, road: { knownSummary: string[]; nextQuestions: { id?: string }[]; missingForProducts: string[] }, extra: Record<string, unknown> = {}, fuel?: Constraints["fuelType"]) {
   const restart = input.request_kind === "greeting";
   if (!restart && pastBasics(input)) return null;
   if (!typeKnown(profile, input)) return basicsResult(TYPE_QUESTION, road, extra);
   if (!priceKnown(profile, input)) return basicsResult(PRICE_QUESTION, road, extra);
-  return choiceResult(road, profile, extra);
+  return choiceResult(road, profile, fuel, extra);
 }
 
 function textResult(payload: unknown, isError = false, meta?: Record<string, unknown>) {
@@ -859,7 +861,7 @@ function buildMatchRvServer(): McpServer {
     {
       title: "Search and match RVs",
       description:
-        "Search nationwide US MatchRV dealer inventory (Road to the Sale step 3). Pass make (e.g. \"Tiffin\") and model (series, e.g. \"Allegro RED\", \"Phaeton\", \"Allegro Bus\", \"Allegro Open Road\", \"Wayfarer\") whenever the shopper names them. They are hard filters, and the brand is reconciled from the listing title, so mislabelled dealer records are handled. model accepts several values; exclude_makes/exclude_models drop what they ruled out. Pass fuel_type ONLY when the shopper explicitly asks for gas or diesel. \"Motorhome\" means Class A, B or C. Inputs are RV-fit facts only (type, make/model, use category, desired features, party size, tow vehicle or towed vehicle, length limit, area and radius, budget with payment method), plus covered_steps / declined_questions: the interview steps already asked or declined, by name only. Conversation-only answers (time off, who's buying, a trade-in, planned trips) are never sent. Every input is optional. This tool never asks for names, contact details, income or credit, stores nothing, and contacts no one; contacting a dealer is a separate step that needs the shopper's explicit approval. ASK, DON'T ASSUME: pass only answers the shopper actually gave, and pass every one you have on each call. For an inventory search with a type, make or model plus a location or purchase price, or a specific make and model together, call search_rvs immediately. Present the available shortlist first, then ask one optional fit question. Never imply towing or other unverified suitability. Otherwise use guided discovery. If the server asks for a specific clarification, ask just that question. Set the skip flag only when the shopper literally asks: pass shopper_requested_results_now=true with their words in shopper_words; it shows results and returns resumeQuestions. Results are a shortlist of the 3 best fits from different model lines (limit up to 10 only when the shopper asks for more); never quote a total match count or how many of a model exist. Clarify ambiguous shopper needs, confirm approved flexibility, and preserve every hard constraint. State-wide location example: Florida; city-radius example: Tampa, FL. Pass location (city like \"Fife, WA\") to hard-filter by distance — never invent local matches from FL/AZ when the shopper asked for Washington. Also accept query (short search keywords like \"travel trailer sleeps 8\", not the shopper's message), sleeps_min, radius_miles, and structured constraints (priceMaxUsd, rvTypes, sleepsMin, lengthMinFt/lengthMaxFt, fuelType, horsepowerMin, torqueMinLbFt, trailerWeightLbs, trailerTongueLbs, coachLoadedWeightLbs). Use horsepowerMin/torqueMinLbFt only when the shopper states a minimum; use horsepowerPreferred/torquePreferredLbFt for \"preferred\". A minimum is never relaxed: an unknown rating is 'needs verification', never a match, and a lower rating is excluded. Motorhome rows include fuel, hp, torqueLbFt, hitchTowRatingLbs and gcwrLbs (null = not published). When budget or tow/use-case is known, results rank by fit (budget band + hitch/tow), not by nearest/cheapest. Heavy tow (race/enclosed/heavy trailer) excludes unpublished or zero hitch and Class B/camper vans; if local lots lack three passing units, say so and widen radius rather than padding. If coverage.no_local_matches, say there is no local inventory and offer to widen radius. coverage.expanded_for_coverage means the radius was widened to find three fits. Sleeps and other specs are published facts only (dealer listing or the manufacturer's spec for that exact floorplan, with sleepsSourceUrl / *_url); null = not published. If the shopper asks to swipe, use https://matchrv.com/swipe. Ask a rough price range only when needed for guided discovery.",
+        "Search nationwide US MatchRV dealer inventory (Road to the Sale step 3). Pass make (e.g. \"Tiffin\") and model (series, e.g. \"Allegro RED\", \"Phaeton\", \"Allegro Bus\", \"Allegro Open Road\", \"Wayfarer\") whenever the shopper names them. They are hard filters, and the brand is reconciled from the listing title, so mislabelled dealer records are handled. model accepts several values; exclude_makes/exclude_models drop what they ruled out. Pass fuel_type ONLY when the shopper explicitly asks for gas or diesel. \"Motorhome\" means Class A, B or C. Inputs are RV-fit facts only (type, make/model, use category, desired features, party size, tow vehicle or towed vehicle, length limit, area and radius, budget with payment method), plus covered_steps / declined_questions: the interview steps already asked or declined, by name only. Conversation-only answers (time off, who's buying, a trade-in, planned trips) are never sent. Every input is optional. This tool never asks for names, contact details, income or credit, stores nothing, and contacts no one; contacting a dealer is a separate step that needs the shopper's explicit approval. ASK, DON'T ASSUME: pass only answers the shopper actually gave, and pass every one you have on each call. For an inventory search with a type, make or model plus a location or purchase price, or a specific make and model together, call search_rvs immediately. Present the available shortlist first, then ask one optional fit question. Never imply towing or other unverified suitability. Otherwise use guided discovery. If the server asks for a specific clarification, ask just that question. Set the skip flag only when the shopper literally asks: pass shopper_requested_results_now=true with their words in shopper_words; it shows results and returns resumeQuestions. Results are a shortlist of the 3 best fits from different model lines (limit up to 10 only when the shopper asks for more); never quote a total match count or how many of a model exist. Clarify ambiguous shopper needs, confirm approved flexibility, and preserve every hard constraint. State-wide location example: Florida; city-radius example: Tampa, FL. Pass location (city like \"Fife, WA\") to hard-filter by distance — never invent local matches from FL/AZ when the shopper asked for Washington. Also accept query (short search keywords like \"travel trailer sleeps 8\", not the shopper's message), sleeps_min, radius_miles, and structured constraints (priceMaxUsd, rvTypes, sleepsMin, lengthMinFt/lengthMaxFt, fuelType, horsepowerMin, torqueMinLbFt, trailerWeightLbs, trailerTongueLbs, coachLoadedWeightLbs). Use horsepowerMin/torqueMinLbFt only when the shopper states a minimum; use horsepowerPreferred/torquePreferredLbFt for \"preferred\". A minimum is never relaxed: an unknown rating is 'needs verification', never a match, and a lower rating is excluded. Motorhome rows include fuel, hp, torqueLbFt, hitchTowRatingLbs and gcwrLbs (null = not published). When budget or tow/use-case is known, results rank by fit (budget band + hitch/tow), not by nearest/cheapest. Heavy tow (race/enclosed/heavy trailer) excludes unpublished or zero hitch and Class B/camper vans; if local lots lack three passing units, say so and widen radius rather than padding. If coverage.no_local_matches, say there is no local inventory and offer to widen radius. coverage.expanded_for_coverage means the radius was widened to find three fits. Sleeps and other specs are published facts only (dealer listing or the manufacturer's spec for that exact floorplan, with sleepsSourceUrl / *_url); null = not published. If the shopper asks to swipe, send roadToSale.swipeUrl unchanged. For https://matchrv.com/swipe preserve type, make, explicit fuel, price_min, price_max, place and radius_miles when known. Ask a rough price range only when needed for guided discovery.",
       _meta: cardsUi,
       inputSchema: mcpSchema(searchInput),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -921,7 +923,7 @@ function buildMatchRvServer(): McpServer {
             knownProfile: profile,
             ...(waiver.rejected ? { waiverRejected: waiver.rejected } : {}),
             ...(parsedQuery.fuelMentionUnclear ? { fuelNote: "The shopper mentioned gas/diesel without a clear request. No fuel filter was applied; ask only if it matters to them." } : {}),
-          });
+          }, baseConstraints.fuelType);
           if (opening) return opening;
         }
         const scope = resolveScope(ctx, input.session_key);
@@ -1038,7 +1040,7 @@ function buildMatchRvServer(): McpServer {
           source: "MatchRV nationwide inventory snapshot",
           ...(parsedQuery.fuelMentionUnclear ? { fuelNote: "The shopper mentioned gas/diesel without a clear request. No fuel filter was applied; ask only if it matters to them." } : {}),
           roadToSale: {
-            swipeUrl: swipeHandoffUrl(profile),
+            swipeUrl: swipeHandoffUrl(profile, baseConstraints.fuelType),
             browseFirst: browse && !road.readyForProducts,
             step: (browse || road.waived) && !road.readyForProducts ? { id: "present_products", number: 3, title: "Present products that fit needs and budget" } : road.step,
             waived: road.waived,

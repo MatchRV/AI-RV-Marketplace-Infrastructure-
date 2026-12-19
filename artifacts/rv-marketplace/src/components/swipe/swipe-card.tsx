@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
 import { Heart, Info, MapPin, X } from "lucide-react";
 import { cardFacts, cardPlace, cardTitle, formatPrice, SWIPE_THRESHOLD_PX, type SwipeCard } from "@/lib/swipe-deck";
@@ -12,6 +13,8 @@ interface Props {
 
 /** One RV card. Drag right (or tap the heart) = like, left (or X) = pass; 120px threshold as in the prototype. */
 export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError }: Props) {
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const photos = [...new Set([card.photo, ...card.photos])];
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-240, 0, 240], [-12, 0, 12]);
   const likeOpacity = useTransform(x, [20, SWIPE_THRESHOLD_PX], [0, 1]);
@@ -39,7 +42,7 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError }: Props)
         onDragEnd={onDragEnd}
       >
         <div className="relative w-full bg-slate-100" style={{ aspectRatio: "4 / 3" }}>
-          <img src={card.photo} alt={title} draggable={false} className="w-full h-full object-cover pointer-events-none" onError={onPhotoError} />
+          <img src={photos[photoIndex]} referrerPolicy="no-referrer" alt={title} draggable={false} className="w-full h-full object-cover pointer-events-none" onError={() => photoIndex + 1 < photos.length ? setPhotoIndex(photoIndex + 1) : onPhotoError()} />
           <motion.span style={{ opacity: likeOpacity, color: TEAL, borderColor: TEAL }} className="absolute top-5 left-5 border-4 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 -rotate-12">LIKE</motion.span>
           <motion.span style={{ opacity: passOpacity }} className="absolute top-5 right-5 border-4 border-rose-600 text-rose-600 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 rotate-12">PASS</motion.span>
         </div>

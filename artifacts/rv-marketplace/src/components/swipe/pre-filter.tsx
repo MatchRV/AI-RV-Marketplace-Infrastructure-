@@ -5,6 +5,8 @@ import { NAVY, TEAL, LINE } from "./tokens";
 
 export interface DeckFilter {
   rvType: RvType | "";
+  makes?: string[];
+  fuelType?: "gas" | "diesel";
   priceMinUsd: number | null;
   priceMaxUsd: number | null;
   priceTargetUsd: number | null;
@@ -65,6 +67,16 @@ export function PreFilter({ initial, onStart, busy }: { initial: DeckFilter; onS
         <option value="">Any type</option>
         {(Object.keys(RV_TYPE_LABELS) as RvType[]).map((t) => <option key={t} value={t}>{RV_TYPE_LABELS[t]}</option>)}
       </select>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {f.makes?.map((make, index) => (
+          <button type="button" className="rounded-full border px-3 py-1 text-sm" key={index}
+            aria-label={`Remove ${make}`} onClick={() => setF({ ...f, makes: f.makes?.filter(m => m !== make) })}>
+            {make} ×
+          </button>
+        ))}
+        {f.fuelType && <button type="button" className="rounded-full border px-3 py-1 text-sm capitalize"
+          aria-label="Remove fuel filter" onClick={() => setF({ ...f, fuelType: undefined })}>{f.fuelType} ×</button>}
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div>
           <label className={label} style={{ color: NAVY }} htmlFor="swipe-min">Lowest price</label>
@@ -91,7 +103,7 @@ export function PreFilter({ initial, onStart, busy }: { initial: DeckFilter; onS
             value={lenMaxText} onChange={(e) => setLenMaxText(e.target.value.replace(/[^\d]/g, ""))} />
         </div>
       </div>
-      <p className="mt-1 text-xs text-slate-500">Length uses published lengths only. Diesel and brand are not filters.</p>
+      <p className="mt-1 text-xs text-slate-500">Length uses published lengths only.</p>
       <label className={`${label} mt-4`} style={{ color: NAVY }} htmlFor="swipe-place">Where are you shopping?</label>
       <input id="swipe-place" placeholder="City, or leave blank and use ZIP" className={field} style={{ border: `1px solid ${LINE}`, color: NAVY }}
         value={f.place} onChange={(e) => setF({ ...f, place: e.target.value, coords: null })} />

@@ -171,17 +171,34 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   candidates.push(...reserve.slice(0, poolSize * 2 - primaryCount));
   const cards: SwipeCard[] = [];
   let photoRejected = 0;
+  const retry: UnitMatch[] = [];
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
     if (i >= primaryCount && cards.length >= Math.min(20, poolSize)) break;
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const photos = m.unit.images.filter(deckPhoto).slice(0, 2);
+      const photos = [...new Set(m.unit.images.filter(deckPhoto))].slice(0, 2);
       for (const p of photos) if (await photoCheck(p)) return toCard(m.unit, m.distanceMiles, p);
       return null;
     }));
     for (const [index, c] of checked.entries()) {
-      if (!c) photoRejected++;
+      if (!c) {
+        photoRejected++;
+        const match = batch[index];
+        if (retry.length < 12 && match && match.unit.images.filter(deckPhoto).length > 2) retry.push(match);
+      }
       else if (i + index < primaryCount || cards.length < Math.min(20, poolSize)) cards.push(c);
+    }
+  }
+  // On a sparse result, spend at most one additional parallel batch on alternate photos.
+  if (cards.length < Math.min(20, poolSize) && retry.length) {
+    const recovered = await Promise.all(retry.map(async m => {
+      const urls = [...new Set(m.unit.images.filter(deckPhoto))].slice(2, 5);
+      const valid = await Promise.all(urls.map(url => photoCheck(url)));
+      const photo = urls.find((_, i) => valid[i]);
+      return photo ? toCard(m.unit, m.distanceMiles, photo) : null;
+    }));
+    for (const card of recovered) {
+      if (card) { cards.push(card); photoRejected--; }
     }
   }
   return {

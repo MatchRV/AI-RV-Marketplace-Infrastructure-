@@ -63,6 +63,12 @@ describe("swipe cards", () => {
     expect(deckConstraints({ makes: ["Tiffin"], fuelType: "diesel", priceMinUsd: 300000, zip: "98444", radiusMiles: 150 }))
       .toMatchObject({ makes: ["Tiffin"], fuelType: "diesel", priceMinUsd: 300000, location: { radiusMiles: 150 } });
   });
+  it("recovers a unit when only the third distinct photo works", async () => {
+    const images = ["a", "a", "b", "c"].map(k => "https://example.com/" + k + ".jpg");
+    const pool = await buildDeckPool({}, { corpus: [{ ...sample(), images }], photoCheck: async url => url.endsWith("/c.jpg") });
+    expect(pool.cards[0]?.photo).toBe(images[3]);
+    expect(pool.stats.photoRejected).toBe(0);
+  });
   it("fills a sparse deck from later units when early photos fail", async () => {
     const u = sample();
     const corpus = Array.from({ length: 8 }, (_, i) => ({ ...u, id: "unit-" + i, images: ["https://example.com/" + i + ".jpg"] }));

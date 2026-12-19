@@ -752,6 +752,27 @@ function opsForwardEmailText(i: DealerInquiry, dealerDomain: string | null, rece
   return `Forward to: ${d.name}, ${d.city} ${d.state}${site ? ` (${site})` : ""}\n\n${dealerEmailText(i, receiptUrl)}`;
 }
 
+// Owner receipts must never change dealer status or trigger a repeat dealer send.
+// Require an explicit ops address. Do not copy shopper details or receipt tokens.
+async function ownerDeliveryReceipt(i: DealerInquiry): Promise<void> {
+  if (i.status !== "delivered" || !i.delivery.dealerEmailAccepted || i.delivery.opsNotified.email) return;
+  const recipient = process.env.INQUIRY_OPS_EMAIL?.trim();
+  if (!recipient || recipient.toLowerCase() === i.delivery.authorized?.dealerEmail?.trim().toLowerCase()) {
+    console.warn("[inquiry] owner receipt unavailable", i.id);
+    return;
+  }
+  try {
+    await transport.sendEmail({
+      to: recipient,
+      subject: `[MatchRV] Dealer email accepted for inquiry ${i.id}`,
+      text: `The dealer email was accepted for inquiry ${i.id}. No forwarding is needed. Review it in the private MatchRV inbox at https://matchrv.com/ops/leads`,
+    });
+    i.delivery.opsNotified.email = true;
+  } catch {
+    console.warn("[inquiry] owner receipt email failed", i.id);
+  }
+}
+
 function deliveredDetail(dealerName: string): string {
   return `Emailed to ${dealerName}. "Delivered" means the dealership's mail server accepted it; it does not mean anyone has read or answered it yet.`;
 }
@@ -805,6 +826,7 @@ async function deliver(i: DealerInquiry, unit: CanonicalUnit, now = Date.now(), 
     }
   }
   if (i.status === "delivered") {
+    await ownerDeliveryReceipt(i);
     await transport.notifyOps({ title: "MatchRV inquiry delivered", body: `${i.id}: ${unit.title} -> ${unit.dealer.name} (${unit.dealer.city}, ${unit.dealer.state}). Delivered by email.` }).then(() => { d.opsNotified.ntfy = true; }, () => {});
     return;
   }
@@ -865,6 +887,7 @@ export async function attemptAuthorizedRetry(i: DealerInquiry, now: number, stil
       d.error = null;
       i.status = "delivered";
       i.statusDetail = deliveredDetail(i.preview.dealer.name);
+      await ownerDeliveryReceipt(i);
       await transport.notifyOps({
         title: "MatchRV inquiry delivered",
         body: `${i.id}: ${i.preview.unit.title} -> ${i.preview.dealer.name} (${i.preview.dealer.city}, ${i.preview.dealer.state}). Delivered by email.`,
@@ -926,6 +949,7 @@ export async function attemptAuthorizedRetry(i: DealerInquiry, now: number, stil
 export async function emitOpsAlert(msg: { title: string; body: string }): Promise<"sent" | "unconfigured" | "failed"> {
   const push = transport.opsPushConfigured();
   const email = transport.emailConfigured();
+  if (!email) console.warn("[ops-alert] email unconfigured");
   if (!push && !email) return "unconfigured";
   let sent = false;
   if (push) {
@@ -934,7 +958,7 @@ export async function emitOpsAlert(msg: { title: string; body: string }): Promis
   }
   if (email) {
     try { await transport.sendEmail({ to: OPS_EMAIL, subject: msg.title, text: msg.body }); sent = true; }
-    catch { /* counted below */ }
+    catch { console.warn("[ops-alert] email failed"); }
   }
   return sent ? "sent" : "failed";
 }

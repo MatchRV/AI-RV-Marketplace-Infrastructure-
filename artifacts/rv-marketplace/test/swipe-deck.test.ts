@@ -108,7 +108,7 @@ describe("see it in person inquiry", () => {
     expect(r).toMatchObject({ ok: true, inquiryId: "inq_9", status: "dry_run" });
     expect(calls.map((x) => x.url)).toEqual(["/api/inquiries", "/api/inquiries"]);
     expect(calls[0].body).toEqual({ unit_id: c.id, attribution: { client: "website", platform: "web", surface: "swipe" }, name: "Pat Shopper", email: "pat@example.com", phone: null, message: payload.message });
-    expect(calls[1].body).toEqual({ confirmation_token: "dic_x.sig", confirmed: true });
+    expect(calls[1].body).toEqual({ confirmation_token: "dic_x.sig", confirmed: true, attribution: { client: "website", platform: "web", surface: "swipe" } });
   });
 });
 

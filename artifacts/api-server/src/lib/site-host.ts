@@ -12,8 +12,9 @@
 
 export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
+export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
 
-export type HostKind = "consumer" | "dealer" | "local";
+export type HostKind = "consumer" | "dealer" | "tiffin" | "local";
 export type SiteSurface = "consumer" | "dealer";
 
 const DEALER_PATHS = new Set([
@@ -46,6 +47,7 @@ export function stripHostname(hostname: string): string {
 export function classifyHost(hostname: string): HostKind {
   const host = stripHostname(hostname);
   if (host === "dealer.matchrv.com" || host === "dealer.localhost" || host === "dealer.matchrv.local") return "dealer";
+  if (host === "tiffin.matchrv.com" || host === "tiffin.localhost" || host === "tiffin.matchrv.local") return "tiffin";
   if (host === "matchrv.com" || host === "www.matchrv.com" || host === "matchrv.local") return "consumer";
   return "local";
 }
@@ -53,7 +55,7 @@ export function classifyHost(hostname: string): HostKind {
 /** Public names that should 301 migrated pages. Preview hosts do not. */
 export function crossHostRedirectsEnabled(hostname: string): boolean {
   const host = stripHostname(hostname);
-  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com";
+  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com" || host === "tiffin.matchrv.com";
 }
 
 export function normalizePath(path: string): string {
@@ -98,6 +100,20 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   const destPath = alias ?? normalized;
   const owner = pathOwner(destPath);
   const q = search && !search.startsWith("?") ? `?${search}` : search;
+
+  // The Tiffin shopper lives at the subdomain root. The old /tiffin path
+  // keeps its query so ?view=swipe still opens the swipe deck.
+  if (normalized === "/tiffin") {
+    if (kind === "tiffin") return `/${q}`;
+    return `${TIFFIN_ORIGIN}/${q}`;
+  }
+  if (kind === "tiffin") {
+    // Listing pages stay long enough for the inquiry form. The listing handler
+    // sends non-Tiffin units to matchrv.com. Compare is guest-local and stays here.
+    if (normalized === "/" || normalized === "/compare" || normalized.startsWith("/listing/")) return null;
+    if (owner === "dealer") return `${DEALER_ORIGIN}${destPath}${q}`;
+    return `${CONSUMER_ORIGIN}${destPath}${q}`;
+  }
 
   if (owner === "both-home" || owner === "shared") {
     if (alias && kind !== "dealer") return `${DEALER_ORIGIN}${destPath}${q}`;

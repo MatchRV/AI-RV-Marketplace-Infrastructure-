@@ -105,6 +105,14 @@ export function cleanReferrerHost(raw: unknown): string | null {
 }
 
 /** Landing page: path only, ids collapsed, no query string. */
+const SOURCE_HOSTS = new Set(["matchrv.com", "www.matchrv.com", "tiffin.matchrv.com", "dealer.matchrv.com"]);
+
+export function cleanSourceHost(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const host = raw.trim().toLowerCase().replace(/\.$/, "");
+  return SOURCE_HOSTS.has(host) ? host : null;
+}
+
 export function cleanLandingPath(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   let path = raw.trim();
@@ -197,6 +205,8 @@ export interface CleanAttribution {
   utm_content: string | null;
   referrer_host: string | null;
   landing_page: string | null;
+  /** Public host the inquiry was sent from, e.g. tiffin.matchrv.com. */
+  source_host: string | null;
   session_id: string | null;
   device_id: string | null;
   anonymous_id: string | null;
@@ -207,7 +217,7 @@ export function emptyAttribution(): CleanAttribution {
   return {
     declared_source: null, platform: null, app_version: null, surface: null, campaign: null,
     utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null,
-    referrer_host: null, landing_page: null, session_id: null, device_id: null, anonymous_id: null, journey: null,
+    referrer_host: null, landing_page: null, source_host: null, session_id: null, device_id: null, anonymous_id: null, journey: null,
   };
 }
 
@@ -233,6 +243,7 @@ export function cleanAttributionObject(raw: unknown): CleanAttribution {
     out.utm_content = cleanTag(a.utm_content);
     out.referrer_host = cleanReferrerHost(a.referrer);
     out.landing_page = cleanLandingPath(a.landing_page);
+    out.source_host = cleanSourceHost(a.source_host);
     out.session_id = cleanId(a.session_id);
     out.device_id = cleanId(a.device_id);
     out.anonymous_id = cleanId(a.anonymous_id);

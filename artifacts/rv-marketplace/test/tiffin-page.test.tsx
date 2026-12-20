@@ -40,6 +40,7 @@ describe("Tiffin Ritual page", () => {
     expect(html).not.toContain("#F3EEE4");
     expect(html).not.toContain("#1C2B22");
     expect(html).not.toContain("tiffin-og");
+    expect(html).toContain('href="/tiffin?view=swipe"');
   });
 
   it("sends locked Tiffin make, series, and year on the catalog query", () => {

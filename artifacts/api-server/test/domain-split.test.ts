@@ -72,6 +72,23 @@ describe("host migration targets", () => {
     expect(migrationTarget("localhost", "/lotai", "")).toBeNull();
     expect(migrationTarget("127.0.0.1", "/shop", "")).toBeNull();
   });
+
+  it("moves the Tiffin shopper to tiffin.matchrv.com and keeps matchrv.com pages off that host", () => {
+    expect(migrationTarget("matchrv.com", "/tiffin", "?view=swipe")).toBe("https://tiffin.matchrv.com/?view=swipe");
+    expect(migrationTarget("www.matchrv.com", "/tiffin", "")).toBe("https://tiffin.matchrv.com/");
+    expect(migrationTarget("dealer.matchrv.com", "/tiffin", "")).toBe("https://tiffin.matchrv.com/");
+    expect(migrationTarget("tiffin.matchrv.com", "/", "?view=swipe")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/tiffin", "?view=swipe")).toBe("/?view=swipe");
+    expect(migrationTarget("tiffin.matchrv.com", "/shop", "?make=Tiffin")).toBe("https://matchrv.com/shop?make=Tiffin");
+    expect(migrationTarget("tiffin.matchrv.com", "/listing/vin:TESTVIN123456789", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/compare", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/mcp", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/api/swipe/tiffin", "")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/shop", "")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/", "")).toBeNull();
+    expect(migrationTarget("dealer.matchrv.com", "/", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.local", "/shop", "")).toBeNull();
+  });
 });
 
 describe("separate sitemaps", () => {
@@ -140,6 +157,55 @@ describe("production host redirects", () => {
     expect(consumer).toContain("https://matchrv.com/shop");
     expect(consumer).toContain("https://matchrv.com/travel-trailers-for-sale");
     expect(consumer).not.toContain("dealer.matchrv.com");
+    expect(consumer).not.toContain("/tiffin");
+  });
+
+  it("301s matchrv.com/tiffin to the subdomain and does not index the rest of MatchRV there", async () => {
+    const moved = await hit("/tiffin?view=swipe", "matchrv.com");
+    expect(moved.status).toBe(301);
+    expect(moved.location).toBe("https://tiffin.matchrv.com/?view=swipe");
+
+    const shop = await hit("/shop", "tiffin.matchrv.com");
+    expect(shop.status).toBe(301);
+    expect(shop.location).toBe("https://matchrv.com/shop");
+
+    const compare = await hit("/compare", "tiffin.matchrv.com");
+    expect(compare.status).not.toBe(301);
+
+    const apexShop = await hit("/shop", "matchrv.com");
+    expect(apexShop.status).not.toBe(301);
+
+    const mcp = await hit("/mcp", "tiffin.matchrv.com");
+    expect(mcp.status).not.toBe(301);
+    expect(mcp.location).toBeUndefined();
+
+    const robots = await new Promise<string>((resolve, reject) => {
+      http.get({ hostname: "127.0.0.1", port, path: "/robots.txt", headers: { Host: "tiffin.matchrv.com" } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      }).on("error", reject);
+    });
+    expect(robots).toContain("Sitemap: https://tiffin.matchrv.com/sitemap.xml");
+
+    const apexRobots = await new Promise<string>((resolve, reject) => {
+      http.get({ hostname: "127.0.0.1", port, path: "/robots.txt", headers: { Host: "matchrv.com" } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      }).on("error", reject);
+    });
+    expect(apexRobots).toContain("Sitemap: https://matchrv.com/sitemap.xml");
+
+    const sitemap = await new Promise<string>((resolve, reject) => {
+      http.get({ hostname: "127.0.0.1", port, path: "/sitemaps/core.xml", headers: { Host: "tiffin.matchrv.com" } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      }).on("error", reject);
+    });
+    expect(sitemap).toContain("https://tiffin.matchrv.com/");
+    expect(sitemap).not.toContain("https://matchrv.com/shop");
   });
 
   it("serves /rvs directory HTML, /rvs.md Markdown, and /api/hubs/summary on apex while 301ing /rvs off dealer host", async () => {

@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
+import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
+import { saveSearchNow, stashPendingSearch, takePendingSearch } from "@/lib/pending-search";
+import { useAppAuth } from "@/contexts/auth-context";
 import {
   DECK_LIMIT,
   NATIONWIDE_RADIUS_MILES,
@@ -69,7 +72,7 @@ interface CatalogResponse {
 }
 
 export interface ShopExplorerProps {
-  basePath: "/shop" | "/discover" | "/tiffin";
+  basePath: "/shop" | "/discover" | "/tiffin" | "/";
   defaultView: ShopView;
   heading?: string;
   subheading?: string;
@@ -163,6 +166,48 @@ export function ShopExplorer({
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
   const search = useSafeSearch();
+  const { isAuthenticated, login } = useAppAuth();
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCompareIds(loadCompare().map((item) => item.id));
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const pending = takePendingSearch();
+    if (!pending) return;
+    void saveSearchNow(pending).then((result) => {
+      if (!result.ok) stashPendingSearch(pending);
+      setSaveNote(result.ok ? "Search saved." : result.status === 503 ? "Sign-in is not available on this deployment, so the search was not saved." : "Could not save that search.");
+    });
+  }, [isAuthenticated]);
+
+  const onCompare = (card: SwipeCard) => {
+    const result = toggleCompare(compareItemFromCard(card));
+    setCompareIds(result.items.map((item) => item.id));
+    if (result.full) setSaveNote("Compare holds 4 RVs. Remove one to add another.");
+  };
+
+  const onSaveSearch = () => {
+    const pending = { name: lockedMake ? `${lockedMake} search` : "Saved search", filters: { ...filters } };
+    if (!isAuthenticated) {
+      const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+      const clerkReady = typeof clerkKey === "string" && /^pk_(test|live)_/.test(clerkKey) && !clerkKey.includes("placeholder");
+      if (!clerkReady) {
+        setSaveNote("Saving a search needs an account. Sign-in is not configured on this site, so the search was not saved.");
+        return;
+      }
+      stashPendingSearch(pending);
+      login();
+      setSaveNote("Sign in to save this search. It will be saved after you sign in.");
+      return;
+    }
+    void saveSearchNow(pending).then((result) => {
+      setSaveNote(result.ok ? "Search saved." : result.status === 503 || result.status === 401 ? "Sign in to save this search." : "Could not save that search.");
+    });
+  };
 
   const filters = useMemo(() => {
     const parsed = parseShopSearch(search, defaultView);
@@ -991,14 +1036,24 @@ export function ShopExplorer({
                           >
                             Quick details &amp; dealer
                           </button>
-                          <Link
-                            href={listingHref}
-                            onClick={handleOpenFullListing}
-                            data-testid="card-full-page"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3B5C1] hover:text-[#EAF2F5]"
-                          >
-                            Full page <ExternalLink className="w-3 h-3" />
-                          </Link>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              data-testid="card-compare"
+                              onClick={() => onCompare(card)}
+                              className="text-xs font-bold text-[#EAF2F5] hover:text-[#2DE2D2]"
+                            >
+                              {compareIds.includes(card.id) ? "In compare" : "Compare"}
+                            </button>
+                            <Link
+                              href={listingHref}
+                              onClick={handleOpenFullListing}
+                              data-testid="card-full-page"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3B5C1] hover:text-[#EAF2F5]"
+                            >
+                              Full page <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          </div>
                         </div>
                       </li>
                     );
@@ -1079,14 +1134,19 @@ export function ShopExplorer({
 
                 <div className="mt-4 flex items-center justify-between text-xs text-[#A3B5C1] px-1">
                   <span>Use ← Pass · → Like</span>
-                  <Link
-                    href={`/listing/${encodeURI(publicListingId(deck.current.id))}`}
-                    onClick={handleOpenFullListing}
-                    data-testid="swipe-full-page"
-                    className="inline-flex items-center gap-1 font-semibold text-[#8FF5EA] hover:text-[#2DE2D2]"
-                  >
-                    Open full listing <ExternalLink className="w-3 h-3" />
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    <button type="button" data-testid="swipe-compare" onClick={() => onCompare(deck.current!)} className="font-semibold text-[#EAF2F5] hover:text-[#2DE2D2]">
+                      {compareIds.includes(deck.current.id) ? "In compare" : "Compare"}
+                    </button>
+                    <Link
+                      href={`/listing/${encodeURI(publicListingId(deck.current.id))}`}
+                      onClick={handleOpenFullListing}
+                      data-testid="swipe-full-page"
+                      className="inline-flex items-center gap-1 font-semibold text-[#8FF5EA] hover:text-[#2DE2D2]"
+                    >
+                      Open full listing <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             )}
@@ -1158,6 +1218,18 @@ export function ShopExplorer({
               </div>
             )}
           </div>
+        )}
+      </div>
+
+      {saveNote && <p className="mt-4 text-sm text-[#8FF5EA]" data-testid="save-search-note">{saveNote}</p>}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="button" data-testid="save-search" onClick={onSaveSearch} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
+          Save this search
+        </button>
+        {compareIds.length > 0 && (
+          <Link href="/compare" data-testid="open-compare" className="rounded-xl bg-[#2DE2D2] px-4 py-2 text-sm font-bold text-[#040B12]">
+            Compare {compareIds.length}
+          </Link>
         )}
       </div>
 

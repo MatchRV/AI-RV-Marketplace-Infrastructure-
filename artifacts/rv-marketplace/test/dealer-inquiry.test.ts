@@ -24,7 +24,7 @@ describe("listing page Contact Dealer → /api/inquiries", () => {
     expect(r).toEqual({ ok: true, inquiryId: "inq_1", status: "queued_for_matchrv", statusDetail: "Queued" });
     expect(f.calls.map((c) => c.url)).toEqual(["/api/inquiries", "/api/inquiries"]);
     expect(f.calls[0].body).toEqual({ unit_id: input.unitId, name: "Pat Shopper", email: "pat@example.com", phone: null, message: "Is this still available?", attribution: { client: "website", platform: "web" } });
-    expect(f.calls[1].body).toEqual({ confirmation_token: "dic_abc.sig", confirmed: true });
+    expect(f.calls[1].body).toEqual({ confirmation_token: "dic_abc.sig", confirmed: true, attribution: { client: "website", platform: "web" } });
     expect(f.calls.some((c) => c.url.includes("/api/leads"))).toBe(false);
   });
 
@@ -82,7 +82,7 @@ describe("lead attribution on the inquiry", () => {
     await sendDealerInquiry({ ...input, surface: "unit_detail" }, "/", f.impl, { client: "website", platform: "web", surface: "unit_detail", utm_source: "google", session_id: "1732000000000-abc1234" });
     expect(f.calls[0].body.attribution).toEqual({ client: "website", platform: "web", surface: "unit_detail", utm_source: "google", session_id: "1732000000000-abc1234" });
     expect(JSON.stringify(f.calls[0].body.attribution)).not.toContain("pat@example.com");
-    expect(f.calls[1].body).toEqual({ confirmation_token: "dic_abc.sig", confirmed: true });
+    expect(f.calls[1].body).toEqual({ confirmation_token: "dic_abc.sig", confirmed: true, attribution: { client: "website", platform: "web", surface: "unit_detail", utm_source: "google", session_id: "1732000000000-abc1234" } });
     const g = fakeFetch([{ status: 400, body: { error: "invalid_contact" } }]);
     await sendDealerInquiry(input, "/", g.impl, null);
     expect(g.calls[0].body).not.toHaveProperty("attribution");
@@ -92,5 +92,10 @@ describe("lead attribution on the inquiry", () => {
     expect(landingFrom("https://matchrv.com/listing/abc?utm_source=Google&utm_medium=cpc&utm_campaign=has%20space&email=a@b.co", "https://www.facebook.com/some/path?x=1"))
       .toEqual({ utm_source: "google", utm_medium: "cpc", landing_page: "/listing/abc", referrer: "www.facebook.com" });
     expect(landingFrom("https://matchrv.com/", "https://matchrv.com/other")).toEqual({ landing_page: "/" });
+    expect(landingFrom("https://tiffin.matchrv.com/?utm_source=newsletter&utm_medium=email", "")).toEqual({
+      utm_source: "newsletter",
+      utm_medium: "email",
+      landing_page: "/",
+    });
   });
 });

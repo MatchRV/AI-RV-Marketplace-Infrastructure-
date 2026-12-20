@@ -4,6 +4,7 @@ import { Layers, LayoutGrid } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { ShopExplorer } from "@/components/shop-explorer";
+import { tiffinBasePath } from "@/lib/site-host";
 
 const BASE = import.meta.env.BASE_URL || "/";
 
@@ -61,6 +62,8 @@ export function Tiffin() {
   const seriesOptions = summary?.series?.length
     ? summary.series.map((row) => row.name)
     : TIFFIN_SERIES;
+  const basePath = tiffinBasePath();
+  const swipeHref = basePath === "/" ? "/?view=swipe" : "/tiffin?view=swipe";
 
   const countLabel =
     summary != null
@@ -74,7 +77,7 @@ export function Tiffin() {
       <SEO
         title={TIFFIN_TITLE}
         description={TIFFIN_DESCRIPTION}
-        canonical="https://matchrv.com/tiffin"
+        canonical="https://tiffin.matchrv.com/"
         ogImage="/home-assets/hero-night.webp"
       />
 
@@ -102,7 +105,7 @@ export function Tiffin() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              href="/tiffin?view=swipe"
+              href={swipeHref}
               onClick={() => {
                 if (typeof document !== "undefined") {
                   document.getElementById("tiffin-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -113,7 +116,7 @@ export function Tiffin() {
               <Layers className="w-4 h-4" /> Start swiping
             </Link>
             <Link
-              href="/tiffin"
+              href={basePath}
               onClick={() => {
                 if (typeof document !== "undefined") {
                   document.getElementById("tiffin-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -128,7 +131,7 @@ export function Tiffin() {
       </section>
 
       <ShopExplorer
-        basePath="/tiffin"
+        basePath={basePath}
         defaultView="grid"
         sectionId="tiffin-explorer"
         heading="Shop Tiffin motorhomes"

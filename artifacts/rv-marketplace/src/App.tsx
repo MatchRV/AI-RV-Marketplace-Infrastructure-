@@ -80,6 +80,7 @@ const RvPreApproval = lazy(() => import("@/pages/rv-financing/rv-pre-approval-be
 const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financing").then(m => ({ default: m.UsedRvFinancing })));
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
 const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
+const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -197,10 +198,13 @@ function ExternalRedirect({ href }: { href: string }) {
   return <div className="min-h-screen" aria-busy="true" />;
 }
 
-/** Apex `/` is the shopper home. dealer.matchrv.com `/` keeps DealerHome. */
+/** Apex `/` is the shopper home. dealer.matchrv.com `/` keeps DealerHome. tiffin.matchrv.com `/` is the Tiffin shopper. */
 function HomeSwitch() {
   if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "dealer") {
     return <DealerHome />;
+  }
+  if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "tiffin") {
+    return <Tiffin />;
   }
   return <Home />;
 }
@@ -234,6 +238,7 @@ function AppRouter() {
       <Route path="/shop" component={Shop} />
       <Route path="/swipe" component={Swipe} />
       <Route path="/tiffin" component={Tiffin} />
+      <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />
       {/* The ChatGPT advertising page was retired; old links land on the page that replaced it. */}

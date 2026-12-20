@@ -16,6 +16,8 @@ import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
 import { unitWithLeadPhotos } from "./lib/photo-look";
+import { unitMakeModel } from "@workspace/agent-core";
+import { isMotorhomeUnit } from "./services/swipe-deck";
 import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-seo";
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
@@ -28,6 +30,7 @@ import {
   renderHubSitemap,
 } from "./lib/sitemap";
 import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
+import type { SitemapSite } from "./lib/sitemap-core-urls";
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
@@ -78,6 +81,7 @@ const BROWSER_ORIGINS = new Set([
   "https://matchrv.com",
   "https://www.matchrv.com",
   "https://dealer.matchrv.com",
+  "https://tiffin.matchrv.com",
 ]);
 app.use(cors({
   credentials: true,
@@ -86,7 +90,7 @@ app.use(cors({
       callback(null, true);
       return;
     }
-    if (BROWSER_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|matchrv\.local|dealer\.matchrv\.local)(:\d+)?$/.test(origin)) {
+    if (BROWSER_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|matchrv\.local|dealer\.matchrv\.local|tiffin\.localhost|tiffin\.matchrv\.local)(:\d+)?$/.test(origin)) {
       callback(null, true);
       return;
     }
@@ -129,7 +133,8 @@ app.get(["/advertising", "/advertising/"], (req: Request, res: Response) => {
 // llms.txt names the live listings total. Registered before express.static so
 // the built file's placeholder is not served as-is.
 app.get("/robots.txt", (req: Request, res: Response) => {
-  const origin = classifyHost(req.hostname) === "dealer" ? "https://dealer.matchrv.com" : "https://matchrv.com";
+  const hostKind = classifyHost(req.hostname);
+  const origin = hostKind === "dealer" ? "https://dealer.matchrv.com" : hostKind === "tiffin" ? "https://tiffin.matchrv.com" : "https://matchrv.com";
   const body = `User-agent: GPTBot
 Allow: /
 
@@ -318,6 +323,16 @@ function requestSite(req: Request): SiteSurface {
   return classifyHost(req.hostname) === "dealer" ? "dealer" : "consumer";
 }
 
+function requestSitemapSite(req: Request): SitemapSite {
+  const kind = classifyHost(req.hostname);
+  if (kind === "dealer" || kind === "tiffin") return kind;
+  return "consumer";
+}
+
+function isTiffinHost(req: Request): boolean {
+  return classifyHost(req.hostname) === "tiffin";
+}
+
 function requestSearch(req: Request): string {
   return req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
 }
@@ -423,7 +438,7 @@ function buyerAppShell(): string {
 if (existsSync(buyerAppIndex)) {
   app.get("/", (req: Request, res: Response, next: NextFunction) => {
     const mode = consumerHomeMode();
-    if (mode === "site" || requestSite(req) !== "consumer") {
+    if (mode === "site" || requestSite(req) !== "consumer" || isTiffinHost(req)) {
       next();
       return;
     }
@@ -475,7 +490,7 @@ if (existsSync(buyerAppIndex)) {
 app.get("/sitemap.xml", (req: Request, res: Response) => {
   try {
     res.setHeader("Vary", "Host");
-    res.type("application/xml").send(renderSitemapIndex(requestSite(req)));
+    res.type("application/xml").send(renderSitemapIndex(requestSitemapSite(req)));
   } catch (err) {
     console.error("[sitemap] index failed:", err);
     res.status(503).type("text/plain").send("sitemap unavailable");
@@ -483,10 +498,10 @@ app.get("/sitemap.xml", (req: Request, res: Response) => {
 });
 app.get("/sitemaps/core.xml", (req: Request, res: Response) => {
   res.setHeader("Vary", "Host");
-  res.type("application/xml").send(renderCoreSitemap(requestSite(req)));
+  res.type("application/xml").send(renderCoreSitemap(requestSitemapSite(req)));
 });
 app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
-  if (requestSite(req) === "dealer") {
+  if (requestSitemapSite(req) !== "consumer") {
     res.status(404).type("text/plain").send("sitemap page not found");
     return;
   }
@@ -505,7 +520,7 @@ app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
 });
 
 app.get("/sitemaps/hubs.xml", (req: Request, res: Response) => {
-  if (requestSite(req) === "dealer") {
+  if (requestSitemapSite(req) !== "consumer") {
     res.status(404).type("text/plain").send("sitemap page not found");
     return;
   }
@@ -712,18 +727,20 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       res.status(status).type("html").send(body);
     };
 
-    const prerenderedName = prerenderFileFor(req.path, requestSite(req));
+    const tiffinRoot = isTiffinHost(req) && req.path === "/";
+    const prerenderedName = tiffinRoot ? "tiffin" : prerenderFileFor(req.path, requestSite(req));
     if (prerenderedName) {
       const prerenderedPath = resolvePath(webDist, "..", "prerender", `${prerenderedName}.html`);
       if (existsSync(prerenderedPath)) {
         const prerendered = readFileSync(prerenderedPath, "utf-8");
-        await sendPage(req.path === TIFFIN_PATH ? renderTiffinPage(prerendered) : prerendered);
+        await sendPage(tiffinRoot || req.path === TIFFIN_PATH ? renderTiffinPage(prerendered, tiffinRoot ? "/" : "/tiffin") : prerendered);
         return;
       }
     }
 
-    if (req.path === TIFFIN_PATH && requestSite(req) === "consumer") {
-      await sendPage(renderTiffinPage(demo ? indexHtml : shellTemplate));
+    // Local hosts still serve /tiffin. Production matchrv.com/tiffin 301s to the subdomain before this handler.
+    if (tiffinRoot || (req.path === TIFFIN_PATH && requestSite(req) === "consumer" && !isTiffinHost(req))) {
+      await sendPage(renderTiffinPage(demo ? indexHtml : shellTemplate, tiffinRoot ? "/" : "/tiffin"));
       return;
     }
     // MAT-32: inject unit-specific title/meta/JSON-LD/summary for /listing/:id
@@ -745,6 +762,19 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       if (decision.redirect) {
         res.redirect(301, decision.redirect);
         return;
+      }
+      if (isTiffinHost(req)) {
+        let tiffinUnit = false;
+        try {
+          const candidate = decision.unitId ? getInventory().byId.get(decision.unitId) : null;
+          tiffinUnit = Boolean(candidate && unitMakeModel(candidate).brand === "Tiffin" && isMotorhomeUnit(candidate));
+        } catch (err) {
+          console.warn("[tiffin] listing scope unavailable:", err);
+        }
+        if (!tiffinUnit) {
+          res.redirect(301, `https://matchrv.com${req.path}${requestSearch(req)}`);
+          return;
+        }
       }
       let unit = null;
       if (decision.unitId) {

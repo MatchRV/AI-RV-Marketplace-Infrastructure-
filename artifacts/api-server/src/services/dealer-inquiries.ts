@@ -48,7 +48,7 @@ import { recordInquiryOutcome } from "./product-analytics";
 import { DELIVERY_RETRY_BACKOFF_MS } from "./inquiry-safety-policy";
 import { dataDir, writeFileAtomic } from "./atomic-file";
 import { boundClientId, inquiryAttribution, recordAttributionEvent, type AttributionContext, type InquiryAttribution } from "./attribution";
-import { compactAttribution, expandCompactAttribution, overlayAttribution, type CleanAttribution, type LeadRequestContext } from "./lead-attribution";
+import { cleanSourceHost, compactAttribution, expandCompactAttribution, overlayAttribution, type CleanAttribution, type LeadRequestContext } from "./lead-attribution";
 import { buildReceiptUrl, mintReceiptToken, recordDuplicateInquiry, recordLeadFromInquiry, syncInquiryDelivery } from "./lead-store";
 import { leadTrackingEnabled, receiptLinksInEmailEnabled } from "./lead-tracking-config";
 import { reportOffsiteGenerateLead } from "./ga4-measurement-protocol";
@@ -174,6 +174,10 @@ export interface DealerInquiry {
   fit?: ShopperFit;
   /** Which integration this lead came through. Ops and reports only; never in PublicInquiry, dealer email or ntfy. */
   attribution?: InquiryAttribution;
+  /** Public host the shopper used, stored even when lead tracking is off. */
+  sourceHost?: string;
+  /** Campaign tags from the inquiry, stored even when lead tracking is off. */
+  leadSource?: { utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_term: string | null; utm_content: string | null; landing_page: string | null };
 }
 
 export interface InquiryTransport {
@@ -298,6 +302,10 @@ interface TokenPayload {
   c?: string;
   /** Lead attribution given at prepare time (LEAD_TRACKING_ENABLED only). Whitelisted values, no contact details. */
   a?: Partial<CleanAttribution>;
+  /** Public host the preview was prepared on, kept even when lead tracking is off. */
+  h?: string;
+  /** UTM and landing path from the preview, kept even when lead tracking is off. */
+  s?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string; utm_content?: string; landing_page?: string };
 }
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
 const sign = (body: string) => createHmac("sha256", signingSecret()).update(body).digest("base64url");
@@ -349,7 +357,7 @@ export function prepareInquiry(
   input: { name?: string; email?: string | null; phone?: string | null; message?: string; fit?: unknown; paymentEstimate?: unknown },
   now = Date.now(),
   /** Bind the preview to a verified client. Omitted or null: an unkeyed caller. */
-  binding: { clientId?: string | null; leadAttribution?: CleanAttribution | null } = {},
+  binding: { clientId?: string | null; leadAttribution?: CleanAttribution | null; sourceHost?: string | null; leadSource?: CleanAttribution | null } = {},
 ):
   | { ok: true; preview: InquiryPreview; confirmationToken: string; expiresAt: string; fit?: ShopperFit }
   | { ok: false; errors: ValidationError[] } {
@@ -358,10 +366,24 @@ export function prepareInquiry(
   const fit = sanitizeFit(input.fit);
   const pe = cleanPaymentEstimate(input.paymentEstimate);
   const leadAttr = leadTrackingEnabled() && binding.leadAttribution ? compactAttribution(binding.leadAttribution) : null;
-  const payload: TokenPayload = { u: unit.id, n: v.contact.name, e: v.contact.email, p: v.contact.phone, m: v.message, ...(pe ? { pe } : {}), exp: now + TOKEN_TTL_MS, nonce: randomBytes(9).toString("base64url"), ...(fit ? { f: fit } : {}), ...(binding.clientId ? { c: binding.clientId } : {}), ...(leadAttr ? { a: leadAttr } : {}) };
+  const sourceHost = binding.sourceHost || null;
+  const leadSource = compactLeadSource(binding.leadSource ?? binding.leadAttribution ?? null);
+  const payload: TokenPayload = { u: unit.id, n: v.contact.name, e: v.contact.email, p: v.contact.phone, m: v.message, ...(pe ? { pe } : {}), exp: now + TOKEN_TTL_MS, nonce: randomBytes(9).toString("base64url"), ...(fit ? { f: fit } : {}), ...(binding.clientId ? { c: binding.clientId } : {}), ...(leadAttr ? { a: leadAttr } : {}), ...(sourceHost ? { h: sourceHost } : {}), ...(leadSource ? { s: leadSource } : {}) };
   const body = b64(JSON.stringify(payload));
   return { ok: true, preview: buildPreview(unit, v.contact, v.message, pe), confirmationToken: `dic_${body}.${sign(body)}`, expiresAt: new Date(payload.exp).toISOString(), ...(fit ? { fit } : {}) };
 
+}
+
+function compactLeadSource(a: CleanAttribution | null): TokenPayload["s"] | null {
+  if (!a) return null;
+  const out: NonNullable<TokenPayload["s"]> = {};
+  if (a.utm_source) out.utm_source = a.utm_source;
+  if (a.utm_medium) out.utm_medium = a.utm_medium;
+  if (a.utm_campaign) out.utm_campaign = a.utm_campaign;
+  if (a.utm_term) out.utm_term = a.utm_term;
+  if (a.utm_content) out.utm_content = a.utm_content;
+  if (a.landing_page) out.landing_page = a.landing_page;
+  return Object.keys(out).length ? out : null;
 }
 
 function verifyToken(token: string, now = Date.now()): { ok: true; payload: TokenPayload } | { ok: false; code: "invalid_token" | "expired_token" } {
@@ -504,6 +526,8 @@ interface SendArgs {
   now?: number;
   /** Lead tracking context for this request (headers, attribution). Ignored unless LEAD_TRACKING_ENABLED. */
   leadContext?: LeadRequestContext | null;
+  /** matchrv.com or tiffin.matchrv.com. Recorded on the inquiry itself. */
+  sourceHost?: string | null;
 }
 
 /** Sends that have passed every check and are being delivered, by preview nonce. */
@@ -609,6 +633,8 @@ async function performSend(args: SendArgs, p: TokenPayload, now: number, durable
     dealerReply: null,
     ...(fit ? { fit } : {}),
     ...(args.attribution ? { attribution: inquiryAttribution(args.attribution, unit.id, now) } : {}),
+    ...((cleanSourceHost(args.sourceHost) || cleanSourceHost(p.h)) ? { sourceHost: cleanSourceHost(args.sourceHost) || cleanSourceHost(p.h)! } : {}),
+    ...(p.s ? { leadSource: { utm_source: p.s.utm_source ?? null, utm_medium: p.s.utm_medium ?? null, utm_campaign: p.s.utm_campaign ?? null, utm_term: p.s.utm_term ?? null, utm_content: p.s.utm_content ?? null, landing_page: p.s.landing_page ?? null } } : {}),
   };
   // Duplicate guard: same contact + unit within 24h returns a duplicate notice instead of resending.
   let receipt: { token: string; hash: string } | null = null;

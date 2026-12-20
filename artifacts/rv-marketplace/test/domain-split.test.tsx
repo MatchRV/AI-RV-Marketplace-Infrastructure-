@@ -33,6 +33,10 @@ describe("consumer and dealer host routing", () => {
     expect(migrationTarget("dealer.matchrv.com", "/dealers", "")).toBeNull();
     expect(migrationTarget("matchrv.com", "/dealers", "")).toBe("https://dealer.matchrv.com/dealers");
     expect(migrationTarget("dealer.matchrv.local", "/", "")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/tiffin", "?view=swipe")).toBe("https://tiffin.matchrv.com/?view=swipe");
+    expect(migrationTarget("tiffin.matchrv.com", "/shop", "")).toBe("https://matchrv.com/shop");
+    expect(migrationTarget("tiffin.matchrv.com", "/", "?view=swipe")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/", "")).toBeNull();
   });
 
   it("renders a shopper homepage with interactive app sneak peek, live-count placeholder, and subtle footer-only dealer link", () => {

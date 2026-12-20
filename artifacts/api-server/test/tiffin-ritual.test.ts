@@ -5,7 +5,7 @@ import { unitMakeModel } from "@workspace/agent-core";
 import { isMotorhomeUnit, queryEligibleCatalog, tiffinCatalogSummary, deckEligible } from "../src/services/swipe-deck";
 import { getScreenedInventory } from "../src/services/screened-inventory";
 import { renderTiffinPage, TIFFIN_CANONICAL, TIFFIN_DESCRIPTION, TIFFIN_TITLE } from "../src/lib/tiffin-seo";
-import { CORE_SITEMAP_URLS } from "../src/lib/sitemap-core-urls";
+import { CORE_SITEMAP_URLS, TIFFIN_CORE_URLS } from "../src/lib/sitemap-core-urls";
 import swipeRouter from "../src/routes/swipe";
 
 describe("Tiffin Ritual catalog", () => {
@@ -99,12 +99,14 @@ describe("Tiffin page SEO", () => {
     expect(html).toContain(`<title>${TIFFIN_TITLE}</title>`);
     expect(html).toContain(TIFFIN_DESCRIPTION);
     expect(html).toContain(`rel="canonical" href="${TIFFIN_CANONICAL}"`);
-    expect(html).toContain('property="og:image" content="https://matchrv.com/home-assets/hero-night.webp"');
+    expect(html).toContain('property="og:url" content="https://tiffin.matchrv.com/"');
+    expect(html).toContain('property="og:image" content="https://tiffin.matchrv.com/home-assets/hero-night.webp"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).not.toMatch(/noindex/i);
     expect(html).not.toContain("129,000");
     expect(html).not.toMatch(/Discount RV/i);
     expect(html).toMatch(/Tiffin motorhomes from dealer listings|Live Tiffin count is unavailable/);
-    expect(CORE_SITEMAP_URLS).toContain("https://matchrv.com/tiffin");
+    expect(CORE_SITEMAP_URLS).not.toContain("https://matchrv.com/tiffin");
+    expect(TIFFIN_CORE_URLS).toEqual(["https://tiffin.matchrv.com/"]);
   });
 });

@@ -1,4 +1,5 @@
-import { runSearch, type CanonicalUnit, type Constraints, type Fact } from "@workspace/agent-core";
+import { orderListingPhotos, runSearch, type CanonicalUnit, type Constraints, type Fact } from "@workspace/agent-core";
+import { orderListingPhotosVisually } from "../lib/photo-look";
 import { getInventory, perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 
@@ -65,11 +66,13 @@ export async function searchReadyInventory(constraints: Constraints, limit = 12,
   for (let i = 0; i < Math.min(ranked.length, 36) && selected.length < limit; i += 6) {
     const batch = ranked.slice(i, i + 6);
     const checked = await Promise.all(batch.map(async match => {
-      const photos = match.unit.images.filter(usablePhotoUrl);
-      const candidates = photos.slice(0, 2);
+      const photos = orderListingPhotos(match.unit.images.filter(usablePhotoUrl));
+      const candidates = photos.slice(0, 4);
       const valid = await Promise.all(candidates.map(photoCheck));
-      const first = candidates.find((_, index) => valid[index]);
-      return first ? { ...match, unit: { ...match.unit, images: [first, ...photos.filter(p => p !== first)] } } : null;
+      const checked = candidates.find((_, index) => valid[index]);
+      if (!checked) return null;
+      const ordered = await orderListingPhotosVisually([checked, ...photos.filter(p => p !== checked)]);
+      return { ...match, unit: { ...match.unit, images: ordered } };
     }));
     inspected += batch.length;
     selected.push(...checked.filter((match): match is NonNullable<typeof match> => match !== null));

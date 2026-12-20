@@ -15,6 +15,7 @@ import formLeadsRouter from "./routes/form-leads";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
+import { unitWithLeadPhotos } from "./lib/photo-look";
 import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-seo";
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
@@ -27,7 +28,7 @@ import {
   renderHubSitemap,
 } from "./lib/sitemap";
 import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
-import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPage } from "./lib/inventory-hubs";
+import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
 import { renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
@@ -450,7 +451,7 @@ if (existsSync(buyerAppIndex)) {
   app.use("/app/assets", express.static(resolvePath(buyerAppDir, "assets"), { maxAge: "365d", immutable: true, index: false }));
   app.use("/app", express.static(buyerAppDir, { maxAge: "1h", index: false }));
   // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
-  app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
+  app.get(/^\/app(\/.*)?$/, async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
     const unitId = appUnitIdFromPath(req.path);
     if (unitId != null) {
@@ -461,7 +462,7 @@ if (existsSync(buyerAppIndex)) {
       } catch (err) {
         console.warn("[app-seo] inventory unavailable:", err);
       }
-      const { html, status } = renderAppUnitShell(buyerAppShell(), unit);
+      const { html, status } = renderAppUnitShell(buyerAppShell(), unit ? await unitWithLeadPhotos(unit) : unit);
       res.status(status).type("html").send(html);
       return;
     }
@@ -614,7 +615,7 @@ app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction)
 // server-rendered standalone HTML. A known hub shape with too few units is a real 404.
 const HUB_NOT_FOUND =
   '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found | MatchRV</title><p>No listings here yet. <a href="/rvs">Browse active states</a> or <a href="/shop">shop RVs on MatchRV</a>.</p>';
-app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response) => {
+app.get(/^\/rvs(\/.*)?$/, async (req: Request, res: Response) => {
   if (req.path === "/rvs/") {
     res.redirect(301, "/rvs");
     return;
@@ -655,7 +656,7 @@ app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response) => {
     return;
   }
   try {
-    const html = renderHubPage(req.path, page);
+    const html = await renderHubPageVisual(req.path, page);
     if (!html) {
       res.status(404).type("html").send(HUB_NOT_FOUND);
       return;
@@ -753,7 +754,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
           console.warn("[listing-seo] inventory unavailable:", err);
         }
       }
-      const html = injectListingIntoShell(indexHtml, unit, decision.unitId ?? unitId);
+      const html = injectListingIntoShell(indexHtml, unit ? await unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);
       // Unknown id: still return the SPA shell (client route works) with noindex;
       // use 404 status so crawlers don't index ghosts.
       // Sold/removed: 410 Gone (page still renders with a link to its category).

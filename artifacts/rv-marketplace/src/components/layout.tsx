@@ -8,6 +8,7 @@ import { SearchOverlay } from "./search-overlay";
 import { useChatSession } from "@/hooks/use-chat-session";
 import { useSpeechToText } from "@/hooks/use-speech-to-text";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
+import { leadListingPhoto } from "@workspace/agent-core";
 
 /**
  * The database-free demo deployment injects <meta name="matchrv-mode"
@@ -614,8 +615,8 @@ function OutfitterFAB() {
                           <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden hover:border-[#0B1117] transition cursor-pointer">
                             <div className="flex">
                               <div className="w-20 h-20 flex-shrink-0 bg-[#eef5f4]">
-                                {Array.isArray(rec.images) && rec.images[0] ? (
-                                  <img src={String(rec.images[0])} alt="" className="w-full h-full object-cover" />
+                                {leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : []) ? (
+                                  <img src={leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : [])} alt="" className="w-full h-full object-cover" />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-[#6b7a7a] text-[10px]">No photo</div>
                                 )}

@@ -3,6 +3,8 @@ import { isBoilerplateDescription } from "../lib/description-boilerplate";
 import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
+import { orderListingPhotos } from "@workspace/agent-core";
+import { orderListingPhotosVisually } from "../lib/photo-look";
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 
@@ -60,7 +62,7 @@ function formatListing(row: Record<string, unknown>) {
     state: row.state,
     dealerName: row.dealer_name ?? row.dealerName,
     dealerId: row.dealer_id ?? row.dealerId,
-    images: (row.images as string[]) ?? [],
+    images: orderListingPhotos((row.images as string[]) ?? []),
     daysOnMarket: Number(row.days_on_market ?? row.daysOnMarket ?? 0),
     condition: row.condition ?? "used",
     isNew: Boolean(row.is_new ?? row.isNew),
@@ -79,8 +81,13 @@ router.get("/listings", async (req, res) => {
 
     if (DB_MODE === "none") {
       const { rows, total, offset, limit } = querySnapshotListings(q);
+      const listings = await Promise.all(rows.map(async (row) => {
+        const listing = formatListing(row);
+        listing.images = await orderListingPhotosVisually(listing.images, { inspectRest: true });
+        return listing;
+      }));
       return void res.json({
-        listings: rows.map(formatListing),
+        listings,
         total,
         offset,
         limit,
@@ -236,8 +243,13 @@ router.get("/listings", async (req, res) => {
       db.select({ count: sql<number>`count(*)` }).from(listingsTable).where(whereClause),
     ]);
 
+    const listings = await Promise.all(rows.map(async (row: Record<string, unknown>) => {
+      const listing = formatListing(row);
+      listing.images = await orderListingPhotosVisually(listing.images, { inspectRest: true });
+      return listing;
+    }));
     res.json({
-      listings: rows.map(formatListing),
+      listings,
       total: Number(countResult[0]?.count ?? 0),
       offset,
       limit,
@@ -254,6 +266,7 @@ router.get("/listings/:id", async (req, res) => {
       const row = getSnapshotListingById(String(req.params.id));
       if (!row) return void res.status(404).json({ message: "Listing not found" });
       const base = formatListing(row);
+      base.images = await orderListingPhotosVisually(base.images, { inspectRest: true });
       const detail = {
         ...base,
         description: isBoilerplateDescription(row.description as string | null) ? null : row.description,
@@ -302,6 +315,7 @@ router.get("/listings/:id", async (req, res) => {
       .limit(4);
 
     const base = formatListing(row);
+    base.images = await orderListingPhotosVisually(base.images, { inspectRest: true });
     const detail = {
       ...base,
       description: row.description,
@@ -353,7 +367,11 @@ router.get("/listings/:id", async (req, res) => {
         yearsInBusiness: dealer.yearsInBusiness,
         totalListings: dealer.totalListings,
       } : null,
-      similarListings: similar.map(formatListing),
+      similarListings: await Promise.all(similar.map(async (row: Record<string, unknown>) => {
+        const listing = formatListing(row);
+        listing.images = await orderListingPhotosVisually(listing.images);
+        return listing;
+      })),
     };
 
     res.json(detail);

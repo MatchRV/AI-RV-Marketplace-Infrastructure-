@@ -8,7 +8,8 @@
  * dealer's name — the detail view (unitDetail) reveals it.
  */
 import { createHash } from "node:crypto";
-import { brandMatches, canonicalBrand, dealerVideoUrl, modelMatches, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { brandMatches, canonicalBrand, dealerVideoUrl, isFloorplanUrl, modelMatches, orderListingPhotos, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { orderListingPhotosVisually } from "../lib/photo-look";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto, usablePhotoUrl } from "./search-ready";
@@ -78,8 +79,18 @@ function knownSpec(f: Fact<number> | undefined): number | undefined {
   return f.value;
 }
 
-/** Deck photos must be the dealer's own shots: drop catalog/stock images some feeds mix in (e.g. ".../sku/.../originals/..."). */
-export const deckPhoto = (url: string) => usablePhotoUrl(url) && !/\/sku\//i.test(new URL(url).pathname);
+/** Deck photos must be the dealer's own shots: drop catalog/stock images some feeds mix in (e.g. ".../sku/.../originals/..."). Floorplans stay in the gallery and are reordered behind photos. */
+export const deckPhoto = (url: string) => {
+  try {
+    if (isFloorplanUrl(url)) {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" && !parsed.username && !parsed.password && !/\/sku\//i.test(parsed.pathname);
+    }
+    return usablePhotoUrl(url) && !/\/sku\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+};
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** The make field sometimes holds the dealer's own name ("Camper City"); that is not a brand and would leak the dealer. */
 export function displayMake(u: CanonicalUnit): string | null {
@@ -106,8 +117,9 @@ export function deckEligible(u: CanonicalUnit): boolean {
 }
 
 export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
-  const photos = u.images.filter(deckPhoto);
-  const first = photo && photos.includes(photo) ? photo : photos[0];
+  const photos = orderListingPhotos(u.images.filter(deckPhoto));
+  const preferred = photo && photos.includes(photo) && !isFloorplanUrl(photo) ? photo : photos.find((p) => !isFloorplanUrl(p));
+  const first = preferred ?? photos[0];
   const card: SwipeCard = {
     id: u.id, year: u.year, make: displayMake(u)!, model: u.model.trim(), rvType: u.rvType,
     priceUsd: publishedPrice(u)!, city: u.dealer.city, state: u.dealer.state,
@@ -186,8 +198,8 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const photos = m.unit.images.filter(deckPhoto).slice(0, 2);
-      for (const p of photos) if (await photoCheck(p)) return toCard(m.unit, m.distanceMiles, p);
+      const photos = orderListingPhotos(m.unit.images.filter(deckPhoto));
+      for (const p of photos.slice(0, 4)) if (await photoCheck(p)) return refineSwipeCard(toCard(m.unit, m.distanceMiles, p));
       return null;
     }));
     for (const c of checked) { if (c) cards.push(c); else photoRejected++; }
@@ -487,6 +499,17 @@ export function outboundTarget(u: CanonicalUnit): string | null {
     } catch { /* try the next one */ }
   }
   return null;
+}
+
+/** Move a visually detected floorplan off a swipe card when another photo exists. */
+export async function refineSwipeCard(card: SwipeCard): Promise<SwipeCard> {
+  const photos = await orderListingPhotosVisually(card.photos, { inspectRest: true });
+  if (!photos.length || photos[0] === card.photo) return { ...card, photos: photos.length ? photos : card.photos };
+  return { ...card, photo: photos[0], photos };
+}
+
+export async function refineSwipeCards(cards: SwipeCard[]): Promise<SwipeCard[]> {
+  return Promise.all(cards.map((card) => refineSwipeCard(card)));
 }
 
 export function unitDetail(id: string, corpus = getScreenedInventory()): UnitDetail | null {

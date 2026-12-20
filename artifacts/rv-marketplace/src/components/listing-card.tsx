@@ -4,6 +4,7 @@ import { MapPin, Maximize2, BedDouble, Calendar, Heart, ArrowRight } from "lucid
 import type { Listing } from "@workspace/api-client-react";
 import { formatCurrency, getDealScoreInfo, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
+import { leadListingPhoto } from "@workspace/agent-core";
 
 const DEAL_PILL: Record<string, string> = {
   great_deal: "bg-emerald-100 text-emerald-900",
@@ -17,7 +18,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
   const dealInfo = getDealScoreInfo(listing.dealScore);
   const { isAuthenticated, isSaved, toggleSave, login } = useAppAuth();
   const saved = isSaved(listing.id);
-  const primaryImage = listing.images?.[0] || null;
+  const primaryImage = leadListingPhoto(listing.images) || null;
   const [imgSrc, setImgSrc] = useState(primaryImage);
   const [imgLoaded, setImgLoaded] = useState(false);
 

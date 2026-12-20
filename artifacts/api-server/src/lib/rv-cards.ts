@@ -16,7 +16,7 @@
  * The payload rides in a tool result's _meta under CARDS_META_KEY, so the
  * text content and structuredContent the model sees are unchanged.
  */
-import { publicListingId, type CanonicalUnit, type Fact } from "@workspace/agent-core";
+import { leadListingPhoto, publicListingId, type CanonicalUnit, type Fact } from "@workspace/agent-core";
 import { isBoilerplateDescription } from "./description-boilerplate";
 import { advertisablePrice } from "./unit-insights";
 
@@ -154,7 +154,7 @@ export function buildCardUnit(unit: CanonicalUnit, opts: CardOptions = {}): RvCa
     url: cardListingUrl(String(unit.id)),
     title: cleanText(unit.title) ?? cleanText([unit.year, unit.make, unit.model].filter(Boolean).join(" ")) ?? "RV listing",
   };
-  const photo = (unit.images ?? []).map((i) => safeUrl(i, true)).find(Boolean);
+  const photo = safeUrl(leadListingPhoto(unit.images) ?? "", true) ?? (unit.images ?? []).map((i) => safeUrl(i, true)).find(Boolean);
   set(out, "photo", photo);
   set(out, "year", Number.isInteger(unit.year) && unit.year >= 1950 && unit.year <= 2100 ? unit.year : undefined);
   set(out, "make", cleanText(unit.make, 60));
@@ -204,7 +204,7 @@ export function buildCardsPayload(view: RvCardsView, units: CanonicalUnit[], ext
 export function photoOrigins(units: Iterable<CanonicalUnit>, cap = 400): string[] {
   const counts = new Map<string, number>();
   for (const u of units) {
-    const photo = (u.images ?? []).map((i) => safeUrl(i, true)).find(Boolean);
+    const photo = safeUrl(leadListingPhoto(u.images) ?? "", true) ?? (u.images ?? []).map((i) => safeUrl(i, true)).find(Boolean);
     if (!photo) continue;
     const origin = new URL(photo).origin;
     counts.set(origin, (counts.get(origin) ?? 0) + 1);

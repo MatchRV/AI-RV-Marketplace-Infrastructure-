@@ -4,6 +4,7 @@ import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { AppShowcase } from "@/components/app-showcase";
 import { useGetListings } from "@workspace/api-client-react";
+import { leadListingPhoto } from "@workspace/agent-core";
 import { trackEvent } from "@/lib/analytics";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
 import { useInventoryTotal } from "@/hooks/use-inventory-total";
@@ -158,7 +159,7 @@ function HomepageListingCard({
         <div className="relative aspect-[4/3] overflow-hidden bg-[#0E2231]">
           {hasImage ? (
             <img
-              src={listing.images[0]}
+              src={leadListingPhoto(listing.images)}
               alt={listing.title}
               width={400}
               height={300}

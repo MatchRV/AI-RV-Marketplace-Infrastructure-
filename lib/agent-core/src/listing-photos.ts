@@ -1,0 +1,70 @@
+/**
+ * Lead-photo selection for listing cards, galleries, and share images.
+ *
+ * Dealer feeds store photos as bare URLs. Some platforms put a floorplan or
+ * spec sheet first (Interact `unit_tech_drawing`, filenames that say
+ * floorplan). This reorders at read time and does not change stored arrays.
+ *
+ * A floorplan stays in the gallery, after the photos. It leads only when the
+ * listing has no other image. When the URL itself says exterior or interior,
+ * the exterior shot is preferred.
+ */
+
+const FLOORPLAN_URL =
+  /unit_tech_drawing|tech[_-]?draw(?:ing)?s?|floor[-_ ]?plans?|floorplans?/i;
+
+const EXTERIOR_URL =
+  /(?:^|[/_.-])(?:exterior|outside|ext(?:erior)?[-_ ]?(?:front|side|rear|shot|photo|view)?|front[-_ ]?(?:view|shot|exterior)|driver[-_ ]?side|passenger[-_ ]?side)(?:[/_.-]|$)/i;
+
+const INTERIOR_URL =
+  /(?:^|[/_.-])(?:interior|inside|cabin|cockpit|bedroom|kitchen|bathroom|living[-_ ]?area)(?:[/_.-]|$)/i;
+
+export type ListingPhotoRole = "exterior" | "interior" | "photo" | "floorplan";
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+/** True when the URL or filename identifies a floorplan or tech drawing. */
+export function isFloorplanUrl(url: string): boolean {
+  if (!url) return false;
+  return FLOORPLAN_URL.test(pathOf(url)) || FLOORPLAN_URL.test(url);
+}
+
+export function listingPhotoRole(url: string): ListingPhotoRole {
+  if (isFloorplanUrl(url)) return "floorplan";
+  const path = pathOf(url);
+  if (EXTERIOR_URL.test(path)) return "exterior";
+  if (INTERIOR_URL.test(path)) return "interior";
+  return "photo";
+}
+
+const ROLE_RANK: Record<ListingPhotoRole, number> = {
+  exterior: 0,
+  photo: 1,
+  interior: 2,
+  floorplan: 3,
+};
+
+/**
+ * Photos first (exterior, then unlabeled, then interior), floorplans last.
+ * Stable within each group so the dealer's order is otherwise preserved.
+ * A floorplan-only gallery is returned unchanged.
+ */
+export function orderListingPhotos(urls: readonly string[] | null | undefined): string[] {
+  if (!urls?.length) return [];
+  const items = urls.filter((u): u is string => typeof u === "string" && u.length > 0);
+  if (items.length <= 1) return items.slice();
+  const ranked = items.map((url, index) => ({ url, index, rank: ROLE_RANK[listingPhotoRole(url)] }));
+  ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
+  return ranked.map((item) => item.url);
+}
+
+/** First image after floorplans are moved behind photos. */
+export function leadListingPhoto(urls: readonly string[] | null | undefined): string | undefined {
+  return orderListingPhotos(urls)[0];
+}

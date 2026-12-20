@@ -4,6 +4,8 @@ import { anthropic, isAnthropicConfigured } from "@workspace/integrations-anthro
 import { db, DB_MODE } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { getListingRows } from "../services/outfitter-inventory";
+import { orderListingPhotos } from "@workspace/agent-core";
+import { orderListingPhotosVisually } from "../lib/photo-look";
 
 const router: IRouter = Router();
 
@@ -1096,7 +1098,7 @@ router.post("/outfitter/chat", async (req, res) => {
       expansionSuggestions = result.expansionSuggestions;
     }
 
-    const formattedRecommendations = recommendations.map((r) => ({
+    const formattedRecommendations = await Promise.all(recommendations.map(async (r) => ({
       id: r.id,
       title: r.title,
       make: r.make,
@@ -1111,7 +1113,7 @@ router.post("/outfitter/chat", async (req, res) => {
       state: r.state,
       dealerName: r.dealer_name ?? r.dealerName,
       dealerId: r.dealer_id ?? r.dealerId,
-      images: (r.images as string[]) ?? [],
+      images: orderListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? r.daysOnMarket ?? 0),
       sleeps: Number(r.sleeps ?? 2),
       length: r.length,
@@ -1128,7 +1130,10 @@ router.post("/outfitter/chat", async (req, res) => {
       whyMatch: r.whyMatch ?? null,
       matchScore: r.matchScore ?? null,
       distanceMiles: r.distance_miles ?? null,
-    }));
+    })));
+    for (const rec of formattedRecommendations) {
+      rec.images = await orderListingPhotosVisually(rec.images, { inspectRest: true });
+    }
 
     res.json({
       message: cleanMessage,
@@ -1160,7 +1165,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
 
     const { listings: matched } = await getMatchedListings(profile);
 
-    const listings = matched.map((r) => ({
+    const listings = await Promise.all(matched.map(async (r) => ({
       id: r.id,
       title: r.title,
       make: r.make,
@@ -1175,7 +1180,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
       state: r.state,
       dealerName: r.dealer_name,
       dealerId: r.dealer_id,
-      images: (r.images as string[]) ?? [],
+      images: orderListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? 0),
       sleeps: Number(r.sleeps ?? 2),
       length: r.length,
@@ -1191,7 +1196,10 @@ router.post("/outfitter/recommendations", async (req, res) => {
       washerDryer: r.washer_dryer,
       whyMatch: r.whyMatch ?? null,
       matchScore: r.matchScore ?? null,
-    }));
+    })));
+    for (const listing of listings) {
+      listing.images = await orderListingPhotosVisually(listing.images, { inspectRest: true });
+    }
 
     res.json({ listings, explanation: "AI-ranked matches based on your complete profile." });
   } catch (err) {

@@ -5,6 +5,7 @@ import { SEO } from "@/components/seo";
 import { trackEvent, trackLead } from "@/lib/analytics";
 import { trackClarity } from "@/lib/clarity";
 import { useAppAuth } from "@/contexts/auth-context";
+import { leadListingPhoto } from "@workspace/agent-core";
 import {
   ArrowRight, Award, TrendingDown, Sparkles, Check, AlertCircle,
   MapPin, Calendar, Bed, Ruler, RefreshCcw, Lock, X, User, Phone,
@@ -537,7 +538,7 @@ function PickCard({ pick, pickNumber, onContact }: { pick: Pick; pickNumber: num
   const meta = TIER_META[pick.tier];
   const Icon = meta.icon;
   const l = pick.listing;
-  const img = l.images[0];
+  const img = leadListingPhoto(l.images);
   const matchPercent = pick.matchScore ?? TIER_FALLBACK_SCORE[pick.tier] ?? 85;
 
   return (

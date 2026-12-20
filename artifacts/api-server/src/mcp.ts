@@ -57,6 +57,7 @@ import { DATA_DIR_FROZEN_GUIDANCE, DataDirFrozenError, isDataDirFrozen } from ".
 import { SHOPPER_HTML, SHOPPER_URI } from "./ui/shopper";
 import { RV_CARDS_HTML, RV_CARDS_MIME, RV_CARDS_URI } from "./ui/rv-cards";
 import { buildCardsPayload, CARDS_META_KEY, photoOrigins, type RvCardsPayload } from "./lib/rv-cards";
+import { unitWithLeadPhotos } from "./lib/photo-look";
 import { observeMcpFetch } from "./services/product-analytics";
 import { boundClientId, currentAttribution } from "./services/attribution";
 import { mcpLeadContext } from "./services/lead-mcp";
@@ -1070,7 +1071,8 @@ function buildMatchRvServer(): McpServer {
       }
       })();
       const status = typeof result.structuredContent?.status === "string" ? result.structuredContent.status : undefined;
-      return withCards(result, buildCardsPayload("results", cardUnits, cardUnits.length ? {} : { status }));
+      const shownCards = await Promise.all(cardUnits.map((unit) => unitWithLeadPhotos(unit)));
+      return withCards(result, buildCardsPayload("results", shownCards, shownCards.length ? {} : { status }));
     },
   );
 
@@ -1100,14 +1102,15 @@ function buildMatchRvServer(): McpServer {
         const projection = fresh.project(raw);
         const powertrainAndTowing = powertrainReport(unit);
         const walkthrough = walkthroughFor(unit);
+        const shown = await unitWithLeadPhotos(unit);
         return withCards(textResult({
-          unit,
+          unit: shown,
           availability: unitAvailability(unit, fresh.snapshot.builtAt),
           ...(projection ? { inventory_state: projection } : {}),
           ...(powertrainAndTowing ? { powertrainAndTowing } : {}),
           ...(walkthrough ? { walkthrough } : {}),
           dataset: { builtAt: fresh.snapshot.builtAt, note: fresh.snapshot.datasetNote },
-        }), buildCardsPayload("detail", [unit]));
+        }), buildCardsPayload("detail", [shown]));
       }
       const inv = getInventory();
       // Accept the public slug used in the sitemap as well as the stored id.
@@ -1118,7 +1121,8 @@ function buildMatchRvServer(): McpServer {
       if (!unit) return textResult({ error: inv.quarantined.has(resolved) ? "unit_quarantined" : "unit_not_found", issues: inv.quarantined.get(resolved), guidance: "Use an eligible unit_id returned by search_rvs. Withheld records need source review." }, true);
       const powertrainAndTowing = powertrainReport(unit);
       const walkthrough = walkthroughFor(unit);
-      return withCards(textResult({ unit, availability: unitAvailability(unit, inv.snapshot.builtAt), ...(powertrainAndTowing ? { powertrainAndTowing } : {}), ...(walkthrough ? { walkthrough } : {}), dataset: { builtAt: inv.snapshot.builtAt, note: inv.snapshot.datasetNote } }), buildCardsPayload("detail", [unit]));
+      const shown = await unitWithLeadPhotos(unit);
+      return withCards(textResult({ unit: shown, availability: unitAvailability(unit, inv.snapshot.builtAt), ...(powertrainAndTowing ? { powertrainAndTowing } : {}), ...(walkthrough ? { walkthrough } : {}), dataset: { builtAt: inv.snapshot.builtAt, note: inv.snapshot.datasetNote } }), buildCardsPayload("detail", [shown]));
     },
   );
 
@@ -1155,7 +1159,8 @@ function buildMatchRvServer(): McpServer {
       try {
         const typedUnits = units.filter((u): u is NonNullable<typeof u> => Boolean(u));
         const inventory_state = fresh ? typedUnits.map((unit) => fresh.project(unit)).filter((row) => row != null) : null;
-        return withCards(textResult({ comparison: compareUnits(typedUnits, cleanConstraints(constraints)), units: typedUnits, ...(inventory_state ? { inventory_state } : {}) }), buildCardsPayload("compare", typedUnits));
+        const shownUnits = await Promise.all(typedUnits.map((unit) => unitWithLeadPhotos(unit)));
+        return withCards(textResult({ comparison: compareUnits(typedUnits, cleanConstraints(constraints)), units: shownUnits, ...(inventory_state ? { inventory_state } : {}) }), buildCardsPayload("compare", shownUnits));
       } catch (error) {
         return textResult({ error: "compare_failed", detail: error instanceof Error ? error.message : String(error) }, true);
       }

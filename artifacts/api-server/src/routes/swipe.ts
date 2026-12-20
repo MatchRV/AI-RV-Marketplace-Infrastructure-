@@ -8,6 +8,8 @@ import {
   deckRadius,
   outboundTarget,
   queryEligibleCatalog,
+  refineSwipeCard,
+  refineSwipeCards,
   RV_TYPES,
   unitDetail,
   withUtm,
@@ -93,7 +95,7 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
   }
 });
 
-router.get("/swipe/catalog", (req: Request, res: Response) => {
+router.get("/swipe/catalog", async (req: Request, res: Response) => {
   noindex(res);
   const str = (key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
   const intParam = (keys: string[], min: number, max: number): number | undefined => {
@@ -197,6 +199,7 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
       yearMax,
       motorhomesOnly: motorhomesOnly || undefined,
     });
+    result.items = await refineSwipeCards(result.items);
     // Public catalog response contains zero personal state — safe for shared caching.
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json(result);
@@ -222,10 +225,11 @@ router.get("/swipe/tiffin", (_req: Request, res: Response) => {
   }
 });
 
-router.get("/swipe/units/:id", (req: Request, res: Response) => {
+router.get("/swipe/units/:id", async (req: Request, res: Response) => {
   noindex(res);
   const d = unitDetail(String(req.params.id));
   if (!d) { res.status(404).json({ error: "unit_not_found" }); return; }
+  d.card = await refineSwipeCard(d.card);
   res.json(d);
 });
 

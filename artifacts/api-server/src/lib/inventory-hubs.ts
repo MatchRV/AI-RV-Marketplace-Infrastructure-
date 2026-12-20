@@ -13,7 +13,8 @@
  * inventory snapshot. A hub exists only when it lists at least MIN_HUB_UNITS
  * indexable units, so there are no thin or empty hub pages.
  */
-import { brandFromTitle, canonicalBrand, type CanonicalUnit } from "@workspace/agent-core";
+import { brandFromTitle, canonicalBrand, leadListingPhoto, type CanonicalUnit } from "@workspace/agent-core";
+import { leadListingPhotoVisually } from "./photo-look";
 import { perSnapshot } from "../services/agent-inventory";
 import {
   RV_TYPE_LABEL,
@@ -501,7 +502,7 @@ export function hubPageData(path: string, page = 1): HubPageData | null {
  * the page number is past the end. Every page links the next, so each
  * indexable unit is reachable from a crawlable page, not only the sitemap.
  */
-export function renderHubPage(path: string, page = 1): string | null {
+export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string, string>): string | null {
   const k = parseHubPath(path);
   if (!k) return null;
   const state = hubState();
@@ -511,7 +512,7 @@ export function renderHubPage(path: string, page = 1): string | null {
   if (!units) return null;
   const pages = hubPageCount(units.length);
   if (!Number.isInteger(page) || page < 1 || page > pages) return null;
-  const cacheKey = `${keyStr(k)}|${page}`;
+  const cacheKey = `${keyStr(k)}|${page}${leads ? "|photo" : ""}`;
   const hit = htmlCache.get(cacheKey);
   if (hit) return hit;
 
@@ -555,7 +556,7 @@ export function renderHubPage(path: string, page = 1): string | null {
       u.lengthFt?.value != null ? `${u.lengthFt.value} ft` : null,
       u.dryWeightLbs?.value != null ? `${Math.round(u.dryWeightLbs.value).toLocaleString("en-US")} lbs dry` : null,
     ].filter(Boolean).join(" · ");
-    const img = u.images?.[0];
+    const img = leads?.get(u.id) ?? leadListingPhoto(u.images);
     return `<li class="card"><a href="${esc(unitUrl(u.id))}">${img ? `<img src="${esc(img)}" alt="${esc(u.title)}" loading="lazy" width="400" height="300">` : ""}<div class="body"><div class="t">${esc(`${u.condition === "new" ? "New" : u.condition === "used" ? "Used" : ""} ${u.title}`.trim())}</div><div class="p">${price != null ? esc(usd(price)) : "Price on request"}</div><div class="m">${esc(dealerDisplayName(u))}${unitLocation(u) ? ` · ${esc(unitLocation(u))}` : ""}</div>${facts ? `<div class="m">${esc(facts)}</div>` : ""}</div></a></li>`;
   }).join("");
 
@@ -674,4 +675,24 @@ ${typeLinks.length ? `<h2>${brandName ? `Other ${esc(brandRvs(brandName))}` : "O
   if (htmlCache.size >= HTML_CACHE_MAX) htmlCache.delete(htmlCache.keys().next().value!);
   htmlCache.set(cacheKey, html);
   return html;
+}
+
+/**
+ * Hub cards use the same lead-photo rule as the rest of the site: a floorplan
+ * or spec sheet steps aside when a camera photo exists. The stored unit is unchanged.
+ */
+export async function renderHubPageVisual(path: string, page = 1): Promise<string | null> {
+  const k = parseHubPath(path);
+  if (!k) return null;
+  const units = hubState().hubs.get(keyStr(k));
+  if (!units) return null;
+  const pages = hubPageCount(units.length);
+  if (!Number.isInteger(page) || page < 1 || page > pages) return null;
+  const shown = units.slice((page - 1) * HUB_PAGE_UNITS, page * HUB_PAGE_UNITS);
+  const leads = new Map<string, string>();
+  await Promise.all(shown.map(async (unit) => {
+    const lead = await leadListingPhotoVisually(unit.images);
+    if (lead) leads.set(unit.id, lead);
+  }));
+  return renderHubPage(path, page, leads);
 }

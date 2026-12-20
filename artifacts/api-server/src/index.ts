@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { resolve } from "path";
 import { existsSync } from "fs";
 import { DB_MODE, ensureDbReady } from "@workspace/db";
+import { ensureSavedListingSchema } from "./services/account-store";
 import { isAnthropicConfigured } from "@workspace/integrations-anthropic-ai";
 import app from "./app";
 import { autoImportIfEmpty } from "./lib/auto-import";
@@ -119,6 +120,7 @@ async function start() {
     );
   } else {
     await ensureDbReady();
+    await ensureSavedListingSchema();
     if (DB_MODE === "embedded") {
       // Zero-service mode: seed the embedded DB from the committed snapshot.
       await seedEmbeddedFromSnapshot();

@@ -27,6 +27,7 @@ function onTiffinHost(): boolean {
 
 function marketplaceHref(href: string): string {
   if (!onTiffinHost() || href === "/" || href.startsWith("/?") || /^https?:/i.test(href)) return href;
+  if (/^\/(saved|searches|account|sign-in|sign-up)(\/|$)/.test(href)) return href;
   return `${CONSUMER_ORIGIN}${href.startsWith("/") ? href : `/${href}`}`;
 }
 
@@ -190,7 +191,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                           {savedSearches.map((s) => {
                             const params = new URLSearchParams();
                             if (s.filters) Object.entries(s.filters).forEach(([k, v]) => { if (v != null) params.set(k, String(v)); });
-                            const href = `/shop`;
+                            const href = `${onTiffinHost() ? "/" : "/shop"}?${params.toString()}`;
                             return (
                               <Link key={s.id} href={href} onClick={() => setIsUserMenuOpen(false)}>
                                 <div className="flex items-center gap-2 px-4 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">

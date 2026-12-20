@@ -5,4 +5,5 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.PGLITE_DATA_DIR = join(mkdtempSync(join(tmpdir(), "matchrv-test-")), "pglite");
+process.env.ACCOUNT_STORE_PATH = join(mkdtempSync(join(tmpdir(), "matchrv-account-")), "account-store.json");
 delete process.env.DATABASE_URL;

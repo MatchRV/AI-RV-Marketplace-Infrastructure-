@@ -99,6 +99,11 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   }
   if (kind === "tiffin") {
     if (home || destPath === "/compare" || destPath.startsWith("/listing/")) return null;
+    if (
+      destPath === "/saved" || destPath === "/searches" || destPath === "/account" ||
+      destPath === "/sign-in" || destPath.startsWith("/sign-in/") ||
+      destPath === "/sign-up" || destPath.startsWith("/sign-up/")
+    ) return null;
     if (dealer) return `${DEALER_ORIGIN}${destPath}${q}`;
     return `${CONSUMER_ORIGIN}${destPath}${q}`;
   }

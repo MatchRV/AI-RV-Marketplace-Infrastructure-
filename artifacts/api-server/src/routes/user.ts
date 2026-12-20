@@ -3,18 +3,31 @@ import { getAuth } from "@clerk/express";
 import { eq, and, desc, sql } from "drizzle-orm";
 import {
   db,
-  savedListingsTable,
-  savedSearchesTable,
   priceAlertsTable,
   dealerMessagesTable,
   listingsTable,
   dealersTable,
   usersTable,
 } from "@workspace/db";
+import {
+  cleanSavedListingId,
+  deleteSearch,
+  listSavedIds,
+  listSavedListings,
+  listSearches,
+  saveListing,
+  saveSearch,
+  unsaveListing,
+} from "../services/account-store";
 
 const router = Router();
 
 function requireAuth(req: Request, res: Response): string | null {
+  // Tests mock the Clerk session. Production never reads this header.
+  if (process.env.VITEST) {
+    const mocked = req.header("x-account-test-user");
+    if (mocked) return mocked;
+  }
   const auth = getAuth(req);
   const userId = auth?.sessionClaims?.userId || auth?.userId;
   if (!userId) {
@@ -28,11 +41,7 @@ router.get("/user/saved-ids", async (req: Request, res: Response) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
   try {
-    const rows = await db
-      .select({ listingId: savedListingsTable.listingId })
-      .from(savedListingsTable)
-      .where(eq(savedListingsTable.userId, userId));
-    res.json({ ids: rows.map((r) => r.listingId) });
+    res.json({ ids: await listSavedIds(userId) });
   } catch {
     res.status(500).json({ error: "Failed to load saved listings" });
   }
@@ -42,16 +51,7 @@ router.get("/user/saved", async (req: Request, res: Response) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
   try {
-    const rows = await db
-      .select()
-      .from(savedListingsTable)
-      .innerJoin(listingsTable, eq(savedListingsTable.listingId, listingsTable.id))
-      .where(and(
-        eq(savedListingsTable.userId, userId),
-        sql`${listingsTable.images} IS NOT NULL AND jsonb_array_length(${listingsTable.images}) > 0`,
-      ))
-      .orderBy(desc(savedListingsTable.createdAt));
-    res.json({ listings: rows.map((r) => r.listings) });
+    res.json({ listings: await listSavedListings(userId) });
   } catch {
     res.status(500).json({ error: "Failed to load saved listings" });
   }
@@ -60,16 +60,13 @@ router.get("/user/saved", async (req: Request, res: Response) => {
 router.post("/listings/:id/save", async (req: Request, res: Response) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
-  const listingId = parseInt(String(req.params.id), 10);
-  if (isNaN(listingId) || listingId <= 0) {
+  const listingId = cleanSavedListingId(String(req.params.id));
+  if (!listingId) {
     res.status(400).json({ error: "Invalid listing ID" });
     return;
   }
   try {
-    await db
-      .insert(savedListingsTable)
-      .values({ userId, listingId })
-      .onConflictDoNothing();
+    await saveListing(userId, listingId);
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to save listing" });
@@ -79,20 +76,13 @@ router.post("/listings/:id/save", async (req: Request, res: Response) => {
 router.delete("/listings/:id/save", async (req: Request, res: Response) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
-  const listingId = parseInt(String(req.params.id), 10);
-  if (isNaN(listingId) || listingId <= 0) {
+  const listingId = cleanSavedListingId(String(req.params.id));
+  if (!listingId) {
     res.status(400).json({ error: "Invalid listing ID" });
     return;
   }
   try {
-    await db
-      .delete(savedListingsTable)
-      .where(
-        and(
-          eq(savedListingsTable.userId, userId),
-          eq(savedListingsTable.listingId, listingId),
-        ),
-      );
+    await unsaveListing(userId, listingId);
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to unsave listing" });
@@ -103,12 +93,7 @@ router.get("/user/searches", async (req: Request, res: Response) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
   try {
-    const rows = await db
-      .select()
-      .from(savedSearchesTable)
-      .where(eq(savedSearchesTable.userId, userId))
-      .orderBy(desc(savedSearchesTable.createdAt));
-    res.json({ searches: rows });
+    res.json({ searches: await listSearches(userId) });
   } catch {
     res.status(500).json({ error: "Failed to load saved searches" });
   }
@@ -127,8 +112,8 @@ router.post("/user/searches", async (req: Request, res: Response) => {
     return;
   }
   try {
-    await db.insert(savedSearchesTable).values({ userId, name: name.trim(), filters });
-    res.json({ ok: true });
+    const search = await saveSearch(userId, name.trim(), filters as Record<string, unknown>);
+    res.json({ ok: true, search });
   } catch {
     res.status(500).json({ error: "Failed to save search" });
   }
@@ -143,11 +128,7 @@ router.delete("/user/searches/:id", async (req: Request, res: Response) => {
     return;
   }
   try {
-    await db
-      .delete(savedSearchesTable)
-      .where(
-        and(eq(savedSearchesTable.id, id), eq(savedSearchesTable.userId, userId)),
-      );
+    await deleteSearch(userId, id);
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to delete search" });

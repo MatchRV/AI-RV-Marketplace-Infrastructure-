@@ -262,6 +262,11 @@ if (isClerkConfigured) {
 } else {
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (/^\/api\/(user|trips)(\/|$)/.test(req.path) || /^\/api\/listings\/[^/]+\/save/.test(req.path)) {
+      // Vitest mocks a Clerk session with this header. Production ignores it.
+      if (process.env.VITEST && req.header("x-account-test-user")) {
+        next();
+        return;
+      }
       res.status(503).json({ error: "auth_not_configured", detail: "Clerk keys are not set in this environment; account features are disabled." });
       return;
     }
@@ -292,6 +297,9 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 /** Paths that answer when DISABLE_DB=1. The write-freeze route must stay up in that mode. */
 export function apiPathAllowedWithoutDatabase(method: string, path: string): boolean {
   if (path === "/admin/data-dir") return true;
+  // Saved searches and saved RVs persist on the data disk when there is no database.
+  if (/^\/user\/(searches|saved|saved-ids)(\/|$)/.test(path)) return true;
+  if (/^\/listings\/[^/]+\/save$/.test(path)) return true;
   if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs|pulse)(\/|$)/.test(path)) return true;
   if (method === "GET" && /^\/market-pulse\/(health|listings\/match)$/.test(path)) return true;
   if (method === "POST" && (path === "/funnel/events" || path === "/analytics/event" || path === "/analytics/product" || path === "/dealer-tools/quick-report" || path === "/dealer-tools/quick-report/email")) return true;

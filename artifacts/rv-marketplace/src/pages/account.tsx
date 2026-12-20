@@ -144,12 +144,12 @@ export function Account() {
   if (!isAuthenticated) {
     return (
       <Layout>
-        <div className="flex-1 flex flex-col items-center justify-center py-24 text-center px-4">
-          <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
-            <User className="w-10 h-10 text-primary" />
+        <div className="flex-1 flex flex-col items-center justify-center py-24 text-center px-4 bg-[#040B12] text-[#EAF2F5]">
+          <div className="w-20 h-20 rounded-2xl bg-[#2DE2D2]/10 flex items-center justify-center mb-6">
+            <User className="w-10 h-10 text-[#2DE2D2]" />
           </div>
           <h2 className="text-3xl font-display font-bold mb-3">Your Account</h2>
-          <p className="text-muted-foreground mb-8 max-w-md text-lg">
+          <p className="text-[#A3B5C1] mb-8 max-w-md text-lg">
             Sign in to save listings, set price alerts, plan trips, and check driveway fit.
           </p>
           <Button size="lg" onClick={login} className="gap-2">

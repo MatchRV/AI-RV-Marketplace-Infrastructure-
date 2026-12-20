@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPARE_LIMIT, compareFact, loadCompare, saveCompare, toggleCompare, type CompareItem } from "../src/lib/compare-store";
-import { stashPendingSearch, takePendingSearch } from "../src/lib/pending-search";
+import { stashPendingListing, stashPendingSearch, takePendingListing, takePendingSearch } from "../src/lib/pending-search";
+import { clerkSignInConfigured } from "../src/lib/clerk-config";
 
 function memory() {
   const data = new Map<string, string>();
@@ -47,5 +48,20 @@ describe("pending saved search", () => {
     stashPendingSearch({ name: "Tiffin search", filters: { make: "Tiffin" } }, store);
     expect(takePendingSearch(store)).toEqual({ name: "Tiffin search", filters: { make: "Tiffin" } });
     expect(takePendingSearch(store)).toBeNull();
+  });
+
+  it("keeps a listing id until sign-in completes", () => {
+    const store = memory();
+    stashPendingListing("vin:1Z9FT2826WR750148", store);
+    expect(takePendingListing(store)).toBe("vin:1Z9FT2826WR750148");
+    expect(takePendingListing(store)).toBeNull();
+  });
+});
+
+describe("clerk sign-in gate", () => {
+  it("treats a missing or placeholder key as not configured", () => {
+    expect(clerkSignInConfigured(undefined)).toBe(false);
+    expect(clerkSignInConfigured("pk_test_placeholder")).toBe(false);
+    expect(clerkSignInConfigured("pk_test_abc")).toBe(true);
   });
 });

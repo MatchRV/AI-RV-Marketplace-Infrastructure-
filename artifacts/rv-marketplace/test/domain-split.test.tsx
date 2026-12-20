@@ -36,6 +36,8 @@ describe("consumer and dealer host routing", () => {
     expect(migrationTarget("matchrv.com", "/tiffin", "?view=swipe")).toBe("https://tiffin.matchrv.com/?view=swipe");
     expect(migrationTarget("tiffin.matchrv.com", "/shop", "")).toBe("https://matchrv.com/shop");
     expect(migrationTarget("tiffin.matchrv.com", "/", "?view=swipe")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/sign-in", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/searches", "")).toBeNull();
     expect(migrationTarget("matchrv.com", "/", "")).toBeNull();
   });
 

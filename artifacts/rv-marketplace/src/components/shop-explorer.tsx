@@ -17,7 +17,8 @@ import {
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
-import { saveSearchNow, stashPendingSearch, takePendingSearch } from "@/lib/pending-search";
+import { saveSearchNow, stashPendingSearch } from "@/lib/pending-search";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { useAppAuth } from "@/contexts/auth-context";
 import {
   DECK_LIMIT,
@@ -175,14 +176,10 @@ export function ShopExplorer({
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    const pending = takePendingSearch();
-    if (!pending) return;
-    void saveSearchNow(pending).then((result) => {
-      if (!result.ok) stashPendingSearch(pending);
-      setSaveNote(result.ok ? "Search saved." : result.status === 503 ? "Sign-in is not available on this deployment, so the search was not saved." : "Could not save that search.");
-    });
-  }, [isAuthenticated]);
+    const onSaved = () => setSaveNote("Search saved.");
+    window.addEventListener("mrv-search-saved", onSaved);
+    return () => window.removeEventListener("mrv-search-saved", onSaved);
+  }, []);
 
   const onCompare = (card: SwipeCard) => {
     const result = toggleCompare(compareItemFromCard(card));
@@ -193,19 +190,13 @@ export function ShopExplorer({
   const onSaveSearch = () => {
     const pending = { name: lockedMake ? `${lockedMake} search` : "Saved search", filters: { ...filters } };
     if (!isAuthenticated) {
-      const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-      const clerkReady = typeof clerkKey === "string" && /^pk_(test|live)_/.test(clerkKey) && !clerkKey.includes("placeholder");
-      if (!clerkReady) {
-        setSaveNote("Saving a search needs an account. Sign-in is not configured on this site, so the search was not saved.");
-        return;
-      }
       stashPendingSearch(pending);
       login();
       setSaveNote("Sign in to save this search. It will be saved after you sign in.");
       return;
     }
     void saveSearchNow(pending).then((result) => {
-      setSaveNote(result.ok ? "Search saved." : result.status === 503 || result.status === 401 ? "Sign in to save this search." : "Could not save that search.");
+      setSaveNote(result.ok ? "Search saved." : result.status === 401 ? "Sign in to save this search." : "Could not save that search.");
     });
   };
 
@@ -1223,9 +1214,11 @@ export function ShopExplorer({
 
       {saveNote && <p className="mt-4 text-sm text-[#8FF5EA]" data-testid="save-search-note">{saveNote}</p>}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" data-testid="save-search" onClick={onSaveSearch} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
-          Save this search
-        </button>
+        {clerkSignInConfigured() && (
+          <button type="button" data-testid="save-search" onClick={onSaveSearch} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
+            Save this search
+          </button>
+        )}
         {compareIds.length > 0 && (
           <Link href="/compare" data-testid="open-compare" className="rounded-xl bg-[#2DE2D2] px-4 py-2 text-sm font-bold text-[#040B12]">
             Compare {compareIds.length}

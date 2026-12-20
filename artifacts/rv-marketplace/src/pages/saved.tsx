@@ -27,10 +27,10 @@ export function Saved() {
   if (!isAuthenticated) {
     return (
       <Layout>
-        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center">
-          <Heart className="w-16 h-16 text-muted-foreground/30 mb-4" />
+        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-[#040B12] text-[#EAF2F5]">
+          <Heart className="w-16 h-16 text-[#2DE2D2]/40 mb-4" />
           <h2 className="text-2xl font-display font-bold mb-2">Sign in to save listings</h2>
-          <p className="text-muted-foreground mb-6 max-w-md">
+          <p className="text-[#A3B5C1] mb-6 max-w-md">
             Create an account to save your favorite RVs and get notified about price drops.
           </p>
           <Button onClick={login}>Sign In</Button>
@@ -42,7 +42,7 @@ export function Saved() {
   return (
     <Layout>
       <SEO title="Saved Listings" noIndex />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 bg-[#040B12] text-[#EAF2F5] min-h-[60vh]">
         <h1 className="text-3xl font-display font-bold mb-6">Saved Listings</h1>
         {isLoading ? (
           <div className="flex justify-center py-20">
@@ -51,7 +51,7 @@ export function Saved() {
         ) : listings.length === 0 ? (
           <div className="text-center py-20">
             <Heart className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-            <p className="text-muted-foreground">No saved listings yet. Browse RVs and tap the heart icon to save your favorites.</p>
+            <p className="text-[#A3B5C1]">No saved listings yet. Browse RVs and tap the heart icon to save your favorites.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

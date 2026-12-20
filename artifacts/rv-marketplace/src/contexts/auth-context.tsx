@@ -3,6 +3,8 @@ import { useUser, useAuth, useClerk } from "@clerk/react";
 import { useSavedListings } from "@/hooks/use-saved-listings";
 import { posthog } from "@/lib/posthog";
 import { trackSignUp } from "@/lib/analytics";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { saveSearchNow, stashPendingSearch, takePendingListing, takePendingSearch } from "@/lib/pending-search";
 
 interface SavedSearch {
   id: number;
@@ -23,24 +25,19 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: () => void;
   logout: () => void;
-  savedIds: Set<number>;
+  savedIds: Set<string>;
   savedCount: number;
-  isSaved: (id: number) => boolean;
-  toggleSave: (id: number) => Promise<boolean>;
+  isSaved: (id: string | number) => boolean;
+  toggleSave: (id: string | number) => Promise<boolean>;
   messageCount: number;
   savedSearches: SavedSearch[];
+  refreshSavedSearches: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-  const isClerkConfigured =
-    typeof clerkPubKey === "string" &&
-    /^pk_(test|live)_/.test(clerkPubKey) &&
-    !clerkPubKey.includes("placeholder");
-
-  if (!isClerkConfigured) {
+  if (!clerkSignInConfigured()) {
     return <LocalAuthProvider>{children}</LocalAuthProvider>;
   }
 
@@ -48,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 function LocalAuthProvider({ children }: { children: ReactNode }) {
-  const [savedIds] = useState(() => new Set<number>());
+  const [savedIds] = useState(() => new Set<string>());
   const noopAuth = useCallback(() => {}, []);
   const toggleSave = useCallback(async () => false, []);
 
@@ -66,6 +63,7 @@ function LocalAuthProvider({ children }: { children: ReactNode }) {
         toggleSave,
         messageCount: 0,
         savedSearches: [],
+        refreshSavedSearches: noopAuth,
       }}
     >
       {children}
@@ -102,6 +100,19 @@ function ClerkAuthProvider({ children }: { children: ReactNode }) {
     signOut();
   }, [signOut]);
 
+  const refreshSavedSearches = useCallback(() => {
+    if (!isAuthenticated) {
+      setSavedSearches([]);
+      return;
+    }
+    fetch("/api/user/searches", { credentials: "include" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.searches) setSavedSearches(data.searches.slice(0, 5));
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
+
   useEffect(() => {
     if (!isLoaded) return;
 
@@ -135,15 +146,26 @@ function ClerkAuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {});
-    fetch("/api/user/searches", { credentials: "include" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.searches) {
-          setSavedSearches(data.searches.slice(0, 5));
+    refreshSavedSearches();
+  }, [isAuthenticated, refreshSavedSearches]);
+
+  // Finish a save the guest started before Clerk sign-in.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const pendingSearch = takePendingSearch();
+    if (pendingSearch) {
+      void saveSearchNow(pendingSearch).then((result) => {
+        if (!result.ok) {
+          stashPendingSearch(pendingSearch);
+          return;
         }
-      })
-      .catch(() => {});
-  }, [isAuthenticated]);
+        refreshSavedSearches();
+        window.dispatchEvent(new CustomEvent("mrv-search-saved"));
+      });
+    }
+    const pendingListing = takePendingListing();
+    if (pendingListing) void saved.toggleSave(pendingListing);
+  }, [isAuthenticated, refreshSavedSearches, saved.toggleSave]);
 
   return (
     <AuthContext.Provider
@@ -159,6 +181,7 @@ function ClerkAuthProvider({ children }: { children: ReactNode }) {
         toggleSave: saved.toggleSave,
         messageCount,
         savedSearches,
+        refreshSavedSearches,
       }}
     >
       {children}

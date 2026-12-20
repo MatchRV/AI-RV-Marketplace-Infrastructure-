@@ -25,6 +25,8 @@ import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { buildLeadBuyerProfile, recordBuyerIntent } from "@/lib/buyer-intent";
 import { cleanListingImages } from "@/lib/listing-images";
 import { useAppAuth } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { stashPendingListing } from "@/lib/pending-search";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 import { fetchShopperInquiryStatus, sendDealerInquiry, SHOPPER_STATUS_POLL_MS, shopperInquiryStatusCopy } from "@/lib/dealer-inquiry";
 import { posthog } from "@/lib/posthog";
@@ -803,9 +805,9 @@ export function ListingDetail() {
               </div>
 
               <div className="flex gap-2 mt-4">
-                <button
+                {clerkSignInConfigured() && <button
                   onClick={() => {
-                    if (!isAuthenticated) { login(); return; }
+                    if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
                     toggleSave(listing.id);
                     // Capture "saved" lead on first save
                     if (!isSaved(listing.id) && !savedLeadFired.current) {
@@ -822,7 +824,7 @@ export function ListingDetail() {
                 >
                   <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
                   {isSaved(listing.id) ? "Saved" : "Save"}
-                </button>
+                </button>}
                 <button
                   type="button"
                   data-testid="listing-compare"
@@ -1279,9 +1281,9 @@ export function ListingDetail() {
             >
               Ask the dealer
             </button>
-            <button
+            {clerkSignInConfigured() && <button
               onClick={() => {
-                if (!isAuthenticated) { login(); return; }
+                if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
                 toggleSave(listing.id);
                 if (!isSaved(listing.id) && !savedLeadFired.current) {
                   savedLeadFired.current = true;
@@ -1297,7 +1299,7 @@ export function ListingDetail() {
             >
               <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
               {isSaved(listing.id) ? "Saved" : "Save"}
-            </button>
+            </button>}
           </div>
         </div>
       )}

@@ -111,6 +111,12 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
     // Listing pages stay long enough for the inquiry form. The listing handler
     // sends non-Tiffin units to matchrv.com. Compare is guest-local and stays here.
     if (normalized === "/" || normalized === "/compare" || normalized.startsWith("/listing/")) return null;
+    // Sign-in and the account pages stay on this host so a pending save is not lost on a cross-host redirect.
+    if (
+      normalized === "/saved" || normalized === "/searches" || normalized === "/account" ||
+      normalized === "/sign-in" || normalized.startsWith("/sign-in/") ||
+      normalized === "/sign-up" || normalized.startsWith("/sign-up/")
+    ) return null;
     if (owner === "dealer") return `${DEALER_ORIGIN}${destPath}${q}`;
     return `${CONSUMER_ORIGIN}${destPath}${q}`;
   }

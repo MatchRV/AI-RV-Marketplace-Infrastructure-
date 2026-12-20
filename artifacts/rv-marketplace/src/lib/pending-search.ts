@@ -23,6 +23,19 @@ export function takePendingSearch(store: Pick<Storage, "getItem" | "removeItem">
   }
 }
 
+export const PENDING_LISTING_KEY = "mrv_pending_listing_v1";
+
+export function stashPendingListing(listingId: string, store: Pick<Storage, "setItem"> = sessionStorage): void {
+  store.setItem(PENDING_LISTING_KEY, listingId);
+}
+
+export function takePendingListing(store: Pick<Storage, "getItem" | "removeItem"> = sessionStorage): string | null {
+  const raw = store.getItem(PENDING_LISTING_KEY);
+  if (!raw) return null;
+  store.removeItem(PENDING_LISTING_KEY);
+  return raw;
+}
+
 export async function saveSearchNow(pending: PendingSearch): Promise<{ ok: boolean; status: number }> {
   const res = await fetch("/api/user/searches", {
     method: "POST",

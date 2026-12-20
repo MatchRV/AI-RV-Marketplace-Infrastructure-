@@ -4,6 +4,8 @@ import { MapPin, Maximize2, BedDouble, Calendar, Heart, ArrowRight } from "lucid
 import type { Listing } from "@workspace/api-client-react";
 import { formatCurrency, getDealScoreInfo, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { stashPendingListing } from "@/lib/pending-search";
 import { leadListingPhoto } from "@workspace/agent-core";
 
 const DEAL_PILL: Record<string, string> = {
@@ -25,7 +27,11 @@ export function ListingCard({ listing }: { listing: Listing }) {
   const handleSave = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!isAuthenticated) { login(); return; }
+    if (!isAuthenticated) {
+      stashPendingListing(String(listing.id));
+      login();
+      return;
+    }
     toggleSave(listing.id);
   };
 
@@ -66,12 +72,15 @@ export function ListingCard({ listing }: { listing: Listing }) {
             {dealInfo.label}
           </div>
 
-          <button
-            onClick={handleSave}
-            className="absolute top-3 right-3 p-2 rounded-full bg-white/80 backdrop-blur hover:bg-white transition-all shadow-sm"
-          >
-            <Heart className={`w-4 h-4 ${saved ? "fill-red-500 text-red-500" : "text-[#3b4949]"}`} />
-          </button>
+          {clerkSignInConfigured() && (
+            <button
+              onClick={handleSave}
+              className="absolute top-3 right-3 p-2 rounded-full bg-white/80 backdrop-blur hover:bg-white transition-all shadow-sm"
+              aria-label={saved ? "Remove saved RV" : "Save RV"}
+            >
+              <Heart className={`w-4 h-4 ${saved ? "fill-red-500 text-red-500" : "text-[#3b4949]"}`} />
+            </button>
+          )}
 
           {listing.dealSavings && listing.dealSavings > 0 && (
             <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur px-2.5 py-1 rounded-lg text-xs font-bold text-[#0B1117] shadow-sm">

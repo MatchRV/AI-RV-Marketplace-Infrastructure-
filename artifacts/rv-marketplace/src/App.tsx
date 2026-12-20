@@ -7,6 +7,7 @@ import { recordBuyerIntent, recordPageViewIntent } from "@/lib/buyer-intent";
 import { ClerkProvider, SignIn, SignUp, useClerk } from "@clerk/react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { AuthProvider } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { Home } from "@/pages/home";
 import { DealerHome } from "@/pages/dealer-home";
 import { classifyHost, migrationTarget } from "@/lib/site-host";
@@ -86,10 +87,19 @@ const NotFound = lazy(() => import("@/pages/not-found"));
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-const isClerkConfigured =
-  typeof clerkPubKey === "string" &&
-  /^pk_(test|live)_/.test(clerkPubKey) &&
-  !clerkPubKey.includes("placeholder");
+const isClerkConfigured = clerkSignInConfigured(clerkPubKey);
+
+const clerkAppearance = {
+  variables: {
+    colorPrimary: "#2DE2D2",
+    colorBackground: "#0B1117",
+    colorText: "#EAF2F5",
+    colorTextSecondary: "#A3B5C1",
+    colorInputBackground: "#040B12",
+    colorInputText: "#EAF2F5",
+    colorNeutral: "#EAF2F5",
+  },
+};
 
 function stripBase(path: string): string {
   return basePath && path.startsWith(basePath)
@@ -115,8 +125,8 @@ function SignInPage() {
   // To update login providers, app branding, or OAuth settings use the Auth
   // pane in the workspace toolbar. More information can be found in the Replit docs.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4fbfa]">
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+    <div className="min-h-screen flex items-center justify-center bg-[#040B12] px-4">
+      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} appearance={clerkAppearance} />
     </div>
   );
 }
@@ -129,8 +139,8 @@ function SignUpPage() {
   // To update login providers, app branding, or OAuth settings use the Auth
   // pane in the workspace toolbar. More information can be found in the Replit docs.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4fbfa]">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    <div className="min-h-screen flex items-center justify-center bg-[#040B12] px-4">
+      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} appearance={clerkAppearance} />
     </div>
   );
 }
@@ -342,6 +352,7 @@ function ClerkProviderWithRoutes() {
     <ClerkProvider
       publishableKey={clerkPubKey}
       proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >

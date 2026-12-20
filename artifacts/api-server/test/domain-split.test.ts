@@ -82,6 +82,11 @@ describe("host migration targets", () => {
     expect(migrationTarget("tiffin.matchrv.com", "/shop", "?make=Tiffin")).toBe("https://matchrv.com/shop?make=Tiffin");
     expect(migrationTarget("tiffin.matchrv.com", "/listing/vin:TESTVIN123456789", "")).toBeNull();
     expect(migrationTarget("tiffin.matchrv.com", "/compare", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/sign-in", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/sign-up", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/saved", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/searches", "")).toBeNull();
+    expect(migrationTarget("tiffin.matchrv.com", "/account", "")).toBeNull();
     expect(migrationTarget("tiffin.matchrv.com", "/mcp", "")).toBeNull();
     expect(migrationTarget("tiffin.matchrv.com", "/api/swipe/tiffin", "")).toBeNull();
     expect(migrationTarget("matchrv.com", "/shop", "")).toBeNull();

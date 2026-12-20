@@ -204,7 +204,7 @@ CREATE TABLE "price_alerts" (
 CREATE TABLE "saved_listings" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"user_id" varchar NOT NULL,
-	"listing_id" integer NOT NULL,
+	"listing_id" text NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	CONSTRAINT "uq_saved_listing" UNIQUE("user_id","listing_id")
 );
@@ -296,7 +296,6 @@ ALTER TABLE "dealer_messages" ADD CONSTRAINT "dealer_messages_dealer_id_dealers_
 ALTER TABLE "dealer_messages" ADD CONSTRAINT "dealer_messages_listing_id_listings_id_fk" FOREIGN KEY ("listing_id") REFERENCES "public"."listings"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "messages" ADD CONSTRAINT "messages_conversation_id_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."conversations"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "price_alerts" ADD CONSTRAINT "price_alerts_listing_id_listings_id_fk" FOREIGN KEY ("listing_id") REFERENCES "public"."listings"("id") ON DELETE cascade ON UPDATE no action;
-ALTER TABLE "saved_listings" ADD CONSTRAINT "saved_listings_listing_id_listings_id_fk" FOREIGN KEY ("listing_id") REFERENCES "public"."listings"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "trip_stops" ADD CONSTRAINT "trip_stops_trip_id_trips_id_fk" FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "trip_stops" ADD CONSTRAINT "trip_stops_campground_id_campgrounds_id_fk" FOREIGN KEY ("campground_id") REFERENCES "public"."campgrounds"("id") ON DELETE cascade ON UPDATE no action;
 CREATE INDEX "idx_analytics_event_type" ON "analytics_events" USING btree ("event_type");

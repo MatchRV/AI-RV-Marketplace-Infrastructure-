@@ -20,7 +20,10 @@
  * committed snapshot (refresh); committed units not seen again keep their old
  * lastSeenAt — freshness is never fabricated.
  */
-import { createReadStream, readFileSync, writeFileSync } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
+import { createWriteStream, createReadStream, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
@@ -546,6 +549,18 @@ const units = [...out.values()].sort((a, b) => a.id.localeCompare(b.id));
 // Unique ids (two dealers can share a stock number pattern only via different dealer ids, but guard anyway).
 const seenIds = new Set<string>(); let idCollisions = 0;
 for (const u of units) { if (seenIds.has(u.id)) { u.id = `${u.id}~${bare(u.provenance.dealerDomain)}`; idCollisions++; } seenIds.add(u.id); }
+
+// Set PHOTO_ARCHIVE_PATH to a unique private .ndjson.gz file for each harvest.
+// Stream the original URL lists before compacting. Never overwrite a prior archive.
+if (process.env.PHOTO_ARCHIVE_PATH) {
+  function* galleries() {
+    for (const u of units) {
+      yield JSON.stringify({ id: u.id, dealer: u.dealer.id, vin: u.vin, images: u.images }) + "\n";
+    }
+  }
+  await pipeline(Readable.from(galleries()), createGzip(),
+    createWriteStream(process.env.PHOTO_ARCHIVE_PATH, { flags: "wx", mode: 0o600 }));
+}
 
 const MAX_IMAGES = 5, MAX_FEATURES = 15, MAX_DESCRIPTION = 500;
 for (const u of units) {

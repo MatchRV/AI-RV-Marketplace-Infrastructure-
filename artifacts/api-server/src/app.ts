@@ -19,6 +19,7 @@ import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-se
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
+import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -700,6 +701,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
     "/class-b-rvs-for-sale",
     "/class-c-rvs-for-sale",
     "/toy-haulers-for-sale",
+    "/tiffin",
   ]);
   app.get(/^\/(?!api\/).*/, async (req: Request, res: Response) => {
     const sendPage = async (html: string, status = 200) => {
@@ -713,9 +715,15 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
     if (prerenderedName) {
       const prerenderedPath = resolvePath(webDist, "..", "prerender", `${prerenderedName}.html`);
       if (existsSync(prerenderedPath)) {
-        await sendPage(readFileSync(prerenderedPath, "utf-8"));
+        const prerendered = readFileSync(prerenderedPath, "utf-8");
+        await sendPage(req.path === TIFFIN_PATH ? renderTiffinPage(prerendered) : prerendered);
         return;
       }
+    }
+
+    if (req.path === TIFFIN_PATH && requestSite(req) === "consumer") {
+      await sendPage(renderTiffinPage(demo ? indexHtml : shellTemplate));
+      return;
     }
     // MAT-32: inject unit-specific title/meta/JSON-LD/summary for /listing/:id
     // Same HTML for humans and bots — no UA sniffing.

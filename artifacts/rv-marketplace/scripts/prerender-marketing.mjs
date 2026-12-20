@@ -18,6 +18,7 @@ const pages = [
   ["/visibility-solution", "/src/pages/visibility-solution.tsx", "VisibilitySolution", "visibility-solution", "dealer"],
   ["/lotai", "/src/pages/lotai.tsx", "LotAI", "lotai", "dealer"],
   ["/shop", "/src/pages/shop.tsx", "Shop", "shop", "consumer"],
+  ["/tiffin", "/src/pages/tiffin.tsx", "Tiffin", "tiffin", "consumer"],
   ["/rvs-for-sale", "/src/pages/rvs-for-sale.tsx", "RvsForSale", "rvs-for-sale", "consumer"],
   ["/travel-trailers-for-sale", "/src/pages/travel-trailers-for-sale.tsx", "TravelTrailersForSale", "travel-trailers-for-sale", "consumer"],
   ["/fifth-wheels-for-sale", "/src/pages/fifth-wheels-for-sale.tsx", "FifthWheelsForSale", "fifth-wheels-for-sale", "consumer"],

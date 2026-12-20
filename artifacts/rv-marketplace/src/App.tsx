@@ -79,6 +79,7 @@ const FindRvsByMonthlyPayment = lazy(() => import("@/pages/rv-financing/find-rvs
 const RvPreApproval = lazy(() => import("@/pages/rv-financing/rv-pre-approval-before-shopping").then(m => ({ default: m.RvPreApproval })));
 const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financing").then(m => ({ default: m.UsedRvFinancing })));
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
+const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -232,6 +233,7 @@ function AppRouter() {
       <Route path="/book" component={BookReportCall} />
       <Route path="/shop" component={Shop} />
       <Route path="/swipe" component={Swipe} />
+      <Route path="/tiffin" component={Tiffin} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />
       {/* The ChatGPT advertising page was retired; old links land on the page that replaced it. */}

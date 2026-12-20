@@ -20,6 +20,7 @@ import { CONSUMER_ORIGIN, DEALER_ORIGIN, type SiteSurface } from "./site-host";
 const CONSUMER_PATHS = [
   "/",
   "/shop",
+  "/tiffin",
   "/rvs-for-sale",
   "/travel-trailers-for-sale",
   "/fifth-wheels-for-sale",

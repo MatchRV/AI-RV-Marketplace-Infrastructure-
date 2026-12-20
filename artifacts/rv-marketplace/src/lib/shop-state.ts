@@ -39,6 +39,10 @@ export interface ShopFilters {
   sort: ShopSort;
   q: string;
   page: number;
+  make: string;
+  series: string;
+  yearMin: number | null;
+  yearMax: number | null;
 }
 
 export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters {
@@ -57,7 +61,17 @@ export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters 
     sort: "best_match",
     q: "",
     page: 1,
+    make: "",
+    series: "",
+    yearMin: null,
+    yearMax: null,
   };
+}
+
+function parseYear(raw: string | null): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1981 && n <= 2035 ? n : null;
 }
 
 function parseMoney(raw: string | null): number | null {
@@ -137,6 +151,19 @@ export function parseShopSearch(search: string, defaultView: ShopView = "grid"):
   const q = (params.get("q") ?? params.get("search") ?? "").trim().slice(0, 120);
   if (q) out.q = q;
 
+  const make = (params.get("make") ?? "").trim().slice(0, 60);
+  if (make) out.make = make;
+
+  const series = (params.get("series") ?? params.get("model") ?? "").trim().slice(0, 60);
+  if (series) out.series = series;
+
+  out.yearMin = parseYear(params.get("year_min") ?? params.get("minYear"));
+  out.yearMax = parseYear(params.get("year_max") ?? params.get("maxYear"));
+  if (out.yearMin != null && out.yearMax != null && out.yearMin > out.yearMax) {
+    out.yearMin = null;
+    out.yearMax = null;
+  }
+
   out.page = parsePage(params.get("page"));
   return out;
 }
@@ -159,6 +186,10 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   }
   if (state.sort !== "best_match") p.set("sort", state.sort);
   if (state.q.trim()) p.set("q", state.q.trim().slice(0, 120));
+  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 60));
+  if (state.series.trim()) p.set("series", state.series.trim().slice(0, 60));
+  if (state.yearMin != null) p.set("year_min", String(state.yearMin));
+  if (state.yearMax != null) p.set("year_max", String(state.yearMax));
   if (state.page > 1) p.set("page", String(state.page));
   const str = p.toString();
   return str ? `?${str}` : "";
@@ -181,6 +212,10 @@ export function catalogQueryString(state: ShopFilters, offset: number, limit: nu
   }
   if (state.sort !== "best_match") p.set("sort", state.sort);
   if (state.q.trim()) p.set("q", state.q.trim().slice(0, 120));
+  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 60));
+  if (state.series.trim()) p.set("model", state.series.trim().slice(0, 60));
+  if (state.yearMin != null) p.set("year_min", String(state.yearMin));
+  if (state.yearMax != null) p.set("year_max", String(state.yearMax));
   p.set("offset", String(Math.max(0, Math.floor(offset))));
   p.set("limit", String(Math.max(1, Math.floor(limit))));
   return p.toString();
@@ -200,6 +235,10 @@ export function filterSignature(state: ShopFilters): string {
     state.zip || state.place ? state.radiusMiles : null,
     state.sort,
     state.q.trim().toLowerCase(),
+    state.make.trim().toLowerCase(),
+    state.series.trim().toLowerCase(),
+    state.yearMin,
+    state.yearMax,
   ]);
 }
 
@@ -215,6 +254,9 @@ export function hasActiveFilters(state: ShopFilters): boolean {
       state.zip ||
       state.place ||
       state.q.trim() ||
+      state.series.trim() ||
+      state.yearMin != null ||
+      state.yearMax != null ||
       state.sort !== "best_match",
   );
 }

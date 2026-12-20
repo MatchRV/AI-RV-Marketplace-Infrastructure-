@@ -15,6 +15,7 @@ export const PRERENDER_PAGES: ReadonlyArray<{ path: string; file: string; site: 
   { path: "/visibility-solution", file: "visibility-solution", site: "dealer" },
   { path: "/lotai", file: "lotai", site: "dealer" },
   { path: "/shop", file: "shop", site: "consumer" },
+  { path: "/tiffin", file: "tiffin", site: "consumer" },
   { path: "/rvs-for-sale", file: "rvs-for-sale", site: "consumer" },
   { path: "/travel-trailers-for-sale", file: "travel-trailers-for-sale", site: "consumer" },
   { path: "/fifth-wheels-for-sale", file: "fifth-wheels-for-sale", site: "consumer" },

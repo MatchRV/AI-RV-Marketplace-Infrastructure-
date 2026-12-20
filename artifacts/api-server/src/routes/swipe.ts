@@ -12,8 +12,10 @@ import {
   unitDetail,
   withUtm,
   deckEligible,
+  tiffinCatalogSummary,
   type CatalogSort,
 } from "../services/swipe-deck";
+import { canonicalBrand } from "@workspace/agent-core";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -120,6 +122,17 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
   const rawCond = str("condition").toLowerCase();
   const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
 
+  const rawMake = str("make").slice(0, 60);
+  const make = rawMake ? (canonicalBrand(rawMake) ?? rawMake) : undefined;
+  const rawModel = (str("model") || str("series")).slice(0, 60);
+  const yearMin = intParam(["year_min", "yearMin", "minYear"], 1981, 2035);
+  const yearMax = intParam(["year_max", "yearMax", "maxYear"], 1981, 2035);
+  if (yearMin != null && yearMax != null && yearMin > yearMax) {
+    res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
+    return;
+  }
+  const motorhomesOnly = make === "Tiffin" || str("motorhomes") === "1";
+
   const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
   const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);
   if (priceMinUsd != null && priceMaxUsd != null && priceMinUsd > priceMaxUsd) {
@@ -178,6 +191,11 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
       sort,
       offset,
       limit,
+      makes: make ? [make] : undefined,
+      models: rawModel ? [rawModel] : undefined,
+      yearMin,
+      yearMax,
+      motorhomesOnly: motorhomesOnly || undefined,
     });
     // Public catalog response contains zero personal state — safe for shared caching.
     res.setHeader("Cache-Control", "public, max-age=60");
@@ -188,6 +206,18 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
       return;
     }
     console.error("[swipe] catalog failed:", err);
+    res.status(500).json({ error: "internal_error" });
+  }
+});
+
+router.get("/swipe/tiffin", (_req: Request, res: Response) => {
+  noindex(res);
+  try {
+    const summary = tiffinCatalogSummary();
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json(summary);
+  } catch (err) {
+    console.error("[swipe] tiffin summary failed:", err);
     res.status(500).json({ error: "internal_error" });
   }
 });

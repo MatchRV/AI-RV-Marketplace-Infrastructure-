@@ -54,7 +54,6 @@ import {
   type ShopSort,
   type ShopView,
 } from "@/lib/shop-state";
-import { explorerSkin, type ExplorerTone } from "@/components/shop-explorer-skin";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SWIPE_BATCH_SIZE = 40;
@@ -77,7 +76,6 @@ export interface ShopExplorerProps {
   sectionId?: string;
   lockedMake?: string;
   seriesOptions?: string[];
-  tone?: ExplorerTone;
   hideTypeFilter?: boolean;
 }
 
@@ -161,12 +159,10 @@ export function ShopExplorer({
   sectionId = "shop-explorer",
   lockedMake,
   seriesOptions,
-  tone = "night",
   hideTypeFilter = false,
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
   const search = useSafeSearch();
-  const skin = explorerSkin(tone);
 
   const filters = useMemo(() => {
     const parsed = parseShopSearch(search, defaultView);
@@ -520,26 +516,26 @@ export function ShopExplorer({
       id={sectionId}
       ref={explorerRef}
       data-testid="shop-explorer"
-      className={skin.section}
+      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
       aria-labelledby={`${sectionId}-title`}
     >
       <div className="max-w-6xl mx-auto">
         {/* Header + Grid / Swipe switch */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <p className={skin.kicker}>
+            <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">
               Live catalog
             </p>
-            <h2 id={`${sectionId}-title`} className={skin.heading}>
+            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
               {heading}
             </h2>
-            <p className={skin.sub}>{subheading}</p>
+            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
           </div>
 
           <div
             role="tablist"
             aria-label="Browse view"
-            className={skin.tablist}
+            className="inline-flex self-start md:self-auto rounded-2xl bg-[#07131D] border border-white/15 p-1 gap-1"
           >
             <button
               type="button"
@@ -549,8 +545,8 @@ export function ShopExplorer({
               onClick={() => switchView("grid")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
                 filters.view === "grid"
-                  ? skin.tabOn
-                  : skin.tabOff
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
               }`}
             >
               <LayoutGrid className="w-4 h-4" /> Grid
@@ -563,8 +559,8 @@ export function ShopExplorer({
               onClick={() => switchView("swipe")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
                 filters.view === "swipe"
-                  ? skin.tabOn
-                  : skin.tabOff
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
               }`}
             >
               <Layers className="w-4 h-4" /> Swipe
@@ -575,13 +571,13 @@ export function ShopExplorer({
         {/* Shared URL-synced filter bar */}
         <form
           onSubmit={applyDraftFilters}
-          className={skin.form}
+          className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
           aria-label="Filter live inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {hideTypeFilter ? (
               <div>
-                <label htmlFor={`${sectionId}-series`} className={skin.label}>
+                <label htmlFor={`${sectionId}-series`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Series
                 </label>
                 <select
@@ -589,7 +585,7 @@ export function ShopExplorer({
                   data-testid="filter-series"
                   value={filters.series}
                   onChange={(e) => updateFilterPatch({ series: e.target.value })}
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 >
                   <option value="">All series</option>
                   {(seriesOptions ?? []).map((name) => (
@@ -601,7 +597,7 @@ export function ShopExplorer({
               </div>
             ) : (
             <div>
-              <label htmlFor={`${sectionId}-type`} className={skin.label}>
+              <label htmlFor={`${sectionId}-type`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 RV type
               </label>
               <select
@@ -609,7 +605,7 @@ export function ShopExplorer({
                 data-testid="filter-type"
                 value={filters.rvType}
                 onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
-                className={skin.field}
+                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
                 <option value="">All RV types</option>
                 {RV_TYPE_OPTIONS.map(([val, label]) => (
@@ -622,7 +618,7 @@ export function ShopExplorer({
             )}
 
             <div>
-              <label htmlFor={`${sectionId}-condition`} className={skin.label}>
+              <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 Condition
               </label>
               <select
@@ -630,7 +626,7 @@ export function ShopExplorer({
                 data-testid="filter-condition"
                 value={filters.condition}
                 onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
-                className={skin.field}
+                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
                 <option value="">New &amp; Used</option>
                 <option value="new">New only</option>
@@ -639,7 +635,7 @@ export function ShopExplorer({
             </div>
 
             <div>
-              <label htmlFor={`${sectionId}-sort`} className={skin.label}>
+              <label htmlFor={`${sectionId}-sort`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 Sort
               </label>
               <select
@@ -647,7 +643,7 @@ export function ShopExplorer({
                 data-testid="filter-sort"
                 value={filters.sort}
                 onChange={(e) => updateFilterPatch({ sort: e.target.value as ShopSort })}
-                className={skin.field}
+                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
                 {SHOP_SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -658,7 +654,7 @@ export function ShopExplorer({
             </div>
 
             <div>
-              <label htmlFor={`${sectionId}-place`} className={skin.label}>
+              <label htmlFor={`${sectionId}-place`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 City, state, or ZIP
               </label>
               <input
@@ -667,12 +663,12 @@ export function ShopExplorer({
                 value={placeDraft}
                 onChange={(e) => setPlaceDraft(e.target.value)}
                 placeholder="Austin, TX or 78701"
-                className={skin.field}
+                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
               />
             </div>
 
             <div>
-              <label htmlFor={`${sectionId}-q`} className={skin.label}>
+              <label htmlFor={`${sectionId}-q`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 {hideTypeFilter ? "Floorplan or keyword" : "Make or model"}
               </label>
               <div className="flex gap-2">
@@ -682,12 +678,12 @@ export function ShopExplorer({
                   value={searchDraft}
                   onChange={(e) => setSearchDraft(e.target.value)}
                   placeholder={hideTypeFilter ? "36LA, rear bath..." : "Jayco, Airstream..."}
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
                 />
                 <button
                   type="submit"
                   data-testid="filter-apply"
-                  className={skin.apply}
+                  className="shrink-0 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-3.5 py-2.5 text-sm inline-flex items-center gap-1 hover:brightness-110 transition-all"
                   aria-label="Apply filters"
                 >
                   <Search className="w-4 h-4" />
@@ -702,10 +698,16 @@ export function ShopExplorer({
                 type="button"
                 data-testid="toggle-more-filters"
                 onClick={() => setFiltersExpanded((v) => !v)}
-                className={skin.more}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]/60"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {filtersExpanded ? "Hide price, year & size" : "Price, year, length & sleeps"}
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2DE2D2]" />
+                {hideTypeFilter
+                  ? filtersExpanded
+                    ? "Hide price, year & size"
+                    : "Price, year, length & sleeps"
+                  : filtersExpanded
+                    ? "Hide price & size"
+                    : "Price, length & sleeps"}
               </button>
 
               {hasActiveFilters(filters) && (
@@ -713,14 +715,14 @@ export function ShopExplorer({
                   type="button"
                   data-testid="clear-filters"
                   onClick={clearAllFilters}
-                  className={skin.clear}
+                  className="inline-flex items-center gap-1 rounded-xl border border-white/15 px-3 py-1.5 text-xs font-bold text-[#A3B5C1] hover:text-[#EAF2F5]"
                 >
                   <X className="w-3.5 h-3.5" /> Clear filters
                 </button>
               )}
             </div>
 
-            <p className={skin.count} data-testid="catalog-count">
+            <p className="font-app-mono text-xs text-[#8FF5EA]" data-testid="catalog-count">
               {filters.view === "grid"
                 ? gridData
                   ? totalCount > 0
@@ -738,9 +740,9 @@ export function ShopExplorer({
           </div>
 
           {filtersExpanded && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-black/10">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-white/10">
               <div>
-                <label htmlFor={`${sectionId}-price-min`} className={skin.label}>
+                <label htmlFor={`${sectionId}-price-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Min price ($)
                 </label>
                 <input
@@ -750,11 +752,11 @@ export function ShopExplorer({
                   value={priceMinDraft}
                   onChange={(e) => setPriceMinDraft(e.target.value)}
                   placeholder="15000"
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
               <div>
-                <label htmlFor={`${sectionId}-price-max`} className={skin.label}>
+                <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Max price ($)
                 </label>
                 <input
@@ -764,39 +766,43 @@ export function ShopExplorer({
                   value={priceMaxDraft}
                   onChange={(e) => setPriceMaxDraft(e.target.value)}
                   placeholder="60000"
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
+              {hideTypeFilter && (
+                <>
+                  <div>
+                    <label htmlFor={`${sectionId}-year-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                      Min year
+                    </label>
+                    <input
+                      id={`${sectionId}-year-min`}
+                      data-testid="filter-year-min"
+                      inputMode="numeric"
+                      value={yearMinDraft}
+                      onChange={(e) => setYearMinDraft(e.target.value)}
+                      placeholder="2016"
+                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`${sectionId}-year-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                      Max year
+                    </label>
+                    <input
+                      id={`${sectionId}-year-max`}
+                      data-testid="filter-year-max"
+                      inputMode="numeric"
+                      value={yearMaxDraft}
+                      onChange={(e) => setYearMaxDraft(e.target.value)}
+                      placeholder="2026"
+                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    />
+                  </div>
+                </>
+              )}
               <div>
-                <label htmlFor={`${sectionId}-year-min`} className={skin.label}>
-                  Min year
-                </label>
-                <input
-                  id={`${sectionId}-year-min`}
-                  data-testid="filter-year-min"
-                  inputMode="numeric"
-                  value={yearMinDraft}
-                  onChange={(e) => setYearMinDraft(e.target.value)}
-                  placeholder="2016"
-                  className={skin.field}
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-year-max`} className={skin.label}>
-                  Max year
-                </label>
-                <input
-                  id={`${sectionId}-year-max`}
-                  data-testid="filter-year-max"
-                  inputMode="numeric"
-                  value={yearMaxDraft}
-                  onChange={(e) => setYearMaxDraft(e.target.value)}
-                  placeholder="2026"
-                  className={skin.field}
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-len-min`} className={skin.label}>
+                <label htmlFor={`${sectionId}-len-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Min length (ft)
                 </label>
                 <input
@@ -806,11 +812,11 @@ export function ShopExplorer({
                   value={lengthMinDraft}
                   onChange={(e) => setLengthMinDraft(e.target.value)}
                   placeholder="18"
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
               <div>
-                <label htmlFor={`${sectionId}-len-max`} className={skin.label}>
+                <label htmlFor={`${sectionId}-len-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Max length (ft)
                 </label>
                 <input
@@ -820,11 +826,11 @@ export function ShopExplorer({
                   value={lengthMaxDraft}
                   onChange={(e) => setLengthMaxDraft(e.target.value)}
                   placeholder="35"
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
               <div>
-                <label htmlFor={`${sectionId}-sleeps`} className={skin.label}>
+                <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Sleeps min
                 </label>
                 <select
@@ -832,7 +838,7 @@ export function ShopExplorer({
                   data-testid="filter-sleeps"
                   value={filters.sleepsMin ?? ""}
                   onChange={(e) => updateFilterPatch({ sleepsMin: e.target.value ? Number(e.target.value) : null })}
-                  className={skin.field}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 >
                   <option value="">Any</option>
                   {[2, 4, 6, 8, 10].map((n) => (
@@ -843,7 +849,7 @@ export function ShopExplorer({
                 </select>
               </div>
               <div>
-                <label htmlFor={`${sectionId}-radius`} className={skin.label}>
+                <label htmlFor={`${sectionId}-radius`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Distance
                 </label>
                 <select
@@ -852,7 +858,7 @@ export function ShopExplorer({
                   value={filters.radiusMiles ?? 150}
                   disabled={!filters.zip && !filters.place && !placeDraft.trim()}
                   onChange={(e) => updateFilterPatch({ radiusMiles: Number(e.target.value) })}
-                  className={`${skin.field} disabled:opacity-40`}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] disabled:opacity-40 outline-none focus:border-[#2DE2D2]"
                 >
                   {RADIUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -864,7 +870,7 @@ export function ShopExplorer({
               <div className="col-span-2 sm:col-span-3 lg:col-span-6 flex justify-end">
                 <button
                   type="submit"
-                  className={skin.apply}
+                  className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-5 py-2 text-sm hover:brightness-110 transition-all"
                 >
                   Apply range filters
                 </button>
@@ -877,7 +883,7 @@ export function ShopExplorer({
         {filters.view === "grid" && (
           <div data-testid="shop-grid-view">
             {gridError && (
-              <div className={skin.error} role="alert">
+              <div className="rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-sm text-rose-200 mb-6" role="alert">
                 {gridError}
               </div>
             )}
@@ -885,12 +891,12 @@ export function ShopExplorer({
             {gridLoading && !gridData && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className={skin.skeleton}>
-                    <div className={`aspect-[4/3] ${tone === "forest" ? "bg-[#E7EFE4]" : "bg-white/5"}`} />
+                  <div key={i} className="rounded-2xl bg-[#07131D] border border-white/10 overflow-hidden animate-pulse">
+                    <div className="aspect-[4/3] bg-white/5" />
                     <div className="p-4 space-y-2">
-                      <div className={`h-5 rounded w-3/4 ${tone === "forest" ? "bg-[#D7CBB8]" : "bg-white/10"}`} />
-                      <div className={`h-6 rounded w-1/3 ${tone === "forest" ? "bg-[#C5D1C0]" : "bg-white/10"}`} />
-                      <div className={`h-4 rounded w-1/2 ${tone === "forest" ? "bg-[#E7EFE4]" : "bg-white/5"}`} />
+                      <div className="h-5 bg-white/10 rounded w-3/4" />
+                      <div className="h-6 bg-white/10 rounded w-1/3" />
+                      <div className="h-4 bg-white/5 rounded w-1/2" />
                     </div>
                   </div>
                 ))}
@@ -898,18 +904,18 @@ export function ShopExplorer({
             )}
 
             {gridData && gridData.items.length === 0 && !gridLoading && (
-              <div className={skin.empty}>
-                <p className={skin.emptyTitle}>
+              <div className="rounded-2xl bg-[#07131D] border border-white/10 p-10 text-center">
+                <p className="font-app-display font-bold text-xl text-[#EAF2F5]">
                   No eligible RVs match these filters.
                 </p>
-                <p className={skin.emptyBody}>
+                <p className="text-sm text-[#A3B5C1] mt-2">
                   Try widening your price range, clearing the search term, or expanding the travel radius.
                 </p>
                 {hasActiveFilters(filters) && (
                   <button
                     type="button"
                     onClick={clearAllFilters}
-                    className={`mt-5 ${skin.apply}`}
+                    className="mt-5 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-5 py-2.5 text-sm"
                   >
                     Reset filters
                   </button>
@@ -933,14 +939,14 @@ export function ShopExplorer({
                         key={card.id}
                         data-testid="shop-grid-card"
                         data-unit-id={card.id}
-                        className={skin.card}
+                        className="rounded-2xl bg-[#07131D] border border-white/10 overflow-hidden flex flex-col hover:border-[#2DE2D2]/50 transition-colors"
                       >
                         <button
                           type="button"
                           onClick={() => handleOpenDetailSheet(card)}
-                          className="text-left flex-1 flex flex-col focus:outline-none focus-visible:ring-2"
+                          className="text-left flex-1 flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2DE2D2]"
                         >
-                          <div className={skin.photoBg} style={{ aspectRatio: "4 / 3" }}>
+                          <div className="relative w-full bg-[#0A1A27]" style={{ aspectRatio: "4 / 3" }}>
                             <img
                               src={card.photo}
                               alt={title}
@@ -948,40 +954,40 @@ export function ShopExplorer({
                               className="w-full h-full object-cover"
                             />
                             {card.condition && (
-                              <span className={skin.badge}>
+                              <span className="absolute top-3 left-3 rounded-full bg-[#040B12]/80 border border-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#EAF2F5]">
                                 {card.condition === "new" ? "New" : "Used"}
                               </span>
                             )}
                           </div>
                           <div className="p-4 flex-1 flex flex-col">
-                            <h3 className={skin.cardTitle}>
+                            <h3 className="font-app-display font-bold text-base text-[#EAF2F5] leading-snug line-clamp-2">
                               {title}
                             </h3>
-                            <p className={skin.price}>
+                            <p className="font-app-mono font-extrabold text-xl text-[#2DE2D2] mt-1.5">
                               {formatPrice(card.priceUsd)}
                             </p>
                             <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Known facts">
                               {cardFacts(card).map((fact) => (
                                 <li
                                   key={fact}
-                                  className={skin.fact}
+                                  className="rounded-full bg-[#0A1A27] border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#CBD5E1]"
                                 >
                                   {fact}
                                 </li>
                               ))}
                             </ul>
-                            <p className={skin.place}>
-                              <MapPin className={skin.pin} />
+                            <p className="mt-auto pt-3 flex items-center gap-1.5 text-xs text-[#A3B5C1]">
+                              <MapPin className="w-3.5 h-3.5 text-[#2DE2D2] shrink-0" />
                               <span className="truncate">{cardPlace(card)}</span>
                             </p>
                           </div>
                         </button>
-                        <div className={skin.cardFoot}>
+                        <div className="px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 bg-[#061019]">
                           <button
                             type="button"
                             onClick={() => handleOpenDetailSheet(card)}
                             data-testid="card-quick-details"
-                            className={skin.quick}
+                            className="text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA]"
                           >
                             Quick details &amp; dealer
                           </button>
@@ -989,7 +995,7 @@ export function ShopExplorer({
                             href={listingHref}
                             onClick={handleOpenFullListing}
                             data-testid="card-full-page"
-                            className={skin.full}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3B5C1] hover:text-[#EAF2F5]"
                           >
                             Full page <ExternalLink className="w-3 h-3" />
                           </Link>
@@ -1004,20 +1010,20 @@ export function ShopExplorer({
                   <nav
                     aria-label="Catalog pagination"
                     data-testid="grid-pagination"
-                    className={skin.pager}
+                    className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#07131D] border border-white/10 px-4 py-3"
                   >
                     <button
                       type="button"
                       data-testid="page-prev"
                       disabled={filters.page <= 1}
                       onClick={() => goToPage(filters.page - 1)}
-                      className={skin.pagerBtn}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 text-sm font-bold text-[#EAF2F5] disabled:opacity-40 hover:border-[#2DE2D2]"
                     >
                       <ChevronLeft className="w-4 h-4" /> Previous
                     </button>
 
-                    <span className={skin.pageMeta} data-testid="page-indicator">
-                      Page <strong>{filters.page.toLocaleString("en-US")}</strong> of{" "}
+                    <span className="font-app-mono text-xs text-[#A3B5C1]" data-testid="page-indicator">
+                      Page <strong className="text-[#EAF2F5]">{filters.page.toLocaleString("en-US")}</strong> of{" "}
                       {totalPages.toLocaleString("en-US")}
                     </span>
 
@@ -1026,7 +1032,7 @@ export function ShopExplorer({
                       data-testid="page-next"
                       disabled={!gridData.hasMore}
                       onClick={() => goToPage(filters.page + 1)}
-                      className={skin.pagerNext}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2DE2D2] text-[#040B12] px-4 py-2 text-sm font-bold disabled:opacity-40 hover:brightness-110"
                     >
                       Next <ChevronRight className="w-4 h-4" />
                     </button>
@@ -1041,25 +1047,25 @@ export function ShopExplorer({
         {filters.view === "swipe" && (
           <div data-testid="shop-swipe-view" className="max-w-md mx-auto">
             {swipeError && (
-              <div className={`${skin.error} mb-4`} role="alert">
+              <div className="rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-sm text-rose-200 mb-4" role="alert">
                 {swipeError}
               </div>
             )}
 
             {swipeLoading && (!deck || deckSig !== sig) && (
-              <div className={skin.swipeLoad}>
-                <p className={skin.sub}>Loading swipe deck from live inventory...</p>
+              <div className="rounded-3xl bg-[#07131D] border border-white/10 p-10 text-center">
+                <p className="text-sm text-[#A3B5C1]">Loading swipe deck from live inventory...</p>
               </div>
             )}
 
             {deck && deckSig === sig && deck.current && (
               <div>
-                <div className={skin.swipeMeta}>
+                <div className="flex items-center justify-between text-xs font-app-mono text-[#8FF5EA] mb-3 px-1">
                   <span data-testid="swipe-progress">
                     Card {deck.shown.length} / {currentLimit}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Heart className={skin.heart} /> {deck.liked.length} liked
+                    <Heart className="w-3.5 h-3.5 text-[#2DE2D2]" /> {deck.liked.length} liked
                   </span>
                 </div>
 
@@ -1071,13 +1077,13 @@ export function ShopExplorer({
                   onPhotoError={() => setDeck(skipBroken(deck))}
                 />
 
-                <div className={`mt-4 flex items-center justify-between text-xs px-1 ${tone === "forest" ? "text-[#5C6B60]" : "text-[#A3B5C1]"}`}>
+                <div className="mt-4 flex items-center justify-between text-xs text-[#A3B5C1] px-1">
                   <span>Use ← Pass · → Like</span>
                   <Link
                     href={`/listing/${encodeURI(publicListingId(deck.current.id))}`}
                     onClick={handleOpenFullListing}
                     data-testid="swipe-full-page"
-                    className={`inline-flex items-center gap-1 font-semibold ${skin.quick}`}
+                    className="inline-flex items-center gap-1 font-semibold text-[#8FF5EA] hover:text-[#2DE2D2]"
                   >
                     Open full listing <ExternalLink className="w-3 h-3" />
                   </Link>
@@ -1088,13 +1094,13 @@ export function ShopExplorer({
             {deck && deckSig === sig && isComplete(deck) && (
               <div
                 data-testid="swipe-round-complete"
-                className={skin.complete}
+                className="rounded-3xl bg-[#07131D] border border-white/15 p-6 text-left"
               >
-                <h3 className={skin.completeTitle}>
-                  <Heart className={`w-5 h-5 ${tone === "forest" ? "text-[#8B5A3C] fill-[#8B5A3C]" : "text-[#2DE2D2] fill-[#2DE2D2]"}`} />
+                <h3 className="font-app-display font-extrabold text-2xl text-[#EAF2F5] flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-[#2DE2D2] fill-[#2DE2D2]" />
                   {deck.shown.length > 0 ? `Reviewed ${deck.shown.length} RVs` : "No RVs match these filters"}
                 </h3>
-                <p className={`${skin.sub} mt-1.5`}>
+                <p className="text-sm text-[#A3B5C1] mt-1.5">
                   {deck.shown.length > 0
                     ? `You liked ${deck.liked.length} RV${deck.liked.length === 1 ? "" : "s"} so far. Keep going or tap any pick for dealer details.`
                     : "Adjust your filters or switch to Grid to explore more inventory."}
@@ -1106,7 +1112,7 @@ export function ShopExplorer({
                     data-testid="continue-swiping"
                     disabled={swipeContinuing}
                     onClick={() => void handleContinueSwiping()}
-                    className={`mt-5 w-full rounded-2xl font-extrabold py-3.5 text-sm disabled:opacity-50 ${skin.tabOn}`}
+                    className="mt-5 w-full rounded-2xl bg-[#2DE2D2] text-[#040B12] font-extrabold py-3.5 text-sm hover:brightness-110 transition-all disabled:opacity-50"
                   >
                     {swipeContinuing ? "Loading 20 more RVs..." : "Continue swiping (20 more)"}
                   </button>
@@ -1119,13 +1125,13 @@ export function ShopExplorer({
                         <button
                           type="button"
                           onClick={() => handleOpenDetailSheet(c)}
-                          className={skin.likeRow}
+                          className="w-full flex gap-3 text-left rounded-2xl bg-[#0A1A27] border border-white/10 p-2.5 hover:border-[#2DE2D2]/60"
                         >
                           <img src={c.photo} alt={cardTitle(c)} className="w-24 h-16 rounded-xl object-cover shrink-0" />
                           <span className="flex flex-col justify-center min-w-0">
-                            <span className={skin.likeTitle}>{cardTitle(c)}</span>
-                            <span className={skin.price}>{formatPrice(c.priceUsd)}</span>
-                            <span className={`text-xs truncate ${tone === "forest" ? "text-[#5C6B60]" : "text-[#A3B5C1]"}`}>{cardPlace(c)}</span>
+                            <span className="font-bold text-sm text-[#EAF2F5] truncate">{cardTitle(c)}</span>
+                            <span className="font-app-mono text-sm font-bold text-[#2DE2D2]">{formatPrice(c.priceUsd)}</span>
+                            <span className="text-xs text-[#A3B5C1] truncate">{cardPlace(c)}</span>
                           </span>
                         </button>
                       </li>
@@ -1137,14 +1143,14 @@ export function ShopExplorer({
                   <button
                     type="button"
                     onClick={() => switchView("grid")}
-                    className={skin.ghostBtn}
+                    className="rounded-xl border border-white/15 bg-[#040B12] py-2.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]"
                   >
                     Switch to Grid
                   </button>
                   <button
                     type="button"
                     onClick={handleRestartDeck}
-                    className={`inline-flex items-center justify-center gap-1.5 ${skin.ghostBtn}`}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] py-2.5 text-xs font-bold text-[#A3B5C1] hover:text-[#EAF2F5]"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Start over
                   </button>

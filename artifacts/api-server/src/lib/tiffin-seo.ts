@@ -10,7 +10,7 @@ export const TIFFIN_PATH = "/tiffin";
 export const TIFFIN_TITLE = "Tiffin motorhomes for sale — MatchRV";
 export const TIFFIN_DESCRIPTION =
   "Swipe or browse live Tiffin motorhome dealer listings on MatchRV. Filter by series, new or used, price, year, length, and location. MatchRV is independent and is not affiliated with Tiffin.";
-export const TIFFIN_OG_IMAGE = `${SITE}/images/tiffin-og.jpg`;
+export const TIFFIN_OG_IMAGE = `${SITE}/home-assets/hero-night.webp`;
 export const TIFFIN_CANONICAL = `${SITE}/tiffin`;
 const COUNT_PLACEHOLDER = "Counting live Tiffin dealer listings…";
 

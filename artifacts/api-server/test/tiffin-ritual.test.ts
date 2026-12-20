@@ -99,7 +99,7 @@ describe("Tiffin page SEO", () => {
     expect(html).toContain(`<title>${TIFFIN_TITLE}</title>`);
     expect(html).toContain(TIFFIN_DESCRIPTION);
     expect(html).toContain(`rel="canonical" href="${TIFFIN_CANONICAL}"`);
-    expect(html).toContain('property="og:image" content="https://matchrv.com/images/tiffin-og.jpg"');
+    expect(html).toContain('property="og:image" content="https://matchrv.com/home-assets/hero-night.webp"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).not.toMatch(/noindex/i);
     expect(html).not.toContain("129,000");

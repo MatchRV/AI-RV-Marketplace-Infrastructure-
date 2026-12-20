@@ -30,9 +30,16 @@ describe("Tiffin Ritual page", () => {
     expect(html).toContain('data-testid="filter-condition"');
     expect(html).toContain('data-testid="tiffin-live-count"');
     expect(html).toContain("MatchRV");
+    expect(html).toContain("mrv-app-glow");
+    expect(html).toContain("font-app-display");
+    expect(html).toContain("bg-[#040B12]");
     expect(html).not.toMatch(/Discount RV/i);
     expect(html).not.toContain("129,000");
     expect(html).not.toMatch(/tiffin logo/i);
+    expect(html).not.toContain("Instrument Serif");
+    expect(html).not.toContain("#F3EEE4");
+    expect(html).not.toContain("#1C2B22");
+    expect(html).not.toContain("tiffin-og");
   });
 
   it("sends locked Tiffin make, series, and year on the catalog query", () => {

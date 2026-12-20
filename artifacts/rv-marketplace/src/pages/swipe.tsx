@@ -24,6 +24,7 @@ function filterFromQuery(search: string): DeckFilter {
   return {
     ...defaultFilter(),
     rvType: q.rvType,
+    makes: q.makes, fuelType: q.fuelType,
     priceMinUsd: q.priceMinUsd,
     priceMaxUsd: q.priceMaxUsd,
     priceTargetUsd: q.priceTargetUsd,
@@ -53,6 +54,8 @@ export function Swipe() {
 
   const deckBody = (f: DeckFilter, extra: Record<string, unknown> = {}) => {
     const body: Record<string, unknown> = { ...extra };
+    if (f.makes?.length) body.makes = f.makes;
+    if (f.fuelType) body.fuelType = f.fuelType;
     if (f.rvType) body.rvType = f.rvType;
     if (f.priceMinUsd) body.priceMinUsd = f.priceMinUsd;
     if (f.priceMaxUsd) body.priceMaxUsd = f.priceMaxUsd;

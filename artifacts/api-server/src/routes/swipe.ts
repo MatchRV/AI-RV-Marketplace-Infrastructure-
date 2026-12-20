@@ -37,6 +37,9 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
   noindex(res);
   const b = (req.body ?? {}) as Record<string, unknown>;
   const rvType = typeof b.rvType === "string" && (RV_TYPES as string[]).includes(b.rvType) ? (b.rvType as RvType) : undefined;
+  const makes = Array.isArray(b.makes) ? b.makes.filter((v): v is string =>
+    typeof v === "string" && v.trim().length > 0 && v.length <= 60).slice(0, 6).map(v => v.trim()) : [];
+  const fuelType = b.fuelType === "gas" || b.fuelType === "diesel" ? b.fuelType : undefined;
   const money = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 1000 && v <= 2_000_000 ? v : undefined;
   const feet = (v: unknown) => typeof v === "number" && v >= 8 && v <= 60 ? v : undefined;
   const priceMin = money(b.priceMinUsd);
@@ -66,6 +69,7 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
     const sleeps = typeof b.sleepsMin === "number" && Number.isInteger(b.sleepsMin) && b.sleepsMin >= 1 && b.sleepsMin <= 12 ? b.sleepsMin : undefined;
     const exclude = new Set(Array.isArray(b.excludeIds) ? b.excludeIds.filter((x): x is string => typeof x === "string").slice(0, 1000) : []);
     const pool = await buildDeckPool({
+      makes, fuelType,
       rvTypes: rvType ? [rvType] : undefined,
       priceMinUsd: priceMin, priceMaxUsd: priceMax, lengthMinFt: lengthMin, lengthMaxFt: lengthMax,
       place, radiusMiles: radius, sleepsMin: sleeps,

@@ -108,6 +108,8 @@ export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: s
 }
 
 export interface DeckQuery {
+  makes?: string[];
+  fuelType?: "gas" | "diesel";
   rvTypes?: RvType[];
   priceMinUsd?: number;
   priceMaxUsd?: number;
@@ -122,6 +124,8 @@ export interface DeckQuery {
 
 export function deckConstraints(q: DeckQuery): Constraints {
   const c: Constraints = { sort: "best_match" };
+  if (q.makes?.length) c.makes = q.makes;
+  if (q.fuelType) c.fuelType = q.fuelType;
   if (q.rvTypes?.length) c.rvTypes = q.rvTypes;
   if (q.priceMinUsd && q.priceMinUsd > 0) c.priceMinUsd = q.priceMinUsd;
   if (q.priceMaxUsd && q.priceMaxUsd > 0) c.priceMaxUsd = q.priceMaxUsd;
@@ -137,7 +141,7 @@ export function deckConstraints(q: DeckQuery): Constraints {
  * Candidate pool for one deck. Ranked by fit to the filters plus distance (runSearch best_match: hard
  * filters, then score, which includes distance points) — never by dealer size or volume. At most
  * DECK_PER_DEALER_CAP units per dealer enter the pool so a large lot can't flood it; the client spreads
- * the first cards further (max 2 per dealer in the first 10).
+ * the first cards further. Reserve extra units to fill short decks when dealer variety runs out.
  */
 export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit[]; photoCheck?: (url: string) => Promise<boolean>; poolSize?: number; perDealerCap?: number; exclude?: Set<string> } = {}) {
   const corpus = (opts.corpus ?? getScreenedInventory().units).filter((u) => deckEligible(u) && !opts.exclude?.has(u.id));
@@ -146,28 +150,56 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   const photoCheck = opts.photoCheck ?? checkPhoto;
   const constraints = deckConstraints(q);
   // The shopper's radius is a hard cap. Coverage widening stays on Outfitter search, not this deck.
-  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true });
+  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true, keepIndividualUnits: true });
   const ranked = outcome.results.filter((m) => m.hardStatus === "pass");
   const perDealer = new Map<string, number>();
   const candidates: UnitMatch[] = [];
+  const reserve: UnitMatch[] = [];
   for (const m of ranked) {
     const k = dealerKey(m.unit);
     const n = perDealer.get(k) ?? 0;
-    if (n >= cap) continue;
+    if (n >= cap) {
+      if (reserve.length < poolSize * 2) reserve.push(m);
+      continue;
+    }
     perDealer.set(k, n + 1);
     candidates.push(m);
     if (candidates.length >= poolSize * 2) break;
   }
+  // Keep the existing photo-check budget. Failed photos must not use a dealer's last slot.
+  const primaryCount = candidates.length;
+  candidates.push(...reserve.slice(0, poolSize * 2 - primaryCount));
   const cards: SwipeCard[] = [];
   let photoRejected = 0;
+  const retry: UnitMatch[] = [];
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
+    if (i >= primaryCount && cards.length >= Math.min(20, poolSize)) break;
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const photos = m.unit.images.filter(deckPhoto).slice(0, 2);
+      const photos = [...new Set(m.unit.images.filter(deckPhoto))].slice(0, 2);
       for (const p of photos) if (await photoCheck(p)) return toCard(m.unit, m.distanceMiles, p);
       return null;
     }));
-    for (const c of checked) { if (c) cards.push(c); else photoRejected++; }
+    for (const [index, c] of checked.entries()) {
+      if (!c) {
+        photoRejected++;
+        const match = batch[index];
+        if (retry.length < 12 && match && match.unit.images.filter(deckPhoto).length > 2) retry.push(match);
+      }
+      else if (i + index < primaryCount || cards.length < Math.min(20, poolSize)) cards.push(c);
+    }
+  }
+  // On a sparse result, spend at most one additional parallel batch on alternate photos.
+  if (cards.length < Math.min(20, poolSize) && retry.length) {
+    const recovered = await Promise.all(retry.map(async m => {
+      const urls = [...new Set(m.unit.images.filter(deckPhoto))].slice(2, 5);
+      const valid = await Promise.all(urls.map(url => photoCheck(url)));
+      const photo = urls.find((_, i) => valid[i]);
+      return photo ? toCard(m.unit, m.distanceMiles, photo) : null;
+    }));
+    for (const card of recovered) {
+      if (card) { cards.push(card); photoRejected--; }
+    }
   }
   return {
     cards: cards.slice(0, poolSize),

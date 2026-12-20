@@ -41,12 +41,20 @@ function expectOffer(d: Record<string, any>, facts: string[]) {
   expect(d.choices[1].url).toMatch(/^https:\/\/matchrv\.com\/swipe/);
   expect(d.guidance).toMatch(/do not assume they have owned an RV/i);
   expect(d.guidance).toMatch(/over or at least is a price floor/i);
-  expect(d.guidance).toMatch(/diesel and brand are not filters/i);
+  expect(d.guidance).toMatch(/preserve each make and explicitly requested fuel/i);
   expect(d.guidance).toMatch(/if they ask to swipe/i);
   for (const fact of facts) expect(d.knownSummary.join(" | ")).toContain(fact);
 }
 
 describe("type and price, then outfitter or swipe", () => {
+  it("keeps the requested Tiffin diesel and price floor in the search handoff", async () => {
+    const d = await call("search_rvs", { make: "Tiffin", fuel_type: "diesel", rv_types: ["class_a"], price_min_usd: 300000 });
+    const q = new URL(d.roadToSale.swipeUrl).searchParams;
+    expect(q.get("make")).toMatch(/tiffin/i);
+    expect(q.get("fuel")).toBe("diesel");
+    expect(q.get("price_min")).toBe("300000");
+    expect(q.has("price_max")).toBe(false);
+  });
   it("startup instructions ask type then price before the offer", async () => {
     const init = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "type-price", version: "1" } });
     const instr = init.instructions as string;

@@ -150,7 +150,7 @@ export function cardScore(c: SwipeCard, prefs: Prefs, radiusMiles: number): numb
 
 /**
  * Pick the next card. Ranked by fit + distance (ties keep the server's fit order). In the first
- * DIVERSITY_WINDOW cards no dealer appears more than MAX_PER_DEALER_IN_WINDOW times; after that we
+ * DIVERSITY_WINDOW cards prefer dealers below the cap while available. Otherwise we
  * still avoid showing the same dealer twice in a row when another option exists.
  */
 export function pickNext(remaining: SwipeCard[], shown: SwipeCard[], prefs: Prefs, radiusMiles: number): SwipeCard | null {
@@ -165,8 +165,7 @@ export function pickNext(remaining: SwipeCard[], shown: SwipeCard[], prefs: Pref
   if (shown.length < DIVERSITY_WINDOW) {
     const allowed = order.filter((c) => (counts.get(c.dealerKey) ?? 0) < MAX_PER_DEALER_IN_WINDOW);
     if (allowed.length) return allowed.find((c) => c.dealerKey !== last?.dealerKey) ?? allowed[0];
-    // Every remaining card's dealer is already at the cap: end the deck early rather than break the rule.
-    return null;
+    // Keep swiping when only dealers already at the cap remain.
   }
   return order.find((c) => c.dealerKey !== last?.dealerKey) ?? order[0];
 }

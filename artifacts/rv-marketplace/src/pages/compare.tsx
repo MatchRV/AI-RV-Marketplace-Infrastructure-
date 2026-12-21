@@ -65,6 +65,7 @@ export function ComparePage() {
       <div className="max-w-6xl mx-auto px-4 py-10 text-[#EAF2F5]">
         <h1 className="font-app-display font-extrabold text-3xl mb-2">Compare RVs</h1>
         <p className="text-[#A3B5C1] mb-6">Side-by-side specs from the live listings. Guests can compare without signing in.</p>
+        {items.length > 0 && <button className="mb-4 rounded-xl bg-[#2DE2D2] p-3 text-black font-bold print:hidden" onClick={()=>window.print()}>Print or save comparison as PDF</button>}
         {items.length === 0 ? (
           <p className="rounded-2xl border border-white/10 bg-[#07131D] p-6" data-testid="compare-empty">
             No RVs in compare yet. Add one from the grid, the swipe deck, or a listing.

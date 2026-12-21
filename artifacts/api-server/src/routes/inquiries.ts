@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { getInventory } from "../services/agent-inventory";
 import {
-  confirmInquiryForwarded, getInquiryStatus, opsGet, opsKeyValid, opsList, opsUpdate, prepareInquiry, rateLimit, sendInquiry,
+  changeOpsRoute, opsRouteInfo, confirmInquiryForwarded, getInquiryStatus, opsGet, opsKeyValid, opsList, opsUpdate, prepareInquiry, rateLimit, sendInquiry,
 } from "../services/dealer-inquiries";
 import { runInquirySafetySweep } from "../services/inquiry-safety";
 import { DATA_DIR_FROZEN_GUIDANCE, DATA_DIR_FROZEN_RETRY_AFTER_SECONDS, isDataDirFrozen } from "../services/data-dir-freeze";
@@ -87,7 +87,16 @@ function requireOps(req: Request, res: Response): boolean {
   if (!opsKeyValid(req.get("authorization"))) { res.status(401).json({ error: "unauthorized" }); return false; }
   return true;
 }
-router.get("/inquiries/ops", (req: Request, res: Response) => { if (requireOps(req, res)) res.json({ inquiries: opsList() }); });
+router.get("/inquiries/ops", (req: Request, res: Response) => { if (requireOps(req, res)) {
+  res.setHeader("Cache-Control", "no-store");
+  const info = new Map<string, ReturnType<typeof opsRouteInfo>>();
+  res.json({ inquiries: opsList().map(i => {
+    const id = i.preview.dealer.id;
+    const routeInfo = info.get(id) ?? opsRouteInfo(i);
+    info.set(id, routeInfo);
+    return { ...i, routeInfo };
+  }) });
+} });
 router.post("/inquiries/ops/sweep", async (req: Request, res: Response) => {
   if (!requireOps(req, res)) return;
   if (refuseFrozen(res)) return;
@@ -104,6 +113,14 @@ router.post("/inquiries/ops/:id", (req: Request, res: Response) => {
   if (!requireOps(req, res)) return;
   if (refuseFrozen(res)) return;
   const b = (req.body ?? {}) as Record<string, unknown>;
+  if (b.action === "approve_route" || b.action === "remove_route") {
+    const i = opsGet(String(req.params.id));
+    if (!i) { res.status(404).json({ error: "not_found" }); return; }
+    const error = changeOpsRoute(i, b);
+    if (error) { res.status(error === "route_storage_error" ? 503 : 409).json({ error }); return; }
+    res.json({ ok: true });
+    return;
+  }
   if (b.action === "confirm_forward") {
     const confirmed = confirmInquiryForwarded(String(req.params.id));
     if (!confirmed.ok) {

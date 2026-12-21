@@ -60,7 +60,19 @@ export function looksLikeDiagram(stats: PhotoStats): boolean {
   return stats.whiteRatio >= 0.4 && stats.lowSatRatio >= 0.95;
 }
 
+let listingImageDecodeCalls = 0;
+
+/** How many times a listing image was decoded. Request handlers must leave this unchanged. */
+export function listingImageDecodeCallCount(): number {
+  return listingImageDecodeCalls;
+}
+
+export function resetListingImageDecodeCallCount(): void {
+  listingImageDecodeCalls = 0;
+}
+
 export function decodeListingImage(bytes: Uint8Array): DecodedImage | null {
+  listingImageDecodeCalls++;
   try {
     if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8) return decodeJpeg(bytes);
     if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50) return decodePng(bytes);
@@ -87,20 +99,6 @@ function urlLook(url: string): PhotoLook | null {
     /* fall through to a visual check */
   }
   return null;
-}
-
-async function imageKind(url: string): Promise<"photo" | "spec" | "floorplan" | "unknown"> {
-  if (isFloorplanUrl(url)) return "floorplan";
-  const known = urlLook(url);
-  if (known === "photo") return "photo";
-  const bytes = await fetchImageBytes(url);
-  if (!bytes) return "unknown";
-  const img = decodeListingImage(bytes);
-  if (!img) return "unknown";
-  const stats = statsFromImage(img);
-  if (looksLikeFloorplan(stats)) return "floorplan";
-  if (looksLikeDiagram(stats)) return "spec";
-  return "photo";
 }
 
 async function fetchImageBytes(url: string): Promise<Uint8Array | null> {
@@ -132,68 +130,34 @@ export async function inspectPhotoLook(url: string): Promise<PhotoLook> {
   return look;
 }
 
-const visualChecksOff = () => process.env.VITEST === "true";
-
 /**
- * URL order first, then move a visually detected diagram off the lead when a
- * later image looks like a photo. Stored arrays are not mutated.
- * Vitest stays on URL order so suites do not fetch dealer CDNs.
+ * Request-time photo order. URL and filename signals only: exterior, then
+ * other photos, then interior, then floorplans. A floorplan leads only when
+ * it is the listing's only image. This never fetches or decodes an image.
+ * Visual classification (`inspectPhotoLook`, `classifyImageBytes`) is for
+ * offline snapshot work, not for an HTTP handler.
  */
+export function orderListingPhotosForRequest(
+  urls: readonly string[] | null | undefined,
+): string[] {
+  return orderListingPhotos(urls);
+}
+
+/** @deprecated Request paths must use URL order. Kept so a missed caller cannot decode. */
 export async function orderListingPhotosVisually(
   urls: readonly string[] | null | undefined,
-  opts: { inspectRest?: boolean } = {},
+  _opts: { inspectRest?: boolean } = {},
 ): Promise<string[]> {
-  const ordered = orderListingPhotos(urls);
-  if (ordered.length <= 1 || visualChecksOff()) return ordered;
-
-  const looks: PhotoLook[] = [];
-  let lead = 0;
-  while (lead < ordered.length) {
-    const look = await inspectPhotoLook(ordered[lead]);
-    looks[lead] = look;
-    if (look !== "diagram") break;
-    lead++;
-  }
-  if (lead >= ordered.length) {
-    // No camera photo. Prefer a spec sheet over a floorplan. The floorplan
-    // leads only when every image is a floorplan.
-    const kinds = await Promise.all(ordered.map((url) => imageKind(url)));
-    const spec = kinds.findIndex((kind) => kind === "spec");
-    if (spec >= 0) {
-      const leadUrl = ordered[spec];
-      const rest = ordered.filter((_, index) => index !== spec);
-      const kindOf = new Map(ordered.map((url, index) => [url, kinds[index]]));
-      return [
-        leadUrl,
-        ...rest.filter((url) => kindOf.get(url) !== "floorplan"),
-        ...rest.filter((url) => kindOf.get(url) === "floorplan"),
-      ];
-    }
-    return ordered;
-  }
-
-  const diagrams: string[] = [];
-  const photos: string[] = [];
-  for (let i = 0; i < ordered.length; i++) {
-    if (i === lead) continue;
-    const url = ordered[i];
-    let look = looks[i];
-    if (!look && (opts.inspectRest || i < lead || isFloorplanUrl(url))) {
-      look = i < lead || isFloorplanUrl(url) ? "diagram" : await inspectPhotoLook(url);
-    }
-    if (look === "diagram" || isFloorplanUrl(url)) diagrams.push(url);
-    else photos.push(url);
-  }
-  return [ordered[lead], ...photos, ...diagrams];
+  return orderListingPhotosForRequest(urls);
 }
 
 export async function leadListingPhotoVisually(urls: readonly string[] | null | undefined): Promise<string | undefined> {
-  return (await orderListingPhotosVisually(urls))[0];
+  return orderListingPhotosForRequest(urls)[0];
 }
 
 /** Copy a unit with photos reordered for display. The stored unit is unchanged. */
-export async function unitWithLeadPhotos<T extends { images?: string[] | null }>(unit: T): Promise<T> {
-  return { ...unit, images: await orderListingPhotosVisually(unit.images ?? [], { inspectRest: true }) };
+export function unitWithLeadPhotos<T extends { images?: string[] | null }>(unit: T): T {
+  return { ...unit, images: orderListingPhotosForRequest(unit.images ?? []) };
 }
 
 /** Test helper: drop cached visual classifications. */

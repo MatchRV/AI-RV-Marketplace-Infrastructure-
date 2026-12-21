@@ -4,7 +4,6 @@ import { db, listingsTable, matchReportLeadsTable } from "@workspace/db";
 import { and, gte, lte, inArray, isNull, or, sql, desc, asc, eq } from "drizzle-orm";
 import { notifyLead } from "../lib/notify-lead";
 import { orderListingPhotos } from "@workspace/agent-core";
-import { orderListingPhotosVisually } from "../lib/photo-look";
 
 const router: IRouter = Router();
 
@@ -195,7 +194,7 @@ async function fetchCandidates(q: QuizAnswers, priceMin: number, priceMax: numbe
 
   const listings = rows.map(normalize);
   for (const listing of listings) {
-    listing.images = await orderListingPhotosVisually(listing.images ?? [], { inspectRest: true });
+    listing.images = orderListingPhotos(listing.images ?? []);
   }
   return listings;
 }

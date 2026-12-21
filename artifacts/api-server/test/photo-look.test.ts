@@ -49,6 +49,12 @@ describe("lead photo selection", () => {
     expect(await orderListingPhotosVisually([drawing])).toEqual([drawing]);
   });
 
+  it("keeps a URL-labeled floorplan behind a photo without decoding", async () => {
+    const drawing = "https://assets-cdn.interactcp.com/interactrv/unit_tech_drawing/unit_tech_drawing_1.png";
+    const photo = "https://assets-cdn.interactcp.com/dealer/unit_photo/unit_photo_1.jpg";
+    expect(await orderListingPhotosVisually([drawing, photo])).toEqual([photo, drawing]);
+  });
+
   it("keeps a floorplan on the swipe card gallery, behind the photo", () => {
     const unit = getScreenedInventory().units.find((u) => deckEligible(u) && u.images.length > 1)!;
     const drawing = "https://assets-cdn.interactcp.com/interactrv/unit_tech_drawing/unit_tech_drawing_lead.png";

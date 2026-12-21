@@ -14,7 +14,6 @@
  * indexable units, so there are no thin or empty hub pages.
  */
 import { brandFromTitle, canonicalBrand, leadListingPhoto, type CanonicalUnit } from "@workspace/agent-core";
-import { leadListingPhotoVisually } from "./photo-look";
 import { perSnapshot } from "../services/agent-inventory";
 import {
   RV_TYPE_LABEL,
@@ -690,9 +689,9 @@ export async function renderHubPageVisual(path: string, page = 1): Promise<strin
   if (!Number.isInteger(page) || page < 1 || page > pages) return null;
   const shown = units.slice((page - 1) * HUB_PAGE_UNITS, page * HUB_PAGE_UNITS);
   const leads = new Map<string, string>();
-  await Promise.all(shown.map(async (unit) => {
-    const lead = await leadListingPhotoVisually(unit.images);
+  for (const unit of shown) {
+    const lead = leadListingPhoto(unit.images);
     if (lead) leads.set(unit.id, lead);
-  }));
+  }
   return renderHubPage(path, page, leads);
 }

@@ -10,7 +10,7 @@ const BOTH = "Tiffin,Newmar";
 const GUIDE = "https://tiffin.matchrv.com/compare/tiffin-vs-newmar";
 const SERIES = [
   "Allegro Open Road", "Allegro Breeze", "Allegro RED", "Phaeton", "Allegro Bus", "Zephyr", "Wayfarer", "Byway", "Allegro Bay",
-  "Bay Star", "Bay Star Sport", "Canyon Star", "Kountry Star", "Ventana", "Dutch Star", "New Aire", "Mountain Aire", "London Aire", "Essex", "King Aire",
+  "Bay Star", "Bay Star Sport", "Canyon Star", "Kountry Star", "Northern Star", "Ventana", "Dutch Star", "New Aire", "Mountain Aire", "London Aire", "Essex", "King Aire", "Super Star", "Supreme Aire", "Grand Star",
 ];
 const DESCRIPTION = "Shop Tiffin and Newmar motorhomes side by side. Browse live dealer inventory, compare model years and floorplans, and request help finding your next coach. Independent MatchRV shopping experience.";
 type Brand = typeof BRANDS[number];
@@ -49,7 +49,7 @@ export function Luxury() {
           <h1 className="max-w-3xl font-app-display text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight">Two exceptional brands.<br /><span className="text-[#D7BB84]">One smarter search.</span></h1>
           <p className="max-w-xl mt-6 text-lg leading-relaxed text-[#C2CCD0]">Discover Tiffin and Newmar motorhomes. Compare real choices by model year, budget, floorplan and location — without visiting dozens of dealer websites.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#luxury-explorer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#D7BB84] text-[#08131b] font-bold"><LayoutGrid className="w-4 h-4" /> Shop both brands</a>
+            <a href="/luxury#luxury-explorer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#D7BB84] text-[#08131b] font-bold"><LayoutGrid className="w-4 h-4" /> Shop both brands</a>
             <a href="/luxury?view=swipe#luxury-explorer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-white/25 font-bold"><Layers className="w-4 h-4" /> Swipe coaches</a>
             <a href={GUIDE} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-white/25 font-bold"><Scale className="w-4 h-4" /> Compare brands</a>
           </div>

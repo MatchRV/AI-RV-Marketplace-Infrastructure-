@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Building2, CheckCircle2, MapPin, PlayCircle, X } from "lucide-react";
+import { Building2, CheckCircle2, ChevronLeft, ChevronRight, Heart, MapPin, PlayCircle, X } from "lucide-react";
+import { useAppAuth } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { stashPendingListing } from "@/lib/pending-search";
 import { creditLabel, loadPaymentPrefs, paymentEstimatePayload, type PaymentPrefs } from "@/lib/payment-calc";
 import { PaymentCalculator } from "./payment-calculator";
 import { fetchShopperInquiryStatus, sendDealerInquiry, SHOPPER_STATUS_POLL_MS, shopperInquiryStatusCopy } from "@/lib/dealer-inquiry";
@@ -12,6 +15,13 @@ import { DealerSiteLink } from "@/components/dealer-handoff";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 
 const BASE = import.meta.env.BASE_URL || "/";
+
+/** Desktop details open as a centered modal. Below this width the phone sheet stays. */
+export const DETAIL_MODAL_MIN_WIDTH = 1024;
+
+export function detailModalFitsDesktop(width: number): boolean {
+  return width >= DETAIL_MODAL_MIN_WIDTH;
+}
 
 interface Detail {
   dealer: { name: string; city: string; state: string };
@@ -90,9 +100,33 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
   // Off by default: the shopper's numbers are only shared if they tick the box.
   const [sharePayment, setSharePayment] = useState(false);
   const [inCompare, setInCompare] = useState(() => loadCompare().some((item) => item.id === card.id));
+  const [desktop, setDesktop] = useState(() => typeof window !== "undefined" && detailModalFitsDesktop(window.innerWidth));
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const { isAuthenticated, isSaved, toggleSave, login } = useAppAuth();
+  const saved = isSaved(card.id);
   const estimate = paymentEstimatePayload(calcPrice, payPrefs);
   const formRef = useRef<HTMLFormElement | null>(null);
-  useEffect(() => { if (showForm && detail && !initialForm) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [showForm, detail, initialForm]);
+  const photos = card.photos.length ? card.photos : card.photo ? [card.photo] : [];
+  useEffect(() => { if (!desktop && showForm && detail && !initialForm) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [desktop, showForm, detail, initialForm]);
+  useEffect(() => {
+    const sync = () => setDesktop(detailModalFitsDesktop(window.innerWidth));
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+  useEffect(() => {
+    if (desktop && detail) setShowForm(true);
+  }, [desktop, detail]);
 
   useEffect(() => {
     if (!sent?.statusToken || sent.status !== "queued_for_matchrv") return;
@@ -139,9 +173,131 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
   };
 
   const input = "w-full rounded-xl px-3 py-2.5 text-base bg-white";
+  const saveListing = () => {
+    if (!isAuthenticated) {
+      stashPendingListing(String(card.id));
+      login();
+      return;
+    }
+    void toggleSave(card.id);
+  };
+  const toggleCompareCard = () => {
+    const result = toggleCompare(compareItemFromCard(card));
+    setInCompare(result.items.some((item) => item.id === card.id));
+  };
+
+  if (desktop) {
+    const activePhoto = photos[Math.min(photoIndex, Math.max(photos.length - 1, 0))];
+    const specRows = [
+      ...cardFacts(card).map((fact) => ({ label: fact, value: "" })),
+      ...(detail?.specs ?? []).slice(0, 4).map((spec) => ({ label: spec.label, value: spec.value })),
+    ].slice(0, 6);
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${title} details`}
+        data-testid="detail-modal-backdrop"
+        style={{ background: "rgba(4,11,18,.78)" }}
+        onClick={onClose}
+      >
+        <div
+          data-testid="detail-modal"
+          className="relative flex h-[min(90vh,760px)] w-[min(1160px,calc(100vw-3rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#0B1117] text-[#EAF2F5] shadow-2xl"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#040B12] text-[#EAF2F5]">
+            <X size={18} />
+          </button>
+          <div className="flex w-[54%] min-h-0 flex-col bg-[#040B12]">
+            <div className="relative min-h-0 flex-1">
+              {activePhoto ? (
+                <img src={activePhoto} alt={`${title} photo ${photoIndex + 1}`} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-[#A3B5C1]">No photo</div>
+              )}
+              {photos.length > 1 && (
+                <>
+                  <button type="button" aria-label="Previous photo" className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#040B12]/85 text-[#EAF2F5]" onClick={() => setPhotoIndex((i) => (i - 1 + photos.length) % photos.length)}>
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button type="button" aria-label="Next photo" className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#040B12]/85 text-[#EAF2F5]" onClick={() => setPhotoIndex((i) => (i + 1) % photos.length)}>
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              )}
+            </div>
+            {photos.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto p-3" data-testid="detail-thumbs">
+                {photos.slice(0, 8).map((photo, index) => (
+                  <button key={photo} type="button" onClick={() => setPhotoIndex(index)} className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border ${index === photoIndex ? "border-[#2DE2D2]" : "border-white/10"}`}>
+                    <img src={photo} alt="" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex w-[46%] min-h-0 flex-col overflow-hidden p-5">
+            <h2 className="font-app-display pr-10 text-2xl font-extrabold leading-tight text-[#EAF2F5]">{title}</h2>
+            <p className="mt-1 font-app-mono text-2xl font-extrabold text-[#2DE2D2]">{formatPrice(card.priceUsd)}</p>
+            <p className="mt-2 flex items-center gap-2 text-sm font-bold text-[#EAF2F5]" data-testid="detail-dealer">
+              <Building2 size={16} className="text-[#2DE2D2]" />
+              {detail ? detail.dealer.name : loadError ? "Dealer details unavailable" : "Loading…"}
+            </p>
+            <p className="mt-0.5 flex items-center gap-2 text-sm text-[#A3B5C1]">
+              <MapPin size={14} className="text-[#2DE2D2]" />
+              {detail ? `${detail.dealer.city}, ${detail.dealer.state}` : cardPlace(card)}
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-2" data-testid="detail-spec-grid">
+              {specRows.map((spec) => (
+                <div key={`${spec.label}-${spec.value}`} className="rounded-xl border border-white/10 bg-[#040B12] px-3 py-1.5">
+                  <dt className="text-[11px] font-bold uppercase tracking-wide text-[#A3B5C1]">{spec.value ? spec.label : "Listing"}</dt>
+                  <dd className="text-sm font-semibold text-[#EAF2F5]">{spec.value || spec.label}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-3 flex gap-2">
+              <button type="button" data-testid="detail-compare" onClick={toggleCompareCard} className="flex-1 rounded-xl border border-white/15 bg-[#040B12] py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
+                {inCompare ? "In compare" : "Compare"}
+              </button>
+              {clerkSignInConfigured() && (
+                <button type="button" data-testid="detail-save" onClick={saveListing} className="flex-1 rounded-xl border border-white/15 bg-[#040B12] py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
+                  <span className="inline-flex items-center justify-center gap-1.5"><Heart size={14} className={saved ? "fill-[#2DE2D2] text-[#2DE2D2]" : ""} />{saved ? "Saved" : "Save"}</span>
+                </button>
+              )}
+            </div>
+            {sent ? (
+              <div className="mt-3 rounded-xl border border-[#2DE2D2]/40 bg-[#040B12] p-3 text-sm text-[#EAF2F5]" role="status">
+                {shopperInquiryStatusCopy(sent.status, dealerName)}
+              </div>
+            ) : (
+              <form ref={formRef} className="mt-3 flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-label="Check availability">
+                <h3 className="text-sm font-extrabold text-[#EAF2F5]">Contact dealer</h3>
+                <p className="mt-0.5 text-xs text-[#A3B5C1]" data-testid="inquiry-recipient">
+                  Your name and message go to {dealerName}. Nothing is sent until you tap Send.
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <input id="inq-name-desktop" aria-label="Name" autoComplete="name" placeholder="Name" className="rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                  <input id="inq-email-desktop" aria-label="Email" type="email" autoComplete="email" placeholder="Email" className="rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </div>
+                <input id="inq-phone-desktop" aria-label="Phone" type="tel" autoComplete="tel" placeholder="Phone (optional if you gave an email)" className="mt-2 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <textarea id="inq-msg-desktop" aria-label="Message" rows={2} className="mt-2 resize-none rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
+                {error && <p className="mt-1 text-xs text-rose-300" role="alert">{error}</p>}
+                <button type="submit" disabled={!detail || !inquiryFormValid(form) || sending} className="mt-2 w-full rounded-xl bg-[#2DE2D2] py-2 text-sm font-bold text-[#040B12] disabled:opacity-50">
+                  {sending ? "Sending…" : `Send to ${dealerName}`}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" role="dialog" aria-modal="true" aria-label={`${title} details`} style={{ background: "rgba(11,31,58,.6)" }}>
-      <div className="mt-auto w-full max-w-md mx-auto bg-white rounded-t-3xl overflow-y-auto" style={{ maxHeight: "100%" }}>
+    <div className="fixed inset-0 z-50 flex flex-col" role="dialog" aria-modal="true" aria-label={`${title} details`} style={{ background: "rgba(11,31,58,.6)" }} onClick={onClose}>
+      <div className="mt-auto w-full max-w-md mx-auto bg-white rounded-t-3xl overflow-y-auto" style={{ maxHeight: "100%" }} onClick={(event) => event.stopPropagation()}>
         <div className="relative">
           <div className="flex overflow-x-auto snap-x snap-mandatory" style={{ aspectRatio: "16 / 10" }}>
             {card.photos.map((p, i) => <img key={p} src={p} alt={`${title} photo ${i + 1}`} className="w-full h-full object-cover shrink-0 snap-center" />)}

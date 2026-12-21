@@ -221,3 +221,12 @@
     animation: none !important;
   }
 }
+
+/* Keep Clerk's title readable against either the embedded or modal theme. */
+.cl-headerTitle { color:#f8fafc !important; background:#0b1d2a !important; padding:.4rem .75rem; border-radius:.5rem }
+@media print {
+  [data-testid="compare-table"] { overflow:visible !important }
+  [data-testid="compare-table"] table { width:100% !important; min-width:0 !important; table-layout:fixed; font-size:9pt }
+  [data-testid="compare-table"] * { color:black !important; background:white !important; overflow-wrap:anywhere; min-width:0 !important }
+  [data-testid="compare-table"] button, nav, footer {display:none !important}
+}

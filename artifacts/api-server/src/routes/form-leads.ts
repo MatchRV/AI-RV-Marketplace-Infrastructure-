@@ -1,3 +1,4 @@
+import { opsGet } from "../services/dealer-inquiries";
 /**
  * Website lead forms when the server runs without a database (DISABLE_DB=1).
  * Mounted on /api ahead of the "database_disabled" 503 guard, only in that mode.
@@ -90,9 +91,22 @@ router.post("/leads", (req, res) => {
   const b = body(req);
   const { contactName, contactEmail, contactPhone, message, leadSource, conversation: _conversation, ...rest } = b;
   const name = s(contactName, 200), email = s(contactEmail, 200), phone = s(contactPhone, 40);
+  // Preserve the profile. Suppress a second ops alert only after a confirmed
+  // matching handoff. Missing, failed, changed or unconfirmed requests still alert.
+  let alreadyNotified = false;
+  if (leadSource === "contact_dealer" && typeof b.linkedInquiryId === "string" && /^inq_[A-Za-z0-9_-]{12}$/.test(b.linkedInquiryId)) {
+    try {
+      const i = opsGet(b.linkedInquiryId);
+      alreadyNotified = Boolean(i && !i.dryRun && i.status !== "failed" &&
+        i.preview.unit.id === String(b.listingId) &&
+        email && email.toLowerCase() === i.preview.shopper.email?.toLowerCase() &&
+        s(message,5000) === i.preview.message &&
+        (i.delivery.dealerEmailAccepted || i.delivery.opsNotified.email));
+    } catch { /* preserve the backup alert */ }
+  }
   // A "save listing" call carries no contact details: keep it, but only page ops when someone can be reached.
   save(req, res, "buyer_lead", { name, email, phone, message: s(message, 5000), source: s(leadSource, 80) ?? "contact_dealer" }, rest,
-    (id) => ({ ok: true, leadId: id }), Boolean(email || phone));
+    (id) => ({ ok: true, leadId: id }), Boolean(email || phone) && !alreadyNotified);
 });
 
 router.post("/price-alerts", (req, res) => {

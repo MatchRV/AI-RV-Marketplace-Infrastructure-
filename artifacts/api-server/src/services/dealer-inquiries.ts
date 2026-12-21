@@ -553,6 +553,7 @@ export async function sendInquiry(args: SendArgs): Promise<SendResult> {
   const note = (result: SendResult): SendResult => {
     try {
       recordInquiryOutcome({
+        siteHost: result.ok ? result.inquiry.sourceHost : args.sourceHost ?? undefined,
         source: args.analyticsSource ?? "unknown",
         status: result.ok ? result.inquiry.status : result.code,
         channel: result.ok ? result.inquiry.deliveryChannel : "none",

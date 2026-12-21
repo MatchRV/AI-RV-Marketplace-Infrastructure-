@@ -20,6 +20,7 @@ import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, type SiteSurface } from 
 const CONSUMER_PATHS = [
   "/",
   "/shop",
+  "/luxury",
   "/rvs-for-sale",
   "/travel-trailers-for-sale",
   "/fifth-wheels-for-sale",
@@ -85,3 +86,4 @@ export function coreUrlsFor(site: SitemapSite): string[] {
   if (site === "tiffin") return TIFFIN_CORE_URLS;
   return CONSUMER_CORE_URLS;
 }
+

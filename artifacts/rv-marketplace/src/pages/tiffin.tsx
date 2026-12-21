@@ -144,7 +144,7 @@ export function Tiffin() {
             <button className="rounded-xl bg-[#2DE2D2] text-black font-bold p-3">See matching coaches</button>
           </form>
           <nav className="flex gap-4 flex-wrap text-[#8FF5EA] underline">
-            <a href="/models">Browse models</a><a href="/under-150k">Under $150,000</a><a href="/used">Pre-owned</a><a href="/compare/tiffin-vs-newmar">Tiffin vs. Newmar</a><a href="#wanted">Request a search</a>
+            <a href="/models">Browse models</a><a href="/under-150k">Under $150,000</a><a href="/used">Pre-owned</a><a href="/compare/tiffin-vs-newmar">Tiffin vs. Newmar</a><a href="https://matchrv.com/luxury">Shop both brands</a><a href="#wanted">Request a search</a>
           </nav>
         </div>
       </section>
@@ -165,10 +165,11 @@ export function Tiffin() {
 
 function Wanted() {
   const [state,setState] = useState("idle");
+  const fromComparison = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wanted") === "compare";
   return <section id="wanted" className="bg-[#07131D] text-white p-8 scroll-mt-20">
     <div className="max-w-xl mx-auto">
-      <h2 className="text-2xl font-bold">Can't find your Tiffin?</h2>
-      <p className="my-3">Ask the MatchRV team to look for a coach. Include your preferred floorplan, location, budget, towing needs and timing.</p>
+      <h2 className="text-2xl font-bold">{fromComparison ? "Can't find the Tiffin or Newmar you want?" : "Can't find your Tiffin?"}</h2>
+      <p className="my-3">Ask the MatchRV team to look for a coach. Include your preferred {fromComparison ? "make, model, " : ""}model year, floorplan, location, budget, towing needs and timing.</p>
       {state==="done" ? <p role="status">Request received by MatchRV. No dealer has been contacted.</p> :
       <form className="grid gap-4" onSubmit={async e=>{
         e.preventDefault();
@@ -177,8 +178,8 @@ function Wanted() {
         setState("sending");
         try {
           const result=await fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-            name:data.get("name"),email:data.get("email"),subject:"Tiffin wanted search",mrv_hp:data.get("mrv_hp"),
-            message:"Requested email follow-up from MatchRV about this Tiffin search. "+data.get("needs")
+            name:data.get("name"),email:data.get("email"),subject:fromComparison?"Tiffin/Newmar comparison wanted search":"Tiffin wanted search",mrv_hp:data.get("mrv_hp"),
+            message:(fromComparison?"Requested email follow-up from MatchRV about a Tiffin or Newmar search. ":"Requested email follow-up from MatchRV about this Tiffin search. ")+data.get("needs")
           })});
           if(!result.ok || !(await result.json()).ok) throw Error();
           setState("done");

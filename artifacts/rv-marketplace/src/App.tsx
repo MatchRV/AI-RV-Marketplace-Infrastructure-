@@ -81,6 +81,7 @@ const RvPreApproval = lazy(() => import("@/pages/rv-financing/rv-pre-approval-be
 const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financing").then(m => ({ default: m.UsedRvFinancing })));
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
 const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
+const Luxury = lazy(() => import("@/pages/luxury").then(m => ({ default: m.Luxury })));
 const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
@@ -248,6 +249,7 @@ function AppRouter() {
       <Route path="/shop" component={Shop} />
       <Route path="/swipe" component={Swipe} />
       <Route path="/tiffin" component={Tiffin} />
+      <Route path="/luxury" component={Luxury} />
       <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />
@@ -383,3 +385,4 @@ function App() {
 }
 
 export default App;
+

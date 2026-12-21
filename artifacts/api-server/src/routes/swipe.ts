@@ -18,6 +18,7 @@ import {
   type CatalogSort,
 } from "../services/swipe-deck";
 import { canonicalBrand } from "@workspace/agent-core";
+import { luxuryMakeScope } from "../lib/luxury-scope";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -125,6 +126,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
 
   const rawMake = str("make").slice(0, 60);
+  const luxuryMakes = luxuryMakeScope(rawMake);
   const make = rawMake ? (canonicalBrand(rawMake) ?? rawMake) : undefined;
   const rawModel = (str("model") || str("series")).slice(0, 60);
   const yearMin = intParam(["year_min", "yearMin", "minYear"], 1981, 2035);
@@ -133,7 +135,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
     res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
     return;
   }
-  const motorhomesOnly = make === "Tiffin" || str("motorhomes") === "1";
+  const motorhomesOnly = Boolean(luxuryMakes) || make === "Tiffin" || make === "Newmar" || str("motorhomes") === "1";
 
   const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
   const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);
@@ -193,7 +195,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
       sort,
       offset,
       limit,
-      makes: make ? [make] : undefined,
+      makes: luxuryMakes ?? (make ? [make] : undefined),
       models: rawModel ? [rawModel] : undefined,
       yearMin,
       yearMax,
@@ -304,3 +306,4 @@ router.get("/out/ops", (req: Request, res: Response) => {
 });
 
 export default router;
+

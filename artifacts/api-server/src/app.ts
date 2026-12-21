@@ -24,6 +24,7 @@ import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
+import { renderLuxuryPage } from "./lib/luxury-seo";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -193,7 +194,7 @@ app.get("/llms.txt", async (_req: Request, res: Response) => {
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=60");
-    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n";
+    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n- [Tiffin and Newmar luxury motorhomes](https://matchrv.com/luxury)\n";
     res.type("text/plain; charset=utf-8").send(body + guides);
   } catch (err) {
     console.error("[llms] render failed:", err);
@@ -756,6 +757,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
     "/class-c-rvs-for-sale",
     "/toy-haulers-for-sale",
     "/tiffin",
+    "/luxury",
   ]);
   app.get(/^\/(?!api\/).*/, async (req: Request, res: Response) => {
     const sendPage = async (html: string, status = 200) => {
@@ -765,6 +767,10 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       res.status(status).type("html").send(body);
     };
 
+    if (req.path === "/luxury" && requestSite(req) === "consumer" && !isTiffinHost(req)) {
+      await sendPage(renderLuxuryPage(demo ? indexHtml : shellTemplate));
+      return;
+    }
     const tiffinRoot = isTiffinHost(req) && req.path === "/";
     const prerenderedName = tiffinRoot ? "tiffin" : prerenderFileFor(req.path, requestSite(req));
     if (prerenderedName) {
@@ -838,3 +844,4 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
 }
 
 export default app;
+

@@ -9,7 +9,6 @@
  */
 import { createHash } from "node:crypto";
 import { brandMatches, canonicalBrand, dealerVideoUrl, isFloorplanUrl, modelMatches, orderListingPhotos, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
-import { orderListingPhotosVisually } from "../lib/photo-look";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto, usablePhotoUrl } from "./search-ready";
@@ -501,9 +500,9 @@ export function outboundTarget(u: CanonicalUnit): string | null {
   return null;
 }
 
-/** Move a visually detected floorplan off a swipe card when another photo exists. */
+/** Move a URL-labeled floorplan off a swipe card when another photo exists. */
 export async function refineSwipeCard(card: SwipeCard): Promise<SwipeCard> {
-  const photos = await orderListingPhotosVisually(card.photos, { inspectRest: true });
+  const photos = orderListingPhotos(card.photos);
   if (!photos.length || photos[0] === card.photo) return { ...card, photos: photos.length ? photos : card.photos };
   return { ...card, photo: photos[0], photos };
 }

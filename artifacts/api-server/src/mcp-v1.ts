@@ -19,7 +19,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 import {
-  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, orderListingPhotos, powertrainReport, publicListingId,
+  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, leadListingPhoto, orderListingPhotos, powertrainReport, publicListingId,
   resolveTowVehicle, runSearch, type CanonicalUnit, type Constraints, type UnitMatch,
 } from "@workspace/agent-core";
 import { agentKeyFromHeaders, checkAgentKey, DEFAULT_AGENT_LIMITS } from "./services/agent-clients";
@@ -29,7 +29,6 @@ import { mcpLeadContext } from "./services/lead-mcp";
 import { inventoryFreshnessRecheckEnabled, recheckForRecommend } from "./services/inventory-state-freshness";
 import { attributeMcpFetch } from "./services/mcp-attribution";
 import { getScreenedInventory } from "./services/screened-inventory";
-import { leadListingPhotoVisually, orderListingPhotosVisually } from "./lib/photo-look";
 
 export const MCP_V1_VERSION = "1.0.0";
 export const V1_PAGE_MAX = 25;
@@ -315,7 +314,7 @@ function buildV1Server(): McpServer {
         return result({
           results: await Promise.all(page.map(async (m) => {
             const row = searchRow(m, inv.builtAt);
-            row.image = (await leadListingPhotoVisually(m.unit.images)) ?? null;
+            row.image = leadListingPhoto(m.unit.images) ?? null;
             return row;
           })),
           paging: {
@@ -368,7 +367,6 @@ function buildV1Server(): McpServer {
       if (!charge(ctx, 1)) return quotaError(ctx);
       const usage = usageOf(ctx);
       const shown = publicUnit(unit);
-      shown.images = await orderListingPhotosVisually(unit.images ?? [], { inspectRest: true });
       return result({ unit: shown, availability: availabilityV1(unit, inv.builtAt), ...(powertrain ? { powertrain_and_towing: powertrain } : {}), usage });
     },
   );
@@ -394,11 +392,7 @@ function buildV1Server(): McpServer {
         const found = units as CanonicalUnit[];
         const comparison = compareUnits(found, {} as Constraints);
         if (!charge(ctx, found.length)) return quotaError(ctx, found.length);
-        const shown = await Promise.all(found.map(async (unit) => {
-          const record = publicUnit(unit);
-          record.images = await orderListingPhotosVisually(unit.images ?? [], { inspectRest: true });
-          return record;
-        }));
+        const shown = found.map((unit) => publicUnit(unit));
         return result({ comparison, units: shown, usage: usageOf(ctx) });
       } catch (error) {
         return result({ error: "compare_failed", detail: error instanceof Error ? error.message : String(error) }, true);

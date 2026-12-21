@@ -89,15 +89,21 @@ const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const isClerkConfigured = clerkSignInConfigured(clerkPubKey);
 
-const clerkAppearance = {
+export const clerkAppearance = {
   variables: {
     colorPrimary: "#2DE2D2",
     colorBackground: "#0B1117",
     colorText: "#EAF2F5",
     colorTextSecondary: "#A3B5C1",
+    colorForeground: "#EAF2F5",
+    colorMutedForeground: "#A3B5C1",
     colorInputBackground: "#040B12",
     colorInputText: "#EAF2F5",
     colorNeutral: "#EAF2F5",
+  },
+  elements: {
+    headerTitle: { color: "#EAF2F5" },
+    headerSubtitle: { color: "#A3B5C1" },
   },
 };
 

@@ -260,8 +260,67 @@ function loadRoutes(): Record<string, string> {
 }
 let routes: Record<string, string> = loadRoutes();
 export function dealerRoute(dealerId: string): string | null {
-  const email = routes[dealerId];
+  const configured = configuredRoute(dealerId);
+  if (configured) return configured;
+  try { return readApprovedRoutes().get(dealerId) ?? null; }
+  catch { return null; } // Corrupt or unavailable store must never redirect shopper data.
+}
+
+function configuredRoute(id: string): string | null {
+  const email = routes?.[id];
   return typeof email === "string" && EMAIL_RE.test(email) ? email : null;
+}
+
+const approvedPath = () => resolve(dataDir(), "ops-approved-dealer-routes.json");
+function readApprovedRoutes(): Map<string, string> {
+  let raw: string;
+  try { raw = readFileSync(approvedPath(), "utf8"); }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+    throw err;
+  }
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("invalid routes");
+  const result = new Map<string, string>();
+  for (const [id, email] of Object.entries(parsed)) {
+    if (!id || typeof email !== "string" || !validRouteAddress(email)) throw Error("invalid route");
+    result.set(id, email);
+  }
+  return result;
+}
+
+function validRouteAddress(email: string): boolean {
+  return email.length <= 254 && /^[\x21-\x7e]+$/.test(email) && EMAIL_RE.test(email)
+    && !email.startsWith(".") && !email.includes("..") && !email.includes(".@");
+}
+
+// Ops only. Never include routing addresses in the public inquiry or shopper preview.
+export function opsRouteInfo(i: DealerInquiry) {
+  const id = i.preview.dealer.id;
+  const fixed = configuredRoute(id);
+  return { email: fixed ?? dealerRoute(id), fixed: Boolean(fixed), ready: transport.emailConfigured() };
+}
+
+// Synchronous compare-and-set for the same single writer as dealer-inquiries.json.
+// This never dispatches an existing inquiry or changes a pinned retry destination.
+export function changeOpsRoute(i: DealerInquiry, input: Record<string, unknown>): string | null {
+  if (!dataDirAcceptsWrites() || forceDryRun() || isTestInquiry(i)) return "unavailable";
+  const id = i.preview.dealer.id;
+  if (!id || input.dealerId !== id || configuredRoute(id)) return "dealer_conflict";
+  try {
+    const saved = readApprovedRoutes();
+    if ((saved.get(id) ?? null) !== input.expected) return "route_changed";
+    if (input.action === "remove_route" && saved.has(id)) {
+      saved.delete(id);
+    } else if (input.action === "approve_route" && !saved.has(id)) {
+      const email = input.email;
+      if (input.dealerApproved !== true || typeof email !== "string" || !validRouteAddress(email)
+          || email.toLowerCase() === i.preview.shopper.email?.toLowerCase()) return "invalid_approval";
+      saved.set(id, email);
+    } else return "route_changed";
+    writeFileAtomic(approvedPath(), JSON.stringify(Object.fromEntries(saved)));
+    return null;
+  } catch { return "route_storage_error"; }
 }
 
 // ── Validation ─────────────────────────────────────────────────────────────

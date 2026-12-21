@@ -202,7 +202,7 @@ export const OPS_LEADS_HTML = `<!doctype html>
       if (!test && (i.status === "queued_for_matchrv" || i.status === "failed")) {
         var fwd = el("div", { class: "fwd" });
         fwd.appendChild(el("strong", null, "Forward to dealer"));
-        fwd.appendChild(el("div", { class: "muted" }, "MatchRV has no direct line to this dealer yet. Copy this and send it yourself. Copying does not mark the lead forwarded. After the dealer has it, confirm below so the shopper's status updates."));
+        fwd.appendChild(el("div", { class: "muted" }, "Check prior sends and active retries before forwarding. Confirm only after sending. Changing the dealer address below does not send this inquiry."));
         var pre = el("pre", { class: "msg" }, forwardText(i));
         fwd.appendChild(pre);
         var btn = el("button", { type: "button" }, "Copy forward text");
@@ -217,6 +217,43 @@ export const OPS_LEADS_HTML = `<!doctype html>
         card.appendChild(el("p", { class: "muted" }, "Marked forwarded" + when + ". The shopper status now says forwarded. This does not mean the dealer has replied."));
       } else if (test) {
         card.appendChild(el("p", { class: "muted" }, "Test inquiry from MatchRV. Do not forward to the dealer."));
+      }
+      if (!test && i.routeInfo && d.id) {
+        var route = i.routeInfo;
+        var box = el("div", { class: "fwd" });
+        box.appendChild(el("strong", null, "Future inquiries for " + d.name + " · " + d.city + ", " + d.state));
+        box.appendChild(el("p", null, route.email ? "Direct address: " + route.email : "No approved address. New requests go to MatchRV for manual forwarding."));
+        if (!route.ready) box.appendChild(el("p", { class: "err" }, "Email transport is not configured. Direct delivery is unavailable."));
+        if (!route.fixed) {
+          var edit = el("button", { type: "button" }, route.email ? "Remove address" : "Add dealer-approved address");
+          edit.addEventListener("click", function () {
+            var email = route.email ? null : window.prompt("Enter the sales inbox confirmed by this dealership for future MatchRV inquiries.");
+            if (!route.email && (!email || !email.trim())) return;
+            if (email) email = email.trim();
+            var label = d.name + " (" + d.city + ", " + d.state + ") " + d.id;
+            if (!window.confirm(route.email
+              ? "Remove " + route.email + " for " + label + "? Existing retries retain their original destination."
+              : "I verified that " + label + " approved " + email + " for future shopper contact details. Save without sending this inquiry?")) return;
+            edit.disabled = true;
+            fetch("/api/inquiries/ops/" + encodeURIComponent(i.id), {
+              method: "POST", credentials: "omit", cache: "no-store",
+              headers: { Authorization: "Bearer " + sessionStorage.getItem(KEY), "Content-Type": "application/json" },
+              body: JSON.stringify({ action: route.email ? "remove_route" : "approve_route",
+                email: email, expected: route.email, dealerApproved: !route.email, dealerId: d.id })
+            }).then(function (r) {
+              if (!r.ok) throw new Error();
+              return r.json();
+            }).then(function (data) {
+              if (!data.ok) throw new Error();
+              load();
+            }).catch(function () {
+              edit.disabled = false;
+              box.appendChild(el("p", { class: "err", role: "alert" }, "Could not confirm this change. Refresh and check the dealer and address before trying again."));
+            });
+          });
+          box.appendChild(edit);
+        }
+        card.appendChild(box);
       }
       root.appendChild(card);
     });

@@ -8,12 +8,16 @@ import {
   deckRadius,
   outboundTarget,
   queryEligibleCatalog,
+  refineSwipeCard,
+  refineSwipeCards,
   RV_TYPES,
   unitDetail,
   withUtm,
   deckEligible,
+  tiffinCatalogSummary,
   type CatalogSort,
 } from "../services/swipe-deck";
+import { canonicalBrand } from "@workspace/agent-core";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -91,7 +95,7 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
   }
 });
 
-router.get("/swipe/catalog", (req: Request, res: Response) => {
+router.get("/swipe/catalog", async (req: Request, res: Response) => {
   noindex(res);
   const str = (key: string) => (typeof req.query[key] === "string" ? (req.query[key] as string).trim() : "");
   const intParam = (keys: string[], min: number, max: number): number | undefined => {
@@ -119,6 +123,17 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
     : undefined;
   const rawCond = str("condition").toLowerCase();
   const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
+
+  const rawMake = str("make").slice(0, 60);
+  const make = rawMake ? (canonicalBrand(rawMake) ?? rawMake) : undefined;
+  const rawModel = (str("model") || str("series")).slice(0, 60);
+  const yearMin = intParam(["year_min", "yearMin", "minYear"], 1981, 2035);
+  const yearMax = intParam(["year_max", "yearMax", "maxYear"], 1981, 2035);
+  if (yearMin != null && yearMax != null && yearMin > yearMax) {
+    res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
+    return;
+  }
+  const motorhomesOnly = make === "Tiffin" || str("motorhomes") === "1";
 
   const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
   const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);
@@ -178,7 +193,13 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
       sort,
       offset,
       limit,
+      makes: make ? [make] : undefined,
+      models: rawModel ? [rawModel] : undefined,
+      yearMin,
+      yearMax,
+      motorhomesOnly: motorhomesOnly || undefined,
     });
+    result.items = await refineSwipeCards(result.items);
     // Public catalog response contains zero personal state — safe for shared caching.
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json(result);
@@ -192,10 +213,23 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
   }
 });
 
-router.get("/swipe/units/:id", (req: Request, res: Response) => {
+router.get("/swipe/tiffin", (_req: Request, res: Response) => {
+  noindex(res);
+  try {
+    const summary = tiffinCatalogSummary();
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json(summary);
+  } catch (err) {
+    console.error("[swipe] tiffin summary failed:", err);
+    res.status(500).json({ error: "internal_error" });
+  }
+});
+
+router.get("/swipe/units/:id", async (req: Request, res: Response) => {
   noindex(res);
   const d = unitDetail(String(req.params.id));
   if (!d) { res.status(404).json({ error: "unit_not_found" }); return; }
+  d.card = await refineSwipeCard(d.card);
   res.json(d);
 });
 

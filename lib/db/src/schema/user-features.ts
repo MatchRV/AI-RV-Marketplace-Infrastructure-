@@ -1,10 +1,11 @@
-import { pgTable, serial, varchar, integer, real, boolean, timestamp, jsonb, index, unique } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, integer, real, boolean, timestamp, jsonb, index, unique, text } from "drizzle-orm/pg-core";
 import { listingsTable, dealersTable } from "./listings";
 
 export const savedListingsTable = pgTable("saved_listings", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull(),
-  listingId: integer("listing_id").notNull().references(() => listingsTable.id, { onDelete: "cascade" }),
+  // Snapshot listing ids are strings (vin:, stk:). Older integer ids are stored as text.
+  listingId: text("listing_id").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   unique("uq_saved_listing").on(table.userId, table.listingId),

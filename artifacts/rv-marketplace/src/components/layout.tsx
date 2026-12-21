@@ -8,6 +8,8 @@ import { SearchOverlay } from "./search-overlay";
 import { useChatSession } from "@/hooks/use-chat-session";
 import { useSpeechToText } from "@/hooks/use-speech-to-text";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
+import { leadListingPhoto } from "@workspace/agent-core";
+import { classifyHost, CONSUMER_ORIGIN } from "@/lib/site-host";
 
 /**
  * The database-free demo deployment injects <meta name="matchrv-mode"
@@ -17,6 +19,23 @@ import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
 const DEMO_MODE =
   typeof document !== "undefined" &&
   document.querySelector('meta[name="matchrv-mode"][content="demo"]') !== null;
+
+/** On the Tiffin subdomain, marketplace chrome leaves for matchrv.com. `/` stays the Tiffin shopper. */
+function onTiffinHost(): boolean {
+  return typeof window !== "undefined" && classifyHost(window.location.hostname) === "tiffin";
+}
+
+function marketplaceHref(href: string): string {
+  if (!onTiffinHost() || href === "/" || href.startsWith("/?") || /^https?:/i.test(href)) return href;
+  if (/^\/(saved|searches|account|sign-in|sign-up)(\/|$)/.test(href)) return href;
+  return `${CONSUMER_ORIGIN}${href.startsWith("/") ? href : `/${href}`}`;
+}
+
+function ChromeLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  const dest = marketplaceHref(href);
+  if (dest.startsWith("http")) return <a href={dest} className={className}>{children}</a>;
+  return <Link href={dest} className={className}>{children}</Link>;
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -81,15 +100,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   "text-sm font-bold transition-colors hover:text-[#2DE2D2] relative py-2",
                   location === link.href ? "text-[#2DE2D2] font-black" : "text-[#A3B5C1]"
                 );
-                if (link.hardLink) {
+                const href = marketplaceHref(link.href);
+                if (link.hardLink || href.startsWith("http")) {
                   return (
-                    <a key={link.href} href={link.href} className={cls}>
+                    <a key={link.href} href={href} className={cls}>
                       {link.label}
                     </a>
                   );
                 }
                 return (
-                  <Link key={link.href} href={link.href} className={cls}>
+                  <Link key={link.href} href={href} className={cls}>
                     {link.label}
                     {link.badge && (
                       <span className="absolute -top-1 -right-6 bg-accent text-accent-foreground text-[10px] px-1.5 py-0.5 rounded-full font-bold">
@@ -105,7 +125,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <button onClick={() => setIsSearchOpen(true)} className="text-white/50 hover:text-white transition-colors p-2" aria-label="Search">
                 <Search className="w-5 h-5" />
               </button>
-              <Link href="/saved">
+              <ChromeLink href="/saved">
                 <button className={cn(
                   "transition-colors p-2 relative",
                   location === "/saved" ? "text-[#2DE2D2]" : "text-white/50 hover:text-white"
@@ -117,10 +137,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     </span>
                   )}
                 </button>
-              </Link>
+              </ChromeLink>
               <div className="h-6 w-px bg-white/15 mx-1" />
               {!isAuthenticated && !DEMO_MODE && (
-                <Link href="/swipe">
+                <Link href={onTiffinHost() ? "/?view=swipe" : "/swipe"}>
                   <button className="bg-[#2DE2D2] text-[#040B12] px-5 py-2 rounded-xl font-bold text-sm hover:brightness-110 active:scale-95 transition-all">
                     Start Swiping
                   </button>
@@ -171,7 +191,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                           {savedSearches.map((s) => {
                             const params = new URLSearchParams();
                             if (s.filters) Object.entries(s.filters).forEach(([k, v]) => { if (v != null) params.set(k, String(v)); });
-                            const href = `/shop`;
+                            const href = `${onTiffinHost() ? "/" : "/shop"}?${params.toString()}`;
                             return (
                               <Link key={s.id} href={href} onClick={() => setIsUserMenuOpen(false)}>
                                 <div className="flex items-center gap-2 px-4 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
@@ -236,15 +256,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   "flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-semibold transition-colors",
                   location === link.href ? "bg-white/10 text-[#2DE2D2]" : "text-white/70 hover:bg-white/5 hover:text-white"
                 );
-                if (link.hardLink) {
+                const href = marketplaceHref(link.href);
+                if (link.hardLink || href.startsWith("http")) {
                   return (
-                    <a key={link.href} href={link.href} className={cls}>
+                    <a key={link.href} href={href} className={cls}>
                       {link.label}
                     </a>
                   );
                 }
                 return (
-                  <Link key={link.href} href={link.href} className={cls}>
+                  <Link key={link.href} href={href} className={cls}>
                     {link.label}
                     {link.badge && (
                       <span className={cn(
@@ -306,7 +327,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {bottomNavLinks.map(({ href, label, icon: Icon }) => {
             const active = location === href || (href === "/shop" && location.startsWith("/listing"));
             return (
-              <Link key={href} href={href} className="flex-1">
+              <ChromeLink key={href} href={href} className="flex-1">
                 <div className={cn(
                   "flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 transition-colors",
                   active ? "text-[#00CED1]" : "text-white/40"
@@ -321,7 +342,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </div>
                   <span className={cn("text-[10px] font-semibold leading-none", active ? "font-black" : "")}>{label}</span>
                 </div>
-              </Link>
+              </ChromeLink>
             );
           })}
         </div>
@@ -340,26 +361,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div>
             <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Browse by Type</h6>
             <ul className="space-y-3 text-sm text-[#A3B5C1]">
-              <li><Link href="/rvs-for-sale" className="hover:text-[#2DE2D2] transition">All RVs for Sale</Link></li>
-              <li><a href="/rvs" className="hover:text-[#2DE2D2] transition">RVs by State</a></li>
-              <li><Link href="/travel-trailers-for-sale" className="hover:text-[#2DE2D2] transition">Travel Trailers</Link></li>
-              <li><Link href="/fifth-wheels-for-sale" className="hover:text-[#2DE2D2] transition">Fifth Wheels</Link></li>
-              <li><Link href="/class-a-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class A Motorhomes</Link></li>
-              <li><Link href="/class-b-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class B Camper Vans</Link></li>
-              <li><Link href="/class-c-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class C Motorhomes</Link></li>
-              <li><Link href="/toy-haulers-for-sale" className="hover:text-[#2DE2D2] transition">Toy Haulers</Link></li>
+              <li><ChromeLink href="/rvs-for-sale" className="hover:text-[#2DE2D2] transition">All RVs for Sale</ChromeLink></li>
+              <li><a href={marketplaceHref("/rvs")} className="hover:text-[#2DE2D2] transition">RVs by State</a></li>
+              <li><ChromeLink href="/travel-trailers-for-sale" className="hover:text-[#2DE2D2] transition">Travel Trailers</ChromeLink></li>
+              <li><ChromeLink href="/fifth-wheels-for-sale" className="hover:text-[#2DE2D2] transition">Fifth Wheels</ChromeLink></li>
+              <li><ChromeLink href="/class-a-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class A Motorhomes</ChromeLink></li>
+              <li><ChromeLink href="/class-b-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class B Camper Vans</ChromeLink></li>
+              <li><ChromeLink href="/class-c-rvs-for-sale" className="hover:text-[#2DE2D2] transition">Class C Motorhomes</ChromeLink></li>
+              <li><ChromeLink href="/toy-haulers-for-sale" className="hover:text-[#2DE2D2] transition">Toy Haulers</ChromeLink></li>
             </ul>
           </div>
           <div>
             <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Buyer Tools</h6>
             <ul className="space-y-3 text-sm text-[#A3B5C1]">
-              <li><Link href="/swipe" className="hover:text-[#2DE2D2] transition">Swipe Inventory</Link></li>
-              <li><Link href="/outfitter" className="hover:text-[#2DE2D2] transition">AI Outfitter</Link></li>
-              <li><Link href="/match" className="hover:text-[#2DE2D2] transition">Match Report</Link></li>
-              <li><Link href="/tow-guide" className="hover:text-[#2DE2D2] transition">Tow-Fit Guide</Link></li>
-              <li><Link href="/guides" className="hover:text-[#2DE2D2] transition">Buyer Guides</Link></li>
-              <li><Link href="/rv-financing" className="hover:text-[#2DE2D2] transition">RV Financing</Link></li>
-              <li><Link href="/mcp-setup" className="hover:text-[#2DE2D2] transition">Connect ChatGPT / Claude</Link></li>
+              <li><ChromeLink href="/swipe" className="hover:text-[#2DE2D2] transition">Swipe Inventory</ChromeLink></li>
+              <li><ChromeLink href="/outfitter" className="hover:text-[#2DE2D2] transition">AI Outfitter</ChromeLink></li>
+              <li><ChromeLink href="/match" className="hover:text-[#2DE2D2] transition">Match Report</ChromeLink></li>
+              <li><ChromeLink href="/tow-guide" className="hover:text-[#2DE2D2] transition">Tow-Fit Guide</ChromeLink></li>
+              <li><ChromeLink href="/guides" className="hover:text-[#2DE2D2] transition">Buyer Guides</ChromeLink></li>
+              <li><ChromeLink href="/rv-financing" className="hover:text-[#2DE2D2] transition">RV Financing</ChromeLink></li>
+              <li><ChromeLink href="/mcp-setup" className="hover:text-[#2DE2D2] transition">Connect ChatGPT / Claude</ChromeLink></li>
             </ul>
           </div>
             </>
@@ -367,13 +388,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div>
             <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Company</h6>
             <ul className="space-y-3 text-sm text-[#A3B5C1]">
-              <li><Link href="/about" className="hover:text-[#2DE2D2] transition">About MatchRV</Link></li>
-              <li><Link href="/contact" className="hover:text-[#2DE2D2] transition">Contact</Link></li>
+              <li><ChromeLink href="/about" className="hover:text-[#2DE2D2] transition">About MatchRV</ChromeLink></li>
+              <li><ChromeLink href="/contact" className="hover:text-[#2DE2D2] transition">Contact</ChromeLink></li>
               {!DEMO_MODE && (
                 <>
-                  <li><Link href="/rv-dealers" className="hover:text-[#2DE2D2] transition">RV Dealer Directory</Link></li>
-                  <li><Link href="/campgrounds" className="hover:text-[#2DE2D2] transition">Campgrounds</Link></li>
-                  <li><Link href="/sell" className="hover:text-[#2DE2D2] transition">Sell Your RV</Link></li>
+                  <li><ChromeLink href="/rv-dealers" className="hover:text-[#2DE2D2] transition">RV Dealer Directory</ChromeLink></li>
+                  <li><ChromeLink href="/campgrounds" className="hover:text-[#2DE2D2] transition">Campgrounds</ChromeLink></li>
+                  <li><ChromeLink href="/sell" className="hover:text-[#2DE2D2] transition">Sell Your RV</ChromeLink></li>
                 </>
               )}
             </ul>
@@ -397,9 +418,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="max-w-7xl mx-auto border-t border-white/10 mt-14 pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-white/40 gap-4">
           <span>&copy; {new Date().getFullYear()} MatchRV. All rights reserved.</span>
           <div className="flex flex-wrap items-center gap-6">
-            <Link href="/terms" className="hover:text-[#2DE2D2]">Terms of Service</Link>
-            <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
-            <a href="/privacy#choices" className="hover:text-[#2DE2D2]">Your privacy choices</a>
+            <ChromeLink href="/terms" className="hover:text-[#2DE2D2]">Terms of Service</ChromeLink>
+            <ChromeLink href="/privacy" className="hover:text-[#2DE2D2]">Privacy</ChromeLink>
+            <a href={marketplaceHref("/privacy#choices")} className="hover:text-[#2DE2D2]">Your privacy choices</a>
             {!DEMO_MODE && (
               <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2] transition-colors">
                 For dealerships
@@ -414,11 +435,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <img src="/matchrv-logo-dark.png" alt="MatchRV" width={640} height={457} loading="lazy" className="h-10 w-auto object-contain mb-3" />
         <p className="text-[#A3B5C1] text-xs mb-4">Search, swipe, compare, and ask the dealer about real RVs.</p>
         <div className="flex flex-wrap gap-4 text-xs text-[#A3B5C1]">
-          <Link href="/terms" className="hover:text-[#2DE2D2]">Terms</Link>
-          <Link href="/privacy" className="hover:text-[#2DE2D2]">Privacy</Link>
-          <Link href="/about" className="hover:text-[#2DE2D2]">About</Link>
-          <Link href="/contact" className="hover:text-[#2DE2D2]">Contact</Link>
-          <a href="/privacy#choices" className="hover:text-[#2DE2D2]">Your privacy choices</a>
+          <ChromeLink href="/terms" className="hover:text-[#2DE2D2]">Terms</ChromeLink>
+          <ChromeLink href="/privacy" className="hover:text-[#2DE2D2]">Privacy</ChromeLink>
+          <ChromeLink href="/about" className="hover:text-[#2DE2D2]">About</ChromeLink>
+          <ChromeLink href="/contact" className="hover:text-[#2DE2D2]">Contact</ChromeLink>
+          <a href={marketplaceHref("/privacy#choices")} className="hover:text-[#2DE2D2]">Your privacy choices</a>
           {!DEMO_MODE && (
             <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
           )}
@@ -614,8 +635,8 @@ function OutfitterFAB() {
                           <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden hover:border-[#0B1117] transition cursor-pointer">
                             <div className="flex">
                               <div className="w-20 h-20 flex-shrink-0 bg-[#eef5f4]">
-                                {Array.isArray(rec.images) && rec.images[0] ? (
-                                  <img src={String(rec.images[0])} alt="" className="w-full h-full object-cover" />
+                                {leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : []) ? (
+                                  <img src={leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : [])} alt="" className="w-full h-full object-cover" />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-[#6b7a7a] text-[10px]">No photo</div>
                                 )}

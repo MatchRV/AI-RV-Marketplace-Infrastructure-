@@ -9,6 +9,7 @@ import { trackSwipe } from "@/lib/swipe-analytics";
 import { cardFacts, cardPlace, cardTitle, defaultInquiryMessage, formatPrice, inquiryFormValid, inquiryPayload, type InquiryForm, type SwipeCard } from "@/lib/swipe-deck";
 import { NAVY, TEAL, TEAL_DARK, LINE } from "./tokens";
 import { DealerSiteLink } from "@/components/dealer-handoff";
+import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 
 const BASE = import.meta.env.BASE_URL || "/";
 
@@ -88,6 +89,7 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
   const [calcPrice, setCalcPrice] = useState<number | null>(card.priceUsd);
   // Off by default: the shopper's numbers are only shared if they tick the box.
   const [sharePayment, setSharePayment] = useState(false);
+  const [inCompare, setInCompare] = useState(() => loadCompare().some((item) => item.id === card.id));
   const estimate = paymentEstimatePayload(calcPrice, payPrefs);
   const formRef = useRef<HTMLFormElement | null>(null);
   useEffect(() => { if (showForm && detail && !initialForm) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [showForm, detail, initialForm]);
@@ -160,6 +162,23 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
             {!showForm && !sent && (
               <>
                 <button type="button" disabled={!detail} onClick={() => setShowForm(true)} className="mt-4 w-full rounded-full py-3.5 text-base font-extrabold disabled:opacity-50" style={{ background: NAVY, color: TEAL }} data-testid="check-availability">Ask the dealer</button>
+                <button
+                  type="button"
+                  data-testid="detail-compare"
+                  onClick={() => {
+                    const result = toggleCompare(compareItemFromCard(card));
+                    setInCompare(result.items.some((item) => item.id === card.id));
+                  }}
+                  className="mt-2 w-full rounded-full py-3 text-sm font-extrabold"
+                  style={{ border: `1px solid ${LINE}`, color: NAVY }}
+                >
+                  {inCompare ? "Remove from compare" : "Add to compare"}
+                </button>
+                {inCompare && (
+                  <a href="/compare" data-testid="detail-open-compare" className="mt-2 block text-center text-sm font-extrabold" style={{ color: NAVY }}>
+                    Open compare
+                  </a>
+                )}
                 <p className="mt-1.5 text-center text-xs text-slate-600">Check availability. Your name and message go to this dealership. Free, and you keep a record of it.</p>
               </>
             )}

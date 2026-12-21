@@ -22,6 +22,8 @@ export interface WebsiteLeadAttribution {
   utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string; utm_content?: string;
   referrer?: string;
   landing_page?: string;
+  /** Host the shopper is on. tiffin.matchrv.com marks a Tiffin-subdomain lead. */
+  source_host?: string;
 }
 
 type Landing = Partial<Pick<WebsiteLeadAttribution, "utm_source" | "utm_medium" | "utm_campaign" | "utm_term" | "utm_content" | "referrer" | "landing_page">>;
@@ -73,5 +75,9 @@ export function websiteLeadAttribution(surface?: WebsiteLeadSurface): WebsiteLea
   const out: WebsiteLeadAttribution = { client: "website", platform: "web", ...storedLanding() };
   if (surface) out.surface = surface;
   try { out.session_id = getAnalyticsSessionId(); } catch { /* no sessionStorage */ }
+  try {
+    const host = typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
+    if (host === "tiffin.matchrv.com" || host === "matchrv.com" || host === "www.matchrv.com") out.source_host = host;
+  } catch { /* attribution stays optional */ }
   return out;
 }

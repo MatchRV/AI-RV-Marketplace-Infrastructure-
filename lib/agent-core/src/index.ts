@@ -23,3 +23,4 @@ export * from "./manufacturer-specs.js";
 export * from "./manufacturer-spec-records.js";
 export * from "./walkthrough.js";
 export * from "./listing-public-id.js";
+export * from "./listing-photos.js";

@@ -3,7 +3,8 @@
  */
 import { publicListingId } from "@workspace/agent-core";
 import { coreUrlsFor } from "./sitemap-core-urls";
-import { CONSUMER_ORIGIN, DEALER_ORIGIN, type SiteSurface } from "./site-host";
+import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, type SiteSurface } from "./site-host";
+import type { SitemapSite } from "./sitemap-core-urls";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { isIndexableUnit } from "./unit-insights";
 import { listHubUrls } from "./inventory-hubs";
@@ -59,8 +60,8 @@ export function unitSitemapPageCount(): number {
   return Math.max(1, Math.ceil(n / UNITS_PER_SITEMAP));
 }
 
-export function renderSitemapIndex(site: SiteSurface = "consumer"): string {
-  const origin = site === "dealer" ? DEALER_ORIGIN : SITE;
+export function renderSitemapIndex(site: SitemapSite = "consumer"): string {
+  const origin = site === "dealer" ? DEALER_ORIGIN : site === "tiffin" ? TIFFIN_ORIGIN : SITE;
   const entries: string[] = [];
   entries.push(`  <sitemap>
     <loc>${origin}/sitemaps/core.xml</loc>
@@ -86,7 +87,7 @@ ${entries.join("\n")}
 `;
 }
 
-export function renderCoreSitemap(site: SiteSurface = "consumer"): string {
+export function renderCoreSitemap(site: SitemapSite = "consumer"): string {
   const lastmod = today();
   const urls = coreUrlsFor(site).map(
     (loc) => `  <url>

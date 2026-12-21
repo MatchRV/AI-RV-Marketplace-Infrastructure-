@@ -1,3 +1,5 @@
+import { orderListingPhotos } from "@workspace/agent-core";
+
 const NON_PHOTO_PATTERNS = [
   /\/dealers?\//i,
   /banner/i,
@@ -34,5 +36,6 @@ export function cleanListingImages(images?: string[] | null): string[] {
     seen.add(key);
     result.push(url);
   }
-  return result;
+  // Floorplans stay available in the gallery, after the photos.
+  return orderListingPhotos(result);
 }

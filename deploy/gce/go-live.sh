@@ -105,7 +105,12 @@ case "${1:-}" in
     [ -f "$TAR" ] || die "missing $TAR"
     [ -e "$REL" ] && die "$REL already exists"
     mkdir -p "$REL"; tar -xzf "$TAR" -C "$REL"; chown -R matchrv:matchrv "$REL"
-    sudo -u matchrv -H bash -lc "cd '$REL' && CI=1 pnpm install --frozen-lockfile && pnpm run build:web && pnpm run build:api"
+    # Vite inlines the publishable key at build time. The secret key stays in the service env only.
+    vite_clerk=""
+    if [ -f /etc/matchrv/matchrv.env ]; then
+      vite_clerk=$(sed -n 's/^VITE_CLERK_PUBLISHABLE_KEY=//p' /etc/matchrv/matchrv.env | tail -1)
+    fi
+    sudo -u matchrv -H env VITE_CLERK_PUBLISHABLE_KEY="$vite_clerk" bash -lc "cd '$REL' && CI=1 pnpm install --frozen-lockfile && pnpm run build:web && pnpm run build:api"
     F=$REL/lib/agent-core/data/inventory.snapshot.json.gz
     [ -f "$F" ] && [ ! -L "$F" ] && mv "$F" "$F.repo"
     ln -sfn "$SNAP" "$F"; chown -h matchrv:matchrv "$F"

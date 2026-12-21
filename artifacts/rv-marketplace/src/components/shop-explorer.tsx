@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
+import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
+import { saveSearchNow, stashPendingSearch } from "@/lib/pending-search";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { useAppAuth } from "@/contexts/auth-context";
 import {
   DECK_LIMIT,
   NATIONWIDE_RADIUS_MILES,
@@ -69,11 +73,14 @@ interface CatalogResponse {
 }
 
 export interface ShopExplorerProps {
-  basePath: "/shop" | "/discover";
+  basePath: "/shop" | "/discover" | "/tiffin" | "/";
   defaultView: ShopView;
   heading?: string;
   subheading?: string;
   sectionId?: string;
+  lockedMake?: string;
+  seriesOptions?: string[];
+  hideTypeFilter?: boolean;
 }
 
 const RV_TYPE_OPTIONS = Object.entries(RV_TYPE_LABELS) as Array<[RvType, string]>;
@@ -154,11 +161,49 @@ export function ShopExplorer({
   heading = "Browse live inventory",
   subheading = "Switch between paged grid and card swipe without losing your filters or your place.",
   sectionId = "shop-explorer",
+  lockedMake,
+  seriesOptions,
+  hideTypeFilter = false,
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
   const search = useSafeSearch();
+  const { isAuthenticated, login } = useAppAuth();
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
 
-  const filters = useMemo(() => parseShopSearch(search, defaultView), [search, defaultView]);
+  useEffect(() => {
+    setCompareIds(loadCompare().map((item) => item.id));
+  }, []);
+
+  useEffect(() => {
+    const onSaved = () => setSaveNote("Search saved.");
+    window.addEventListener("mrv-search-saved", onSaved);
+    return () => window.removeEventListener("mrv-search-saved", onSaved);
+  }, []);
+
+  const onCompare = (card: SwipeCard) => {
+    const result = toggleCompare(compareItemFromCard(card));
+    setCompareIds(result.items.map((item) => item.id));
+    if (result.full) setSaveNote("Compare holds 4 RVs. Remove one to add another.");
+  };
+
+  const onSaveSearch = () => {
+    const pending = { name: lockedMake ? `${lockedMake} search` : "Saved search", filters: { ...filters } };
+    if (!isAuthenticated) {
+      stashPendingSearch(pending);
+      login();
+      setSaveNote("Sign in to save this search. It will be saved after you sign in.");
+      return;
+    }
+    void saveSearchNow(pending).then((result) => {
+      setSaveNote(result.ok ? "Search saved." : result.status === 401 ? "Sign in to save this search." : "Could not save that search.");
+    });
+  };
+
+  const filters = useMemo(() => {
+    const parsed = parseShopSearch(search, defaultView);
+    return lockedMake ? { ...parsed, make: lockedMake } : parsed;
+  }, [search, defaultView, lockedMake]);
   const sig = useMemo(() => filterSignature(filters), [filters]);
   const explorerRef = useRef<HTMLElement | null>(null);
 
@@ -169,6 +214,8 @@ export function ShopExplorer({
   const [priceMaxDraft, setPriceMaxDraft] = useState(filters.priceMaxUsd != null ? String(filters.priceMaxUsd) : "");
   const [lengthMinDraft, setLengthMinDraft] = useState(filters.lengthMinFt != null ? String(filters.lengthMinFt) : "");
   const [lengthMaxDraft, setLengthMaxDraft] = useState(filters.lengthMaxFt != null ? String(filters.lengthMaxFt) : "");
+  const [yearMinDraft, setYearMinDraft] = useState(filters.yearMin != null ? String(filters.yearMin) : "");
+  const [yearMaxDraft, setYearMaxDraft] = useState(filters.yearMax != null ? String(filters.yearMax) : "");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   useEffect(() => {
@@ -178,6 +225,8 @@ export function ShopExplorer({
     setPriceMaxDraft(filters.priceMaxUsd != null ? String(filters.priceMaxUsd) : "");
     setLengthMinDraft(filters.lengthMinFt != null ? String(filters.lengthMinFt) : "");
     setLengthMaxDraft(filters.lengthMaxFt != null ? String(filters.lengthMaxFt) : "");
+    setYearMinDraft(filters.yearMin != null ? String(filters.yearMin) : "");
+    setYearMaxDraft(filters.yearMax != null ? String(filters.yearMax) : "");
   }, [filters]);
 
   // Grid catalog state
@@ -435,6 +484,8 @@ export function ShopExplorer({
     const maxP = parseOptionalInt(priceMaxDraft, 1000, 2_000_000);
     const minL = parseOptionalInt(lengthMinDraft, 8, 60);
     const maxL = parseOptionalInt(lengthMaxDraft, 8, 60);
+    const minY = parseOptionalInt(yearMinDraft, 1981, 2035);
+    const maxY = parseOptionalInt(yearMaxDraft, 1981, 2035);
 
     const next: ShopFilters = {
       ...filters,
@@ -446,13 +497,15 @@ export function ShopExplorer({
       priceMaxUsd: minP != null && maxP != null && minP > maxP ? minP : maxP,
       lengthMinFt: minL != null && maxL != null && minL > maxL ? maxL : minL,
       lengthMaxFt: minL != null && maxL != null && minL > maxL ? minL : maxL,
+      yearMin: minY != null && maxY != null && minY > maxY ? maxY : minY,
+      yearMax: minY != null && maxY != null && minY > maxY ? minY : maxY,
       page: 1,
     };
     commitFilters(next, { resetScroll: true });
   };
 
   const clearAllFilters = () => {
-    commitFilters(defaultShopFilters(filters.view), { resetScroll: true });
+    commitFilters({ ...defaultShopFilters(filters.view), make: lockedMake ?? "" }, { resetScroll: true });
   };
 
   const goToPage = (nextPage: number) => {
@@ -558,6 +611,27 @@ export function ShopExplorer({
           aria-label="Filter live inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {hideTypeFilter ? (
+              <div>
+                <label htmlFor={`${sectionId}-series`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                  Series
+                </label>
+                <select
+                  id={`${sectionId}-series`}
+                  data-testid="filter-series"
+                  value={filters.series}
+                  onChange={(e) => updateFilterPatch({ series: e.target.value })}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                >
+                  <option value="">All series</option>
+                  {(seriesOptions ?? []).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
             <div>
               <label htmlFor={`${sectionId}-type`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                 RV type
@@ -577,6 +651,7 @@ export function ShopExplorer({
                 ))}
               </select>
             </div>
+            )}
 
             <div>
               <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
@@ -630,7 +705,7 @@ export function ShopExplorer({
 
             <div>
               <label htmlFor={`${sectionId}-q`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                Make or model
+                {hideTypeFilter ? "Floorplan or keyword" : "Make or model"}
               </label>
               <div className="flex gap-2">
                 <input
@@ -638,7 +713,7 @@ export function ShopExplorer({
                   data-testid="filter-q"
                   value={searchDraft}
                   onChange={(e) => setSearchDraft(e.target.value)}
-                  placeholder="Jayco, Airstream..."
+                  placeholder={hideTypeFilter ? "36LA, rear bath..." : "Jayco, Airstream..."}
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
                 />
                 <button
@@ -662,7 +737,13 @@ export function ShopExplorer({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]/60"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#2DE2D2]" />
-                {filtersExpanded ? "Hide price & size" : "Price, length & sleeps"}
+                {hideTypeFilter
+                  ? filtersExpanded
+                    ? "Hide price, year & size"
+                    : "Price, year, length & sleeps"
+                  : filtersExpanded
+                    ? "Hide price & size"
+                    : "Price, length & sleeps"}
               </button>
 
               {hasActiveFilters(filters) && (
@@ -724,6 +805,38 @@ export function ShopExplorer({
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
+              {hideTypeFilter && (
+                <>
+                  <div>
+                    <label htmlFor={`${sectionId}-year-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                      Min year
+                    </label>
+                    <input
+                      id={`${sectionId}-year-min`}
+                      data-testid="filter-year-min"
+                      inputMode="numeric"
+                      value={yearMinDraft}
+                      onChange={(e) => setYearMinDraft(e.target.value)}
+                      placeholder="2016"
+                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`${sectionId}-year-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                      Max year
+                    </label>
+                    <input
+                      id={`${sectionId}-year-max`}
+                      data-testid="filter-year-max"
+                      inputMode="numeric"
+                      value={yearMaxDraft}
+                      onChange={(e) => setYearMaxDraft(e.target.value)}
+                      placeholder="2026"
+                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    />
+                  </div>
+                </>
+              )}
               <div>
                 <label htmlFor={`${sectionId}-len-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Min length (ft)
@@ -914,14 +1027,24 @@ export function ShopExplorer({
                           >
                             Quick details &amp; dealer
                           </button>
-                          <Link
-                            href={listingHref}
-                            onClick={handleOpenFullListing}
-                            data-testid="card-full-page"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3B5C1] hover:text-[#EAF2F5]"
-                          >
-                            Full page <ExternalLink className="w-3 h-3" />
-                          </Link>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              data-testid="card-compare"
+                              onClick={() => onCompare(card)}
+                              className="text-xs font-bold text-[#EAF2F5] hover:text-[#2DE2D2]"
+                            >
+                              {compareIds.includes(card.id) ? "In compare" : "Compare"}
+                            </button>
+                            <Link
+                              href={listingHref}
+                              onClick={handleOpenFullListing}
+                              data-testid="card-full-page"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3B5C1] hover:text-[#EAF2F5]"
+                            >
+                              Full page <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          </div>
                         </div>
                       </li>
                     );
@@ -1002,14 +1125,19 @@ export function ShopExplorer({
 
                 <div className="mt-4 flex items-center justify-between text-xs text-[#A3B5C1] px-1">
                   <span>Use ← Pass · → Like</span>
-                  <Link
-                    href={`/listing/${encodeURI(publicListingId(deck.current.id))}`}
-                    onClick={handleOpenFullListing}
-                    data-testid="swipe-full-page"
-                    className="inline-flex items-center gap-1 font-semibold text-[#8FF5EA] hover:text-[#2DE2D2]"
-                  >
-                    Open full listing <ExternalLink className="w-3 h-3" />
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    <button type="button" data-testid="swipe-compare" onClick={() => onCompare(deck.current!)} className="font-semibold text-[#EAF2F5] hover:text-[#2DE2D2]">
+                      {compareIds.includes(deck.current.id) ? "In compare" : "Compare"}
+                    </button>
+                    <Link
+                      href={`/listing/${encodeURI(publicListingId(deck.current.id))}`}
+                      onClick={handleOpenFullListing}
+                      data-testid="swipe-full-page"
+                      className="inline-flex items-center gap-1 font-semibold text-[#8FF5EA] hover:text-[#2DE2D2]"
+                    >
+                      Open full listing <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             )}
@@ -1081,6 +1209,20 @@ export function ShopExplorer({
               </div>
             )}
           </div>
+        )}
+      </div>
+
+      {saveNote && <p className="mt-4 text-sm text-[#8FF5EA]" data-testid="save-search-note">{saveNote}</p>}
+      <div className="mt-4 flex flex-wrap gap-3">
+        {clerkSignInConfigured() && (
+          <button type="button" data-testid="save-search" onClick={onSaveSearch} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-bold text-[#EAF2F5] hover:border-[#2DE2D2]">
+            Save this search
+          </button>
+        )}
+        {compareIds.length > 0 && (
+          <Link href="/compare" data-testid="open-compare" className="rounded-xl bg-[#2DE2D2] px-4 py-2 text-sm font-bold text-[#040B12]">
+            Compare {compareIds.length}
+          </Link>
         )}
       </div>
 

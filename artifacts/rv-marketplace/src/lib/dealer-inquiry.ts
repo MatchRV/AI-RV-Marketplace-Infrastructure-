@@ -110,7 +110,7 @@ export async function sendDealerInquiry(
     if (!confirmationToken) return { ok: false, error: "Unable to send message. Please try again." };
     const sent = await fetchImpl(url, {
       method: "POST", headers,
-      body: JSON.stringify({ confirmation_token: confirmationToken, confirmed: true }),
+      body: JSON.stringify({ confirmation_token: confirmationToken, confirmed: true, ...(attribution ? { attribution } : {}) }),
     });
     if (!sent.ok) return { ok: false, error: await readError(sent, "Unable to send message. Please try again.") };
     const body = (await sent.json()) as { inquiry?: { inquiryId: string; status: string; statusDetail: string }; statusToken?: string | null };

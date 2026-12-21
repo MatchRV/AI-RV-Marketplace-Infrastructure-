@@ -10,6 +10,7 @@ import { formatCurrency, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
 import type { BuyerProfile } from "@workspace/api-client-react";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
+import { leadListingPhoto } from "@workspace/agent-core";
 
 // ── Client-side budget helper (mirrors server formula) ──────────────────────
 function computeMaxBudget(prof: BuyerProfile): number | null {
@@ -297,8 +298,8 @@ export function Outfitter() {
                               <div className="flex">
                                 {/* Image */}
                                 <div className="w-28 h-28 flex-shrink-0 bg-[#eef5f4]">
-                                  {Array.isArray(rec.images) && rec.images[0] ? (
-                                    <img src={String(rec.images[0])} alt="" className="w-full h-full object-cover" />
+                                  {leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : []) ? (
+                                    <img src={leadListingPhoto(Array.isArray(rec.images) ? rec.images.map(String) : [])} alt="" className="w-full h-full object-cover" />
                                   ) : (
                                     <div className="w-full h-full flex items-center justify-center text-[#3b4949] text-xs">No photo</div>
                                   )}

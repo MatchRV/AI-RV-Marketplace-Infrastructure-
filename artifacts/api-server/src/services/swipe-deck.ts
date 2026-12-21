@@ -8,7 +8,8 @@
  * dealer's name — the detail view (unitDetail) reveals it.
  */
 import { createHash } from "node:crypto";
-import { dealerVideoUrl, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { brandMatches, canonicalBrand, dealerVideoUrl, isFloorplanUrl, modelMatches, orderListingPhotos, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { orderListingPhotosVisually } from "../lib/photo-look";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto, usablePhotoUrl } from "./search-ready";
@@ -29,6 +30,19 @@ export function deckRadius(v: unknown): number | undefined {
   return typeof v === "number" && Number.isInteger(v) && v >= MIN_DECK_RADIUS_MILES && v <= NATIONWIDE_RADIUS_MILES ? v : undefined;
 }
 export const RV_TYPES: RvType[] = ["travel_trailer", "fifth_wheel", "toy_hauler", "class_a", "class_b", "class_c", "popup_camper", "truck_camper"];
+export const MOTORHOME_TYPES: RvType[] = ["class_a", "class_b", "class_c"];
+const TOWABLE_TITLE = /\b(fifth[\s-]?wheels?|travel trailers?|toy[\s-]?haulers?)\b/i;
+
+/** Motorhomes only. Title text that names a towable is held out even if the type field is wrong. */
+export function isMotorhomeUnit(u: CanonicalUnit): boolean {
+  if (!MOTORHOME_TYPES.includes(u.rvType)) return false;
+  return !TOWABLE_TITLE.test(`${u.model ?? ""} ${u.title ?? ""}`);
+}
+
+export function unitMatchesMake(u: CanonicalUnit, make: string): boolean {
+  const wanted = canonicalBrand(make) ?? make;
+  return brandMatches(unitMakeModel(u).brand, wanted);
+}
 
 export interface SwipeCard {
   id: string;
@@ -65,8 +79,18 @@ function knownSpec(f: Fact<number> | undefined): number | undefined {
   return f.value;
 }
 
-/** Deck photos must be the dealer's own shots: drop catalog/stock images some feeds mix in (e.g. ".../sku/.../originals/..."). */
-export const deckPhoto = (url: string) => usablePhotoUrl(url) && !/\/sku\//i.test(new URL(url).pathname);
+/** Deck photos must be the dealer's own shots: drop catalog/stock images some feeds mix in (e.g. ".../sku/.../originals/..."). Floorplans stay in the gallery and are reordered behind photos. */
+export const deckPhoto = (url: string) => {
+  try {
+    if (isFloorplanUrl(url)) {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" && !parsed.username && !parsed.password && !/\/sku\//i.test(parsed.pathname);
+    }
+    return usablePhotoUrl(url) && !/\/sku\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+};
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** The make field sometimes holds the dealer's own name ("Camper City"); that is not a brand and would leak the dealer. */
 export function displayMake(u: CanonicalUnit): string | null {
@@ -93,8 +117,9 @@ export function deckEligible(u: CanonicalUnit): boolean {
 }
 
 export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
-  const photos = u.images.filter(deckPhoto);
-  const first = photo && photos.includes(photo) ? photo : photos[0];
+  const photos = orderListingPhotos(u.images.filter(deckPhoto));
+  const preferred = photo && photos.includes(photo) && !isFloorplanUrl(photo) ? photo : photos.find((p) => !isFloorplanUrl(p));
+  const first = preferred ?? photos[0];
   const card: SwipeCard = {
     id: u.id, year: u.year, make: displayMake(u)!, model: u.model.trim(), rvType: u.rvType,
     priceUsd: publishedPrice(u)!, city: u.dealer.city, state: u.dealer.state,
@@ -118,16 +143,26 @@ export interface DeckQuery {
   zip?: string;
   radiusMiles?: number;
   sleepsMin?: number;
+  makes?: string[];
+  models?: string[];
+  yearMin?: number;
+  yearMax?: number;
+  motorhomesOnly?: boolean;
 }
 
 export function deckConstraints(q: DeckQuery): Constraints {
   const c: Constraints = { sort: "best_match" };
-  if (q.rvTypes?.length) c.rvTypes = q.rvTypes;
+  const types = q.motorhomesOnly
+    ? (q.rvTypes?.length ? q.rvTypes.filter((t) => MOTORHOME_TYPES.includes(t)) : MOTORHOME_TYPES)
+    : q.rvTypes;
+  if (types?.length) c.rvTypes = types;
   if (q.priceMinUsd && q.priceMinUsd > 0) c.priceMinUsd = q.priceMinUsd;
   if (q.priceMaxUsd && q.priceMaxUsd > 0) c.priceMaxUsd = q.priceMaxUsd;
   if (q.lengthMinFt && q.lengthMinFt > 0) c.lengthMinFt = q.lengthMinFt;
   if (q.lengthMaxFt && q.lengthMaxFt > 0) c.lengthMaxFt = q.lengthMaxFt;
   if (q.sleepsMin && q.sleepsMin > 0) c.sleepsMin = q.sleepsMin;
+  if (q.makes?.length) c.makes = q.makes;
+  if (q.models?.length) c.models = q.models;
   const place = (q.place || q.zip || "").trim();
   if (place) c.location = { place, radiusMiles: q.radiusMiles || DEFAULT_DECK_RADIUS_MILES };
   return c;
@@ -163,8 +198,8 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const photos = m.unit.images.filter(deckPhoto).slice(0, 2);
-      for (const p of photos) if (await photoCheck(p)) return toCard(m.unit, m.distanceMiles, p);
+      const photos = orderListingPhotos(m.unit.images.filter(deckPhoto));
+      for (const p of photos.slice(0, 4)) if (await photoCheck(p)) return refineSwipeCard(toCard(m.unit, m.distanceMiles, p));
       return null;
     }));
     for (const c of checked) { if (c) cards.push(c); else photoRejected++; }
@@ -249,6 +284,11 @@ function sortCatalogRows(rows: CatalogRow[], sort: CatalogSort): CatalogRow[] {
 
 function matchesCatalogExtra(u: CanonicalUnit, q: CatalogQuery): boolean {
   if (q.condition && u.condition !== q.condition) return false;
+  if (q.yearMin && u.year < q.yearMin) return false;
+  if (q.yearMax && u.year > q.yearMax) return false;
+  if (q.motorhomesOnly && !isMotorhomeUnit(u)) return false;
+  if (q.makes?.length && !q.makes.some((make) => unitMatchesMake(u, make))) return false;
+  if (q.models?.length && !q.models.some((model) => modelMatches(u, model) === "pass")) return false;
   if (q.search) {
     const tokens = q.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
     if (tokens.length > 0) {
@@ -281,7 +321,10 @@ function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: C
   } else {
     matched = [];
     for (const u of eligible) {
-      if (q.rvTypes?.length && !q.rvTypes.includes(u.rvType)) continue;
+      const types = q.motorhomesOnly
+        ? (q.rvTypes?.length ? q.rvTypes.filter((t) => MOTORHOME_TYPES.includes(t)) : MOTORHOME_TYPES)
+        : q.rvTypes;
+      if (types?.length && !types.includes(u.rvType)) continue;
       const p = publishedPrice(u);
       if (p == null) continue;
       if (q.priceMinUsd && p < q.priceMinUsd) continue;
@@ -331,6 +374,11 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
       (normalizedQ.place || normalizedQ.zip || "").trim().toLowerCase() || null,
       normalizedQ.place || normalizedQ.zip ? (normalizedQ.radiusMiles || DEFAULT_DECK_RADIUS_MILES) : null,
       normalizedSearch?.toLowerCase() ?? null,
+      normalizedQ.makes ? [...normalizedQ.makes].map((m) => m.toLowerCase()).sort() : null,
+      normalizedQ.models ? [...normalizedQ.models].map((m) => m.toLowerCase()).sort() : null,
+      normalizedQ.yearMin ?? null,
+      normalizedQ.yearMax ?? null,
+      normalizedQ.motorhomesOnly ? 1 : 0,
     ]);
     const hit = state.lists.get(cacheKey);
     if (hit) {
@@ -453,6 +501,17 @@ export function outboundTarget(u: CanonicalUnit): string | null {
   return null;
 }
 
+/** Move a visually detected floorplan off a swipe card when another photo exists. */
+export async function refineSwipeCard(card: SwipeCard): Promise<SwipeCard> {
+  const photos = await orderListingPhotosVisually(card.photos, { inspectRest: true });
+  if (!photos.length || photos[0] === card.photo) return { ...card, photos: photos.length ? photos : card.photos };
+  return { ...card, photo: photos[0], photos };
+}
+
+export async function refineSwipeCards(cards: SwipeCard[]): Promise<SwipeCard[]> {
+  return Promise.all(cards.map((card) => refineSwipeCard(card)));
+}
+
 export function unitDetail(id: string, corpus = getScreenedInventory()): UnitDetail | null {
   const u = corpus.byId.get(id);
   if (!u || !deckEligible(u)) return null;
@@ -493,4 +552,66 @@ export function deckCoverage(corpus = getScreenedInventory().units) {
     }
   }
   return { searchable: corpus.length, eligible, missingPhotoByDealer };
+}
+
+export const TIFFIN_SERIES = [
+  "Allegro",
+  "Allegro Open Road",
+  "Allegro Bus",
+  "Allegro RED",
+  "Allegro Breeze",
+  "Allegro Bay",
+  "Phaeton",
+  "Zephyr",
+  "Wayfarer",
+  "Byway",
+  "GH1",
+  "GH2",
+  "GT1",
+  "GT2",
+] as const;
+
+export interface TiffinCatalogSummary {
+  total: number;
+  newCount: number;
+  usedCount: number;
+  series: Array<{ name: string; count: number }>;
+  snapshotVersion: string;
+}
+
+/** Live Tiffin motorhome counts from the same eligible catalog Ritual uses. */
+export function tiffinCatalogSummary(): TiffinCatalogSummary {
+  const catalog = queryEligibleCatalog({
+    makes: ["Tiffin"],
+    motorhomesOnly: true,
+    sort: "newest",
+    offset: 0,
+    limit: 1,
+  });
+  const state = catalogCache();
+  const seriesCounts = new Map<string, number>();
+  let newCount = 0;
+  let usedCount = 0;
+  for (const u of state.eligible) {
+    if (!isMotorhomeUnit(u) || !unitMatchesMake(u, "Tiffin")) continue;
+    if (u.condition === "new") newCount++;
+    else if (u.condition === "used") usedCount++;
+    const series = unitMakeModel(u).series;
+    if (series) seriesCounts.set(series, (seriesCounts.get(series) ?? 0) + 1);
+  }
+  const series: Array<{ name: string; count: number }> = TIFFIN_SERIES
+    .filter((name) => name !== "Allegro")
+    .map((name) => ({ name, count: seriesCounts.get(name) ?? 0 }))
+    .filter((row) => row.count > 0);
+  const allegroCount = [...seriesCounts.entries()]
+    .filter(([name]) => name.startsWith("Allegro"))
+    .reduce((sum, [, n]) => sum + n, 0);
+  if (allegroCount > 0) series.unshift({ name: "Allegro", count: allegroCount });
+  return {
+    total: catalog.total,
+    newCount,
+    usedCount,
+    series,
+    snapshotVersion: catalog.snapshotVersion,
+  };
 }

@@ -7,6 +7,7 @@ import { recordBuyerIntent, recordPageViewIntent } from "@/lib/buyer-intent";
 import { ClerkProvider, SignIn, SignUp, useClerk } from "@clerk/react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { AuthProvider } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { Home } from "@/pages/home";
 import { DealerHome } from "@/pages/dealer-home";
 import { classifyHost, migrationTarget } from "@/lib/site-host";
@@ -79,15 +80,26 @@ const FindRvsByMonthlyPayment = lazy(() => import("@/pages/rv-financing/find-rvs
 const RvPreApproval = lazy(() => import("@/pages/rv-financing/rv-pre-approval-before-shopping").then(m => ({ default: m.RvPreApproval })));
 const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financing").then(m => ({ default: m.UsedRvFinancing })));
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
+const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
+const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-const isClerkConfigured =
-  typeof clerkPubKey === "string" &&
-  /^pk_(test|live)_/.test(clerkPubKey) &&
-  !clerkPubKey.includes("placeholder");
+const isClerkConfigured = clerkSignInConfigured(clerkPubKey);
+
+const clerkAppearance = {
+  variables: {
+    colorPrimary: "#2DE2D2",
+    colorBackground: "#0B1117",
+    colorText: "#EAF2F5",
+    colorTextSecondary: "#A3B5C1",
+    colorInputBackground: "#040B12",
+    colorInputText: "#EAF2F5",
+    colorNeutral: "#EAF2F5",
+  },
+};
 
 function stripBase(path: string): string {
   return basePath && path.startsWith(basePath)
@@ -113,8 +125,8 @@ function SignInPage() {
   // To update login providers, app branding, or OAuth settings use the Auth
   // pane in the workspace toolbar. More information can be found in the Replit docs.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4fbfa]">
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+    <div className="min-h-screen flex items-center justify-center bg-[#040B12] px-4">
+      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} appearance={clerkAppearance} />
     </div>
   );
 }
@@ -127,8 +139,8 @@ function SignUpPage() {
   // To update login providers, app branding, or OAuth settings use the Auth
   // pane in the workspace toolbar. More information can be found in the Replit docs.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4fbfa]">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    <div className="min-h-screen flex items-center justify-center bg-[#040B12] px-4">
+      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} appearance={clerkAppearance} />
     </div>
   );
 }
@@ -196,10 +208,13 @@ function ExternalRedirect({ href }: { href: string }) {
   return <div className="min-h-screen" aria-busy="true" />;
 }
 
-/** Apex `/` is the shopper home. dealer.matchrv.com `/` keeps DealerHome. */
+/** Apex `/` is the shopper home. dealer.matchrv.com `/` keeps DealerHome. tiffin.matchrv.com `/` is the Tiffin shopper. */
 function HomeSwitch() {
   if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "dealer") {
     return <DealerHome />;
+  }
+  if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "tiffin") {
+    return <Tiffin />;
   }
   return <Home />;
 }
@@ -232,6 +247,8 @@ function AppRouter() {
       <Route path="/book" component={BookReportCall} />
       <Route path="/shop" component={Shop} />
       <Route path="/swipe" component={Swipe} />
+      <Route path="/tiffin" component={Tiffin} />
+      <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />
       {/* The ChatGPT advertising page was retired; old links land on the page that replaced it. */}
@@ -335,6 +352,7 @@ function ClerkProviderWithRoutes() {
     <ClerkProvider
       publishableKey={clerkPubKey}
       proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >

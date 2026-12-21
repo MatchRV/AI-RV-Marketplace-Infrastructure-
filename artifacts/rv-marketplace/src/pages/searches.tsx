@@ -5,6 +5,7 @@ import { Bookmark, Trash2, Search } from "lucide-react";
 import { Button } from "@/components/ui-elements";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
+import { classifyHost } from "@/lib/site-host";
 
 interface SavedSearch {
   id: number;
@@ -45,10 +46,10 @@ export function Searches() {
   if (!isAuthenticated) {
     return (
       <Layout>
-        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center">
-          <Bookmark className="w-16 h-16 text-muted-foreground/30 mb-4" />
+        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-[#040B12] text-[#EAF2F5]">
+          <Bookmark className="w-16 h-16 text-[#2DE2D2]/40 mb-4" />
           <h2 className="text-2xl font-display font-bold mb-2">Sign in to save searches</h2>
-          <p className="text-muted-foreground mb-6">Save your search filters and quickly find matching RVs later.</p>
+          <p className="text-[#A3B5C1] mb-6">Save your search filters and quickly find matching RVs later.</p>
           <Button onClick={login}>Sign In</Button>
         </div>
       </Layout>
@@ -58,7 +59,7 @@ export function Searches() {
   return (
     <Layout>
       <SEO title="Saved Searches" noIndex />
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 bg-[#040B12] text-[#EAF2F5] min-h-[60vh]">
         <h1 className="text-3xl font-display font-bold mb-6">Saved Searches</h1>
         {isLoading ? (
           <div className="flex justify-center py-20">
@@ -67,7 +68,7 @@ export function Searches() {
         ) : searches.length === 0 ? (
           <div className="text-center py-20">
             <Bookmark className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-            <p className="text-muted-foreground">No saved searches yet. Use the "Save Search" button on the browse page.</p>
+            <p className="text-[#A3B5C1]">No saved searches yet. Use Save this search while you browse.</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -79,16 +80,16 @@ export function Searches() {
               return (
                 <div
                   key={s.id}
-                  className="bg-card border border-border rounded-xl p-4 flex items-center justify-between"
+                  className="bg-[#0B1117] border border-white/10 rounded-xl p-4 flex items-center justify-between"
                 >
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-medium text-foreground">{s.name}</h3>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <h3 className="font-medium text-[#EAF2F5]">{s.name}</h3>
+                    <p className="text-xs text-[#A3B5C1] mt-1">
                       Saved {new Date(s.createdAt).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 ml-4">
-                    <Link href={`/browse?${filterParams.toString()}`}>
+                    <Link href={`${typeof window !== "undefined" && classifyHost(window.location.hostname) === "tiffin" ? "/" : "/shop"}?${filterParams.toString()}`}>
                       <Button variant="outline" size="sm" className="gap-1.5">
                         <Search className="w-3.5 h-3.5" />
                         Run

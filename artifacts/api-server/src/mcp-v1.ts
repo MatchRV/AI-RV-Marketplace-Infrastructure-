@@ -19,7 +19,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 import {
-  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, powertrainReport, publicListingId,
+  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, orderListingPhotos, powertrainReport, publicListingId,
   resolveTowVehicle, runSearch, type CanonicalUnit, type Constraints, type UnitMatch,
 } from "@workspace/agent-core";
 import { agentKeyFromHeaders, checkAgentKey, DEFAULT_AGENT_LIMITS } from "./services/agent-clients";
@@ -29,6 +29,7 @@ import { mcpLeadContext } from "./services/lead-mcp";
 import { inventoryFreshnessRecheckEnabled, recheckForRecommend } from "./services/inventory-state-freshness";
 import { attributeMcpFetch } from "./services/mcp-attribution";
 import { getScreenedInventory } from "./services/screened-inventory";
+import { leadListingPhotoVisually, orderListingPhotosVisually } from "./lib/photo-look";
 
 export const MCP_V1_VERSION = "1.0.0";
 export const V1_PAGE_MAX = 25;
@@ -103,6 +104,7 @@ export function publicUnit(unit: CanonicalUnit): Record<string, unknown> {
   const { provenance, ...rest } = unit;
   return scrubCollector({
     ...rest,
+    images: orderListingPhotos(unit.images ?? []),
     listing: {
       matchrv_url: listingPage(unit.id),
       dealer_listing_url: dealerListingUrl(unit),
@@ -256,7 +258,7 @@ function searchRow(match: UnitMatch, builtAt: string | null): Record<string, unk
     rv_type: u.rvType,
     condition: u.condition,
     dealer_id: u.dealer.id,
-    image: u.images[0] ?? null,
+    image: orderListingPhotos(u.images ?? [])[0] ?? null,
     matchrv_url: listingPage(u.id),
     availability: { status: u.status, last_seen_at: availabilityV1(u, builtAt).last_seen_at },
   };
@@ -311,7 +313,11 @@ function buildV1Server(): McpServer {
         if (!charge(ctx, page.length)) return quotaError(ctx, page.length);
         const usage = usageOf(ctx);
         return result({
-          results: page.map((m) => searchRow(m, inv.builtAt)),
+          results: await Promise.all(page.map(async (m) => {
+            const row = searchRow(m, inv.builtAt);
+            row.image = (await leadListingPhotoVisually(m.unit.images)) ?? null;
+            return row;
+          })),
           paging: {
             offset, returned: page.length, next_offset: next, depth_limit: V1_DEPTH_MAX,
             ...(limit < asked ? { shortened_by_quota: true, note: `Returned ${page.length} of the ${asked} rows asked for: that is all this API key has left today.` } : {}),
@@ -361,7 +367,9 @@ function buildV1Server(): McpServer {
       const powertrain = powertrainReport(unit);
       if (!charge(ctx, 1)) return quotaError(ctx);
       const usage = usageOf(ctx);
-      return result({ unit: publicUnit(unit), availability: availabilityV1(unit, inv.builtAt), ...(powertrain ? { powertrain_and_towing: powertrain } : {}), usage });
+      const shown = publicUnit(unit);
+      shown.images = await orderListingPhotosVisually(unit.images ?? [], { inspectRest: true });
+      return result({ unit: shown, availability: availabilityV1(unit, inv.builtAt), ...(powertrain ? { powertrain_and_towing: powertrain } : {}), usage });
     },
   );
 
@@ -386,7 +394,12 @@ function buildV1Server(): McpServer {
         const found = units as CanonicalUnit[];
         const comparison = compareUnits(found, {} as Constraints);
         if (!charge(ctx, found.length)) return quotaError(ctx, found.length);
-        return result({ comparison, units: found.map(publicUnit), usage: usageOf(ctx) });
+        const shown = await Promise.all(found.map(async (unit) => {
+          const record = publicUnit(unit);
+          record.images = await orderListingPhotosVisually(unit.images ?? [], { inspectRest: true });
+          return record;
+        }));
+        return result({ comparison, units: shown, usage: usageOf(ctx) });
       } catch (error) {
         return result({ error: "compare_failed", detail: error instanceof Error ? error.message : String(error) }, true);
       }

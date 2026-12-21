@@ -2,7 +2,7 @@
  * Crawler-readable unit page injection (MAT-32 lite).
  * Same HTML for humans and bots — no UA sniffing / cloaking.
  */
-import { publicListingId, type CanonicalUnit } from "@workspace/agent-core";
+import { orderListingPhotos, publicListingId, type CanonicalUnit } from "@workspace/agent-core";
 import { isBoilerplateDescription } from "./description-boilerplate";
 import {
   advertisablePrice,
@@ -184,9 +184,10 @@ export function listingPhotos(unit: Pick<CanonicalUnit, "images">, max = 8): str
     if (seen.has(stem)) continue;
     seen.add(stem);
     out.push(raw);
-    if (out.length >= max) break;
   }
-  return out;
+  // Floorplans stay in the gallery, after the photos. Slice after the reorder
+  // so a share image is not the drawing just because the dealer listed it first.
+  return orderListingPhotos(out).slice(0, max);
 }
 
 function photoGallery(unit: CanonicalUnit): string {

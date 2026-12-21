@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 
 export function useSavedListings(isAuthenticated: boolean) {
-  const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -15,24 +15,25 @@ export function useSavedListings(isAuthenticated: boolean) {
         if (!r.ok) throw new Error("Failed to load");
         return r.json();
       })
-      .then((data: { ids: number[] }) => setSavedIds(new Set(data.ids)))
+      .then((data: { ids: Array<string | number> }) => setSavedIds(new Set((data.ids ?? []).map(String))))
       .catch(() => {})
       .finally(() => setIsLoading(false));
   }, [isAuthenticated]);
 
   const toggleSave = useCallback(
-    async (listingId: number) => {
+    async (listingId: string | number) => {
       if (!isAuthenticated) return false;
-      const isSaved = savedIds.has(listingId);
+      const id = String(listingId);
+      const isSaved = savedIds.has(id);
       const method = isSaved ? "DELETE" : "POST";
       setSavedIds((prev) => {
         const next = new Set(prev);
-        if (isSaved) next.delete(listingId);
-        else next.add(listingId);
+        if (isSaved) next.delete(id);
+        else next.add(id);
         return next;
       });
       try {
-        const res = await fetch(`/api/listings/${listingId}/save`, {
+        const res = await fetch(`/api/listings/${encodeURIComponent(id)}/save`, {
           method,
           credentials: "include",
         });
@@ -41,8 +42,8 @@ export function useSavedListings(isAuthenticated: boolean) {
       } catch {
         setSavedIds((prev) => {
           const next = new Set(prev);
-          if (isSaved) next.add(listingId);
-          else next.delete(listingId);
+          if (isSaved) next.add(id);
+          else next.delete(id);
           return next;
         });
         return false;
@@ -52,7 +53,7 @@ export function useSavedListings(isAuthenticated: boolean) {
   );
 
   const isSaved = useCallback(
-    (listingId: number) => savedIds.has(listingId),
+    (listingId: string | number) => savedIds.has(String(listingId)),
     [savedIds],
   );
 

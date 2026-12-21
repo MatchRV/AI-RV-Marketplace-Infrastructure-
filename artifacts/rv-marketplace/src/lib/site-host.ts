@@ -7,9 +7,10 @@
 
 export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
+export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
 export const OUTFITTER_PROMPT_KEY = "matchrv-outfitter-prompt";
 
-export type HostKind = "consumer" | "dealer" | "local";
+export type HostKind = "consumer" | "dealer" | "tiffin" | "local";
 export type SiteSurface = "consumer" | "dealer";
 
 const DEALER_PATHS = new Set([
@@ -47,13 +48,19 @@ export function stripHostname(hostname: string): string {
 export function classifyHost(hostname: string): HostKind {
   const host = stripHostname(hostname);
   if (host === "dealer.matchrv.com" || host === "dealer.localhost" || host === "dealer.matchrv.local") return "dealer";
+  if (host === "tiffin.matchrv.com" || host === "tiffin.localhost" || host === "tiffin.matchrv.local") return "tiffin";
   if (host === "matchrv.com" || host === "www.matchrv.com" || host === "matchrv.local") return "consumer";
   return "local";
 }
 
 export function crossHostRedirectsEnabled(hostname: string): boolean {
   const host = stripHostname(hostname);
-  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com";
+  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com" || host === "tiffin.matchrv.com";
+}
+
+/** Tiffin Ritual stays on `/` when this page is the subdomain. Local `/tiffin` keeps the old path. */
+export function tiffinBasePath(hostname = typeof window !== "undefined" ? window.location.hostname : ""): "/" | "/tiffin" {
+  return classifyHost(hostname) === "tiffin" ? "/" : "/tiffin";
 }
 
 export function normalizePath(path: string): string {
@@ -86,6 +93,21 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   const home = destPath === "/";
   const q = search && !search.startsWith("?") ? `?${search}` : search;
 
+  if (normalized === "/tiffin") {
+    if (kind === "tiffin") return `/${q}`;
+    return `${TIFFIN_ORIGIN}/${q}`;
+  }
+  if (kind === "tiffin") {
+    if (home || destPath === "/compare" || destPath.startsWith("/listing/")) return null;
+    if (
+      destPath === "/saved" || destPath === "/searches" || destPath === "/account" ||
+      destPath === "/sign-in" || destPath.startsWith("/sign-in/") ||
+      destPath === "/sign-up" || destPath.startsWith("/sign-up/")
+    ) return null;
+    if (dealer) return `${DEALER_ORIGIN}${destPath}${q}`;
+    return `${CONSUMER_ORIGIN}${destPath}${q}`;
+  }
+
   if (home || shared) {
     if (alias && kind !== "dealer") return `${DEALER_ORIGIN}${destPath}${q}`;
     if (alias && kind === "dealer") return `${destPath}${q}`;
@@ -106,6 +128,9 @@ export function currentSite(): SiteSurface {
 }
 
 export function currentOrigin(): string {
+  if (typeof window !== "undefined" && window.location?.hostname && classifyHost(window.location.hostname) === "tiffin") {
+    return TIFFIN_ORIGIN;
+  }
   return currentSite() === "dealer" ? DEALER_ORIGIN : CONSUMER_ORIGIN;
 }
 

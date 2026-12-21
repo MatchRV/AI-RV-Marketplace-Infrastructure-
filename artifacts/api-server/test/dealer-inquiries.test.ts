@@ -232,6 +232,41 @@ describe('HTTP endpoint', () => {
     expect([401, 503]).toContain((await fetch(`${base}/api/inquiries/ops`)).status);
     expect(mock.sent.emails.length + mock.sent.pushes.length).toBe(0);
   });
+
+  it('stores a Tiffin-subdomain dry-run inquiry with listing, dealer, and source host, and notifies no one', async () => {
+    const chosen = unit();
+    const post = (b: unknown) => fetch(`${base}/api/inquiries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Host: 'tiffin.matchrv.com' },
+      body: JSON.stringify(b),
+    });
+    const prev = await post({
+      unit_id: chosen.id,
+      ...shopper,
+      attribution: { client: 'website', platform: 'web', surface: 'grid', source_host: 'tiffin.matchrv.com', utm_source: 'newsletter', utm_medium: 'email' },
+    });
+    expect(prev.status).toBe(200);
+    const pj = await prev.json();
+    const before = mock.sent.emails.length + mock.sent.pushes.length;
+    const sent = await post({
+      confirmation_token: pj.confirmationToken,
+      confirmed: true,
+      dry_run: true,
+      attribution: { client: 'website', platform: 'web', surface: 'grid', source_host: 'tiffin.matchrv.com', utm_source: 'newsletter', utm_medium: 'email' },
+    });
+    expect(sent.status).toBe(201);
+    const sj = await sent.json();
+    expect(sj.inquiry.status).toBe('dry_run');
+    const stored = opsGet(sj.inquiry.inquiryId);
+    expect(stored?.preview.unit.id).toBe(chosen.id);
+    expect(stored?.preview.dealer.name).toBe(chosen.dealer.name);
+    expect(stored?.sourceHost).toBe('tiffin.matchrv.com');
+    expect(stored?.leadSource?.utm_source).toBe('newsletter');
+    expect(stored?.leadSource?.utm_medium).toBe('email');
+    expect(stored?.delivery.dealerEmailAccepted).toBe(false);
+    expect(stored?.delivery.opsNotified.email).toBe(false);
+    expect(mock.sent.emails.length + mock.sent.pushes.length).toBe(before);
+  });
 });
 
 describe('preview price: public listing rule and "Last listed price"', () => {

@@ -15,7 +15,7 @@
  * /swipe) and demo-only reports (/browse). Redirects stay redirects:
  * advertise the destination, not the old path.
  */
-import { CONSUMER_ORIGIN, DEALER_ORIGIN, type SiteSurface } from "./site-host";
+import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, type SiteSurface } from "./site-host";
 
 const CONSUMER_PATHS = [
   "/",
@@ -72,10 +72,16 @@ function abs(origin: string, paths: string[]): string[] {
 
 export const CONSUMER_CORE_URLS: string[] = abs(CONSUMER_ORIGIN, CONSUMER_PATHS);
 export const DEALER_CORE_URLS: string[] = abs(DEALER_ORIGIN, DEALER_PATHS);
+/** The subdomain sitemap lists only the Tiffin shopper. Other MatchRV pages 301 to matchrv.com. */
+export const TIFFIN_CORE_URLS: string[] = [`${TIFFIN_ORIGIN}/`];
 
 /** Consumer core. Existing callers that render "the" core sitemap get the shopper site. */
 export const CORE_SITEMAP_URLS: string[] = CONSUMER_CORE_URLS;
 
-export function coreUrlsFor(site: SiteSurface): string[] {
-  return site === "dealer" ? DEALER_CORE_URLS : CONSUMER_CORE_URLS;
+export type SitemapSite = SiteSurface | "tiffin";
+
+export function coreUrlsFor(site: SitemapSite): string[] {
+  if (site === "dealer") return DEALER_CORE_URLS;
+  if (site === "tiffin") return TIFFIN_CORE_URLS;
+  return CONSUMER_CORE_URLS;
 }

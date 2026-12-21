@@ -8,6 +8,7 @@ import { DATA_DIR_FROZEN_GUIDANCE, DATA_DIR_FROZEN_RETRY_AFTER_SECONDS, isDataDi
 import { ANONYMOUS_CONTEXT } from "../services/attribution";
 import { buildLeadRequestContext } from "../services/lead-attribution";
 import { leadTrackingEnabled } from "../services/lead-tracking-config";
+import { cleanAttributionObject, cleanSourceHost } from "../services/lead-attribution";
 
 /**
  * Dealer inquiry HTTP API (same service the MCP tools use).
@@ -51,6 +52,7 @@ router.post("/inquiries", async (req: Request, res: Response) => {
       analyticsSource: "website",
       attribution: { ...ANONYMOUS_CONTEXT, surface: "website" },
       leadContext: leadContextFor(req, body),
+      sourceHost: cleanSourceHost(req.hostname) ?? cleanSourceHost((body.attribution as { source_host?: unknown } | undefined)?.source_host),
       lookupUnit: (id) => getInventory().byId.get(id),
     });
     if (!result.ok) {
@@ -77,7 +79,11 @@ router.post("/inquiries", async (req: Request, res: Response) => {
 fit: body.fit && typeof body.fit === "object" ? body.fit : undefined,
     // Website calculator numbers, sent only when the shopper ticked the share box.
     paymentEstimate: body.payment_estimate,
-  }, undefined, { leadAttribution: leadContextFor(req, body)?.attribution ?? null });
+  }, undefined, {
+    leadAttribution: leadContextFor(req, body)?.attribution ?? null,
+    sourceHost: cleanSourceHost(req.hostname) ?? cleanAttributionObject(body.attribution).source_host,
+    leadSource: cleanAttributionObject(body.attribution),
+  });
   if (!prepared.ok) { res.status(400).json({ error: "invalid_contact", errors: prepared.errors }); return; }
   res.json({ preview: prepared.preview, confirmationToken: prepared.confirmationToken, expiresAt: prepared.expiresAt, next: "Nothing has been sent. POST again with { confirmation_token, confirmed: true } only after the shopper approves this exact preview." });
 });

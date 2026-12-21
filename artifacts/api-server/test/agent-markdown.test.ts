@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import app from "../src/app";
 import { mdText, mdUrl, prefersMarkdown } from "../src/lib/agent-markdown";
-import { listHubUrls, renderHubPage } from "../src/lib/inventory-hubs";
+import { listHubUrls, renderHubPageVisual } from "../src/lib/inventory-hubs";
 import { getInventory } from "../src/services/agent-inventory";
 import { listingCanonicalUrl } from "../src/lib/listing-seo";
 
@@ -94,9 +94,9 @@ describe("inventory hub pages as Markdown", () => {
     const res = await fetch(`${base}${path}`, { headers: BROWSER });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await res.text()).toBe(renderHubPage(path, 1));
+    expect(await res.text()).toBe(await renderHubPageVisual(path, 1));
     const plain = await fetch(`${base}${path}`);
-    expect(await plain.text()).toBe(renderHubPage(path, 1));
+    expect(await plain.text()).toBe(await renderHubPageVisual(path, 1));
   }, 60_000);
 
   it("Accept: text/markdown and .md return the hub's listings as Markdown", async () => {

@@ -52,6 +52,10 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
       sort: "price_asc",
       q: "Jayco",
       page: 3,
+      make: "",
+      series: "",
+      yearMin: null,
+      yearMax: null,
     });
     expect(serializeShopSearch(parsed, "grid")).toBe(qs);
     // Default view on /discover is "swipe", so view=swipe is omitted cleanly there

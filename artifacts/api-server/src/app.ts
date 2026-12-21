@@ -15,10 +15,14 @@ import formLeadsRouter from "./routes/form-leads";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
+import { unitWithLeadPhotos } from "./lib/photo-look";
+import { unitMakeModel } from "@workspace/agent-core";
+import { isMotorhomeUnit } from "./services/swipe-deck";
 import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-seo";
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
+import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -26,7 +30,8 @@ import {
   renderHubSitemap,
 } from "./lib/sitemap";
 import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
-import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPage } from "./lib/inventory-hubs";
+import type { SitemapSite } from "./lib/sitemap-core-urls";
+import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
 import { renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
@@ -76,6 +81,7 @@ const BROWSER_ORIGINS = new Set([
   "https://matchrv.com",
   "https://www.matchrv.com",
   "https://dealer.matchrv.com",
+  "https://tiffin.matchrv.com",
 ]);
 app.use(cors({
   credentials: true,
@@ -84,7 +90,7 @@ app.use(cors({
       callback(null, true);
       return;
     }
-    if (BROWSER_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|matchrv\.local|dealer\.matchrv\.local)(:\d+)?$/.test(origin)) {
+    if (BROWSER_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|matchrv\.local|dealer\.matchrv\.local|tiffin\.localhost|tiffin\.matchrv\.local)(:\d+)?$/.test(origin)) {
       callback(null, true);
       return;
     }
@@ -127,7 +133,8 @@ app.get(["/advertising", "/advertising/"], (req: Request, res: Response) => {
 // llms.txt names the live listings total. Registered before express.static so
 // the built file's placeholder is not served as-is.
 app.get("/robots.txt", (req: Request, res: Response) => {
-  const origin = classifyHost(req.hostname) === "dealer" ? "https://dealer.matchrv.com" : "https://matchrv.com";
+  const hostKind = classifyHost(req.hostname);
+  const origin = hostKind === "dealer" ? "https://dealer.matchrv.com" : hostKind === "tiffin" ? "https://tiffin.matchrv.com" : "https://matchrv.com";
   const body = `User-agent: GPTBot
 Allow: /
 
@@ -255,6 +262,11 @@ if (isClerkConfigured) {
 } else {
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (/^\/api\/(user|trips)(\/|$)/.test(req.path) || /^\/api\/listings\/[^/]+\/save/.test(req.path)) {
+      // Vitest mocks a Clerk session with this header. Production ignores it.
+      if (process.env.VITEST && req.header("x-account-test-user")) {
+        next();
+        return;
+      }
       res.status(503).json({ error: "auth_not_configured", detail: "Clerk keys are not set in this environment; account features are disabled." });
       return;
     }
@@ -285,6 +297,9 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 /** Paths that answer when DISABLE_DB=1. The write-freeze route must stay up in that mode. */
 export function apiPathAllowedWithoutDatabase(method: string, path: string): boolean {
   if (path === "/admin/data-dir") return true;
+  // Saved searches and saved RVs persist on the data disk when there is no database.
+  if (/^\/user\/(searches|saved|saved-ids)(\/|$)/.test(path)) return true;
+  if (/^\/listings\/[^/]+\/save$/.test(path)) return true;
   if (/^\/(agent|healthz|outfitter|webmcp|listings|listing-insights|search|inquiries|swipe|out|attribution|hubs|pulse)(\/|$)/.test(path)) return true;
   if (method === "GET" && /^\/market-pulse\/(health|listings\/match)$/.test(path)) return true;
   if (method === "POST" && (path === "/funnel/events" || path === "/analytics/event" || path === "/analytics/product" || path === "/dealer-tools/quick-report" || path === "/dealer-tools/quick-report/email")) return true;
@@ -314,6 +329,16 @@ app.use("/api", router);
 
 function requestSite(req: Request): SiteSurface {
   return classifyHost(req.hostname) === "dealer" ? "dealer" : "consumer";
+}
+
+function requestSitemapSite(req: Request): SitemapSite {
+  const kind = classifyHost(req.hostname);
+  if (kind === "dealer" || kind === "tiffin") return kind;
+  return "consumer";
+}
+
+function isTiffinHost(req: Request): boolean {
+  return classifyHost(req.hostname) === "tiffin";
 }
 
 function requestSearch(req: Request): string {
@@ -421,7 +446,7 @@ function buyerAppShell(): string {
 if (existsSync(buyerAppIndex)) {
   app.get("/", (req: Request, res: Response, next: NextFunction) => {
     const mode = consumerHomeMode();
-    if (mode === "site" || requestSite(req) !== "consumer") {
+    if (mode === "site" || requestSite(req) !== "consumer" || isTiffinHost(req)) {
       next();
       return;
     }
@@ -449,7 +474,7 @@ if (existsSync(buyerAppIndex)) {
   app.use("/app/assets", express.static(resolvePath(buyerAppDir, "assets"), { maxAge: "365d", immutable: true, index: false }));
   app.use("/app", express.static(buyerAppDir, { maxAge: "1h", index: false }));
   // Client-side routes (/app, /app/rv/:id, /app/ask, …) all load the app shell.
-  app.get(/^\/app(\/.*)?$/, (req: Request, res: Response) => {
+  app.get(/^\/app(\/.*)?$/, async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-cache");
     const unitId = appUnitIdFromPath(req.path);
     if (unitId != null) {
@@ -460,7 +485,7 @@ if (existsSync(buyerAppIndex)) {
       } catch (err) {
         console.warn("[app-seo] inventory unavailable:", err);
       }
-      const { html, status } = renderAppUnitShell(buyerAppShell(), unit);
+      const { html, status } = renderAppUnitShell(buyerAppShell(), unit ? await unitWithLeadPhotos(unit) : unit);
       res.status(status).type("html").send(html);
       return;
     }
@@ -473,7 +498,7 @@ if (existsSync(buyerAppIndex)) {
 app.get("/sitemap.xml", (req: Request, res: Response) => {
   try {
     res.setHeader("Vary", "Host");
-    res.type("application/xml").send(renderSitemapIndex(requestSite(req)));
+    res.type("application/xml").send(renderSitemapIndex(requestSitemapSite(req)));
   } catch (err) {
     console.error("[sitemap] index failed:", err);
     res.status(503).type("text/plain").send("sitemap unavailable");
@@ -481,10 +506,10 @@ app.get("/sitemap.xml", (req: Request, res: Response) => {
 });
 app.get("/sitemaps/core.xml", (req: Request, res: Response) => {
   res.setHeader("Vary", "Host");
-  res.type("application/xml").send(renderCoreSitemap(requestSite(req)));
+  res.type("application/xml").send(renderCoreSitemap(requestSitemapSite(req)));
 });
 app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
-  if (requestSite(req) === "dealer") {
+  if (requestSitemapSite(req) !== "consumer") {
     res.status(404).type("text/plain").send("sitemap page not found");
     return;
   }
@@ -503,7 +528,7 @@ app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
 });
 
 app.get("/sitemaps/hubs.xml", (req: Request, res: Response) => {
-  if (requestSite(req) === "dealer") {
+  if (requestSitemapSite(req) !== "consumer") {
     res.status(404).type("text/plain").send("sitemap page not found");
     return;
   }
@@ -613,7 +638,7 @@ app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction)
 // server-rendered standalone HTML. A known hub shape with too few units is a real 404.
 const HUB_NOT_FOUND =
   '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found | MatchRV</title><p>No listings here yet. <a href="/rvs">Browse active states</a> or <a href="/shop">shop RVs on MatchRV</a>.</p>';
-app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response) => {
+app.get(/^\/rvs(\/.*)?$/, async (req: Request, res: Response) => {
   if (req.path === "/rvs/") {
     res.redirect(301, "/rvs");
     return;
@@ -654,7 +679,7 @@ app.get(/^\/rvs(\/.*)?$/, (req: Request, res: Response) => {
     return;
   }
   try {
-    const html = renderHubPage(req.path, page);
+    const html = await renderHubPageVisual(req.path, page);
     if (!html) {
       res.status(404).type("html").send(HUB_NOT_FOUND);
       return;
@@ -700,6 +725,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
     "/class-b-rvs-for-sale",
     "/class-c-rvs-for-sale",
     "/toy-haulers-for-sale",
+    "/tiffin",
   ]);
   app.get(/^\/(?!api\/).*/, async (req: Request, res: Response) => {
     const sendPage = async (html: string, status = 200) => {
@@ -709,13 +735,21 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       res.status(status).type("html").send(body);
     };
 
-    const prerenderedName = prerenderFileFor(req.path, requestSite(req));
+    const tiffinRoot = isTiffinHost(req) && req.path === "/";
+    const prerenderedName = tiffinRoot ? "tiffin" : prerenderFileFor(req.path, requestSite(req));
     if (prerenderedName) {
       const prerenderedPath = resolvePath(webDist, "..", "prerender", `${prerenderedName}.html`);
       if (existsSync(prerenderedPath)) {
-        await sendPage(readFileSync(prerenderedPath, "utf-8"));
+        const prerendered = readFileSync(prerenderedPath, "utf-8");
+        await sendPage(tiffinRoot || req.path === TIFFIN_PATH ? renderTiffinPage(prerendered, tiffinRoot ? "/" : "/tiffin") : prerendered);
         return;
       }
+    }
+
+    // Local hosts still serve /tiffin. Production matchrv.com/tiffin 301s to the subdomain before this handler.
+    if (tiffinRoot || (req.path === TIFFIN_PATH && requestSite(req) === "consumer" && !isTiffinHost(req))) {
+      await sendPage(renderTiffinPage(demo ? indexHtml : shellTemplate, tiffinRoot ? "/" : "/tiffin"));
+      return;
     }
     // MAT-32: inject unit-specific title/meta/JSON-LD/summary for /listing/:id
     // Same HTML for humans and bots — no UA sniffing.
@@ -737,6 +771,19 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
         res.redirect(301, decision.redirect);
         return;
       }
+      if (isTiffinHost(req)) {
+        let tiffinUnit = false;
+        try {
+          const candidate = decision.unitId ? getInventory().byId.get(decision.unitId) : null;
+          tiffinUnit = Boolean(candidate && unitMakeModel(candidate).brand === "Tiffin" && isMotorhomeUnit(candidate));
+        } catch (err) {
+          console.warn("[tiffin] listing scope unavailable:", err);
+        }
+        if (!tiffinUnit) {
+          res.redirect(301, `https://matchrv.com${req.path}${requestSearch(req)}`);
+          return;
+        }
+      }
       let unit = null;
       if (decision.unitId) {
         try {
@@ -745,7 +792,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
           console.warn("[listing-seo] inventory unavailable:", err);
         }
       }
-      const html = injectListingIntoShell(indexHtml, unit, decision.unitId ?? unitId);
+      const html = injectListingIntoShell(indexHtml, unit ? await unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);
       // Unknown id: still return the SPA shell (client route works) with noindex;
       // use 404 status so crawlers don't index ghosts.
       // Sold/removed: 410 Gone (page still renders with a link to its category).

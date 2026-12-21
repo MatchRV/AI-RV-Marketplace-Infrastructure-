@@ -1,5 +1,5 @@
 import { publicListingId } from "@workspace/agent-core";
-import { useRoute } from "wouter";
+import { Link, useRoute } from "wouter";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { ListingInsights, useListingInsights } from "@/components/listing-insights";
@@ -25,6 +25,9 @@ import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { buildLeadBuyerProfile, recordBuyerIntent } from "@/lib/buyer-intent";
 import { cleanListingImages } from "@/lib/listing-images";
 import { useAppAuth } from "@/contexts/auth-context";
+import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { stashPendingListing } from "@/lib/pending-search";
+import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 import { fetchShopperInquiryStatus, sendDealerInquiry, SHOPPER_STATUS_POLL_MS, shopperInquiryStatusCopy } from "@/lib/dealer-inquiry";
 import { posthog } from "@/lib/posthog";
 
@@ -149,6 +152,7 @@ export function ListingDetail() {
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+  const [inCompare, setInCompare] = useState(false);
   const [smsOptIn, setSmsOptIn] = useState(false);
   const [alertPrice, setAlertPrice] = useState("");
   const [alertEmail, setAlertEmail] = useState("");
@@ -223,6 +227,11 @@ export function ListingDetail() {
     );
     observer.observe(el);
     return () => observer.disconnect();
+  }, [listing]);
+
+  useEffect(() => {
+    if (!listing) return;
+    setInCompare(loadCompare().some((item) => item.id === String(listing.id)));
   }, [listing]);
 
   // "Check availability" links from other MatchRV pages land here with #contact-dealer-form.
@@ -796,9 +805,9 @@ export function ListingDetail() {
               </div>
 
               <div className="flex gap-2 mt-4">
-                <button
+                {clerkSignInConfigured() && <button
                   onClick={() => {
-                    if (!isAuthenticated) { login(); return; }
+                    if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
                     toggleSave(listing.id);
                     // Capture "saved" lead on first save
                     if (!isSaved(listing.id) && !savedLeadFired.current) {
@@ -815,7 +824,34 @@ export function ListingDetail() {
                 >
                   <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
                   {isSaved(listing.id) ? "Saved" : "Save"}
+                </button>}
+                <button
+                  type="button"
+                  data-testid="listing-compare"
+                  onClick={() => {
+                    const result = toggleCompare(compareItemFromCard({
+                      id: String(listing.id),
+                      year: listing.year,
+                      make: listing.make,
+                      model: listing.model,
+                      priceUsd: listing.price,
+                      city: listing.dealer?.city ?? "",
+                      state: listing.dealer?.state ?? "",
+                      photo: listing.images?.[0] ?? "",
+                      lengthFt: listing.length ?? undefined,
+                      sleeps: listing.sleeps ?? undefined,
+                    }));
+                    setInCompare(result.items.some((item) => item.id === String(listing.id)));
+                  }}
+                  className="flex-1 py-3 rounded-2xl border-2 border-[#E2E8F0] text-[#161d1d] font-bold text-sm"
+                >
+                  {inCompare ? "Remove from compare" : "Compare"}
                 </button>
+                {inCompare && (
+                  <Link href="/compare" data-testid="listing-open-compare" className="flex-1 py-3 rounded-2xl border-2 border-[#0B1117] text-[#161d1d] font-bold text-sm text-center">
+                    Open compare
+                  </Link>
+                )}
                 <button
                   onClick={() => {
                     if (alertSet) return;
@@ -1245,9 +1281,9 @@ export function ListingDetail() {
             >
               Ask the dealer
             </button>
-            <button
+            {clerkSignInConfigured() && <button
               onClick={() => {
-                if (!isAuthenticated) { login(); return; }
+                if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
                 toggleSave(listing.id);
                 if (!isSaved(listing.id) && !savedLeadFired.current) {
                   savedLeadFired.current = true;
@@ -1263,7 +1299,7 @@ export function ListingDetail() {
             >
               <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
               {isSaved(listing.id) ? "Saved" : "Save"}
-            </button>
+            </button>}
           </div>
         </div>
       )}

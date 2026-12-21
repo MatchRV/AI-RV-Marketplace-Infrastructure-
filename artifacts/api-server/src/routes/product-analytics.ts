@@ -39,7 +39,7 @@ router.post("/analytics/product", (req: Request, res: Response) => {
     const body = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
     const session = typeof body.session_id === "string" ? body.session_id.slice(0, 80) : "anon";
     if (allowed(session)) {
-      captureProductEvent({ ...body, source: "website" }, clientFromNodeRequest(req));
+      captureProductEvent({ ...body, source: "website" }, clientFromNodeRequest(req), req.hostname);
       recordWebsiteBeaconFunnel(req, body);
     }
   } catch {

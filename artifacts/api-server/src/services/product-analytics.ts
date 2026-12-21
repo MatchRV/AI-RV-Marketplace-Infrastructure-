@@ -446,6 +446,7 @@ function sanitizeServerEvent(event: ProductEvent, identity?: ProductEvent & { di
     const value = safeCode(event[key], max);
     if (value) clean[key] = value;
   };
+  if (name === "inquiry_outcome" && event.source_host === "tiffin.matchrv.com") clean.source_host = event.source_host;
   copyCode("tool_name", 64);
   const method = safeMethod(event.method);
   if (method) clean.method = method;
@@ -482,10 +483,11 @@ function sanitizeServerEvent(event: ProductEvent, identity?: ProductEvent & { di
  * Website event from a browser beacon or a server route. Pass `client` (from
  * clientFromNodeRequest) so $ip, $raw_user_agent, bot tags and a stable id are set.
  */
-export function captureProductEvent(event: ProductEvent, client?: AnalyticsClient): void {
+export function captureProductEvent(event: ProductEvent, client?: AnalyticsClient, siteHost?: string): void {
   try {
     const clean = sanitizeProductEvent(event);
     if (!clean) return;
+    if (siteHost === "tiffin.matchrv.com") clean.source_host = siteHost;
     enqueue(websiteIdentity(event, clean, client));
   } catch {
     /* fail open */
@@ -598,6 +600,7 @@ async function sendWithRetry(cfg: RuntimeConfig, body: string, gen: number): Pro
 }
 
 export interface InquiryOutcomeInput {
+  siteHost?: string;
   source: "mcp" | "website" | "website_webmcp" | "unknown";
   status: string;
   channel: string;
@@ -636,6 +639,7 @@ export function buildInquiryOutcomeEvent(input: InquiryOutcomeInput): ProductEve
   return {
     event: "inquiry_outcome",
     source: input.source,
+    ...(input.siteHost === "tiffin.matchrv.com" ? { source_host: input.siteHost } : {}),
     outcome,
     status,
     channel,

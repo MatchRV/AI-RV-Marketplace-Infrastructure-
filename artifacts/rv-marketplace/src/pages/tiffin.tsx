@@ -84,14 +84,13 @@ export function Tiffin() {
       <section className="mrv-app-glow text-[#EAF2F5] px-4 py-16 sm:py-24 border-b border-white/10">
         <div className="max-w-3xl mx-auto">
           <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-4">
-            Ritual · swipe or grid
+            MatchRV · Independent buyer guide
           </p>
           <h1 className="font-app-display font-extrabold text-4xl sm:text-6xl tracking-tight mb-4">
-            Tiffin motorhomes, from live dealer listings.
+            Find your perfect Tiffin.
           </h1>
           <p className="text-[#A3B5C1] text-lg mb-8 leading-relaxed">
-            Browse Allegro, Phaeton, Wayfarer, Zephyr, and the rest of the Tiffin motorhome lineup.
-            Every coach here is a dealer listing on MatchRV. Confirm price and availability with the dealer.
+            Compare Tiffin motorhomes by price, length and location. Browse and ask a dealer for availability without signing in.
           </p>
           <p
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#04211F] border border-[#086A63] text-[#8FF5EA] font-app-mono text-xs uppercase tracking-wider"
@@ -104,6 +103,7 @@ export function Tiffin() {
             MatchRV is an independent shopping site. This page is not sponsored or endorsed by Tiffin.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#finder" className="rounded-xl bg-white text-[#040B12] font-bold px-6 py-3">Find my Tiffin</a>
             <Link
               href={swipeHref}
               onClick={() => {
@@ -124,22 +124,74 @@ export function Tiffin() {
               }}
               className="rounded-xl border border-white/15 bg-[#07131D] text-[#EAF2F5] font-bold px-6 py-3 inline-flex items-center justify-center gap-2 hover:border-[#2DE2D2]/50 transition-colors"
             >
-              <LayoutGrid className="w-4 h-4" /> Open the grid
+              <LayoutGrid className="w-4 h-4" /> Browse all listings
             </Link>
           </div>
         </div>
       </section>
 
+      <section id="finder" className="bg-[#07131D] text-white p-6 scroll-mt-20">
+        <div className="max-w-3xl mx-auto">
+          <h2 className="font-bold text-2xl">Which coaches fit your plans?</h2>
+          <p className="my-2 text-sm">Choose what matters. Leave any field open to see more options.</p>
+          <form action={basePath+"#tiffin-explorer"} method="get" className="grid sm:grid-cols-3 gap-4 my-5 [&_input]:block [&_select]:block [&_input]:w-full [&_select]:w-full [&_input]:rounded-lg [&_select]:rounded-lg [&_input]:p-3 [&_select]:p-3 [&_input]:bg-white [&_select]:bg-white [&_input]:text-black [&_select]:text-black">
+            <label>Series<select name="series"><option value="">All series</option>{seriesOptions.map(s=><option key={s}>{s}</option>)}</select></label>
+            <label>Maximum price ($)<input type="number" min="1" name="price_max" placeholder="Any budget"/></label>
+            <label>Condition<select name="condition"><option value="">New or used</option><option value="used">Used</option><option value="new">New</option></select></label>
+            <label>Maximum length (ft)<input type="number" min="1" name="length_max"/></label>
+            <label>Sleeps at least<input type="number" min="1" name="sleeps_min"/></label>
+            <label>Near ZIP code<input inputMode="numeric" name="zip" pattern="[0-9]{5}" placeholder="Optional"/></label>
+            <button className="rounded-xl bg-[#2DE2D2] text-black font-bold p-3">See matching coaches</button>
+          </form>
+          <nav className="flex gap-4 flex-wrap text-[#8FF5EA] underline">
+            <a href="/models">Browse models</a><a href="/under-150k">Under $150,000</a><a href="/used">Pre-owned</a><a href="/compare/tiffin-vs-newmar">Tiffin vs. Newmar</a><a href="#wanted">Request a search</a>
+          </nav>
+        </div>
+      </section>
       <ShopExplorer
         basePath={basePath}
         defaultView="grid"
         sectionId="tiffin-explorer"
         heading="Shop Tiffin motorhomes"
-        subheading="Same Ritual swipe and grid as MatchRV, limited to Tiffin motorhomes. Switch views without losing your filters."
+        subheading="Compare your favorites or ask a dealer about a specific coach. Switch views without losing your filters."
         lockedMake="Tiffin"
         seriesOptions={seriesOptions}
         hideTypeFilter
       />
+      <Wanted />
     </Layout>
   );
+}
+
+function Wanted() {
+  const [state,setState] = useState("idle");
+  return <section id="wanted" className="bg-[#07131D] text-white p-8 scroll-mt-20">
+    <div className="max-w-xl mx-auto">
+      <h2 className="text-2xl font-bold">Can't find your Tiffin?</h2>
+      <p className="my-3">Ask the MatchRV team to look for a coach. Include your preferred floorplan, location, budget, towing needs and timing.</p>
+      {state==="done" ? <p role="status">Request received by MatchRV. No dealer has been contacted.</p> :
+      <form className="grid gap-4" onSubmit={async e=>{
+        e.preventDefault();
+        if(state==="sending") return;
+        const data = new FormData(e.currentTarget);
+        setState("sending");
+        try {
+          const result=await fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+            name:data.get("name"),email:data.get("email"),subject:"Tiffin wanted search",mrv_hp:data.get("mrv_hp"),
+            message:"Requested email follow-up from MatchRV about this Tiffin search. "+data.get("needs")
+          })});
+          if(!result.ok || !(await result.json()).ok) throw Error();
+          setState("done");
+        } catch {setState("error");}
+      }}>
+        <input name="mrv_hp" hidden tabIndex={-1} autoComplete="off"/>
+        <label>Name<input required name="name" autoComplete="name" maxLength={120} className="block w-full bg-white text-black rounded p-3"/></label>
+        <label>Email<input required type="email" name="email" autoComplete="email" maxLength={180} className="block w-full bg-white text-black rounded p-3"/></label>
+        <label>What are you looking for?<textarea required name="needs" maxLength={1800} className="block w-full bg-white text-black rounded p-3"/></label>
+        <label><input required type="checkbox"/> MatchRV may email me about this search.</label>
+        <button disabled={state==="sending"} className="bg-[#2DE2D2] text-black font-bold rounded p-3">{state==="sending"?"Sending…":"Request a search"}</button>
+        {state==="error" && <p role="alert">We couldn't confirm your request. Please try again.</p>}
+      </form>}
+    </div>
+  </section>;
 }

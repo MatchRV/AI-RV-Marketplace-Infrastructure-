@@ -22,6 +22,7 @@ import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-se
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
+import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import {
   renderSitemapIndex,
@@ -192,7 +193,8 @@ app.get("/llms.txt", async (_req: Request, res: Response) => {
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.type("text/plain; charset=utf-8").send(body);
+    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n";
+    res.type("text/plain; charset=utf-8").send(body + guides);
   } catch (err) {
     console.error("[llms] render failed:", err);
     res.status(503).type("text/plain").send("llms.txt unavailable");
@@ -344,6 +346,26 @@ function isTiffinHost(req: Request): boolean {
 function requestSearch(req: Request): string {
   return req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
 }
+
+// Resolve the legacy buyer links before the generic site split or SPA fallback.
+app.get(/^\/compare-rvs(?:\/(tiffin-vs-newmar|tiffin|newmar))?\/?$/, (req, res, next) => {
+  if (classifyHost(req.hostname)==="dealer") return next();
+  if (!req.params[0]) { res.redirect(302, "/compare"+requestSearch(req)); return; }
+  const dest = req.params[0]==="tiffin-vs-newmar" ? "/compare/tiffin-vs-newmar" : req.params[0]==="newmar" ? "/newmar" : "/";
+  res.redirect(302,"https://tiffin.matchrv.com"+dest+requestSearch(req));
+});
+app.use((req, res, next) => {
+  if (!isTiffinHost(req) || !["GET","HEAD"].includes(req.method)) return next();
+  const key=guidePath(req.path);
+  if (!key) return next();
+  try {
+    res.setHeader("Cache-Control","public, max-age=120");
+    res.type("html").send(guideHtml(key));
+  } catch (err) {
+    console.error("[tiffin] guide unavailable",err);
+    res.status(503).send("Inventory temporarily unavailable");
+  }
+});
 
 // Host split for HTML pages. Registered after /api, /mcp, /.well-known and /ops
 // so those contracts never redirect. Only the public production hostnames 301.
@@ -506,7 +528,15 @@ app.get("/sitemap.xml", (req: Request, res: Response) => {
 });
 app.get("/sitemaps/core.xml", (req: Request, res: Response) => {
   res.setHeader("Vary", "Host");
-  res.type("application/xml").send(renderCoreSitemap(requestSitemapSite(req)));
+  const site=requestSitemapSite(req);
+  let xml=renderCoreSitemap(site);
+  if(site==="tiffin") {
+    try {
+      const links=guideUrls().map(url=>"<url><loc>"+escapeHtml(url)+"</loc></url>").join("\n");
+      xml=xml.replace("</urlset>",links+"\n</urlset>");
+    } catch { res.status(503).send("Inventory temporarily unavailable"); return; }
+  }
+  res.type("application/xml").send(xml);
 });
 app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
   if (requestSitemapSite(req) !== "consumer") {

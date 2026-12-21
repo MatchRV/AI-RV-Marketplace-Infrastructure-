@@ -122,6 +122,9 @@ const BASE = import.meta.env.BASE_URL || "/";
 
 const QUICK_MESSAGES = [
   "Is this still available?",
+  "Please send your best price with dealer fees itemized.",
+  "Could you send a video walkthrough of this coach?",
+  "I have a trade-in. Can you help me request an appraisal?",
   "I'd like to schedule a walk-through",
   "What financing options do you offer?",
 ];

@@ -350,6 +350,7 @@ function requestSearch(req: Request): string {
 // Resolve the legacy buyer links before the generic site split or SPA fallback.
 app.get(/^\/compare-rvs(?:\/(tiffin-vs-newmar|tiffin|newmar))?\/?$/, (req, res, next) => {
   if (classifyHost(req.hostname)==="dealer") return next();
+  if (!req.params[0]) { res.redirect(302, "/compare"+requestSearch(req)); return; }
   const dest = req.params[0]==="tiffin-vs-newmar" ? "/compare/tiffin-vs-newmar" : req.params[0]==="newmar" ? "/newmar" : "/";
   res.redirect(302,"https://tiffin.matchrv.com"+dest+requestSearch(req));
 });

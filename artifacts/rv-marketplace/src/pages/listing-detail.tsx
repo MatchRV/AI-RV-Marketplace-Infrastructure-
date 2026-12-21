@@ -72,6 +72,7 @@ async function submitLead(params: {
   contactEmail?: string;
   contactPhone?: string;
   smsOptIn?: boolean;
+  linkedInquiryId?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const { listing, message, leadSource, outfitterSession, BASE, contactName, contactEmail, contactPhone, smsOptIn } = params;
   const buyerProfile = buildLeadBuyerProfile(outfitterSession?.profile ?? {}, {
@@ -86,6 +87,7 @@ async function submitLead(params: {
       body: JSON.stringify({
         sessionId: outfitterSession?.sessionId ?? intentSessionId,
         listingId: listing.id,
+        linkedInquiryId: params.linkedInquiryId,
         dealerId: listing.dealerId ?? null,
         listingSnapshot: {
           title: listing.title,
@@ -1083,7 +1085,7 @@ export function ListingDetail() {
                                   void submitLead({
                                     listing,
                                     message: contactMsg,
-                                    leadSource: "contact_dealer",
+                                    leadSource: "contact_dealer",                                    linkedInquiryId: sent.ok ? sent.inquiryId : undefined,
                                     outfitterSession: getOutfitterSession(),
                                     BASE,
                                     contactName: guestName.trim(),
@@ -1130,7 +1132,7 @@ export function ListingDetail() {
                                 void submitLead({
                                   listing,
                                   message: contactMsg,
-                                  leadSource: "contact_dealer",
+                                  leadSource: "contact_dealer",                                  linkedInquiryId: sent.ok ? sent.inquiryId : undefined,
                                   outfitterSession: getOutfitterSession(),
                                   BASE,
                                   contactName: signedInName || undefined,

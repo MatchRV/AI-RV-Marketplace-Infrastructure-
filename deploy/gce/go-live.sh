@@ -82,6 +82,35 @@ verify() { # port
   check "$p" dealer.matchrv.com /book 200 || bad=1
   check "$p" dealer.matchrv.com /for-dealers 200 || bad=1
   check "$p" dealer.matchrv.com /shop 301 https://matchrv.com/shop || bad=1
+  # Check content, not only the status: a branded SPA 404 can still return 200.
+  local brand_host brand_body
+  for brand_host in luxury.matchrv.com newmar.matchrv.com; do
+    check "$p" "$brand_host" / 200 || bad=1
+    check "$p" "$brand_host" /sitemap.xml 200 || bad=1
+    brand_body=$(curl -fsS -m 60 -H "Host: $brand_host" "http://127.0.0.1:$p/") || true
+    if [[ "$brand_body" == *'rel="canonical" href="https://'"$brand_host"'/"'* ]] && [[ "$brand_body" == *"motorhomes for sale"* ]]; then
+      echo "ok   $brand_host native inventory page and canonical"
+    else
+      echo "FAIL $brand_host native content"; bad=1
+    fi
+  done
+  check "$p" matchrv.com /luxury 200 || bad=1
+  check "$p" tiffin.matchrv.com / 200 || bad=1
+  check "$p" tiffin.matchrv.com /compare/tiffin-vs-newmar 200 || bad=1
+  local make catalog
+  for make in Tiffin Newmar Tiffin%2CNewmar; do
+    catalog=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p/api/swipe/catalog?make=$make&motorhomes=1&limit=25") || true
+    if printf '%s' "$catalog" | node -e '
+      let body = ""; process.stdin.on("data", c => body += c); process.stdin.on("end", () => {
+        try { const d = JSON.parse(body); const allowed = decodeURIComponent(process.argv[1]).toLowerCase().split(",");
+          if (!(d.total > 0 && Array.isArray(d.items) && d.items.length > 0 && d.items.every(i => allowed.some(b => String(i.make || "").toLowerCase().startsWith(b))))) process.exit(1);
+        } catch { process.exit(1); }
+      });' "$make"; then
+      echo "ok   catalog scope $make"
+    else
+      echo "FAIL catalog scope $make"; bad=1
+    fi
+  done
   # Lead forms must be live (400 for an empty form saves nothing; 503 means leads are being dropped).
   local lf code
   # (/api/leads has no required fields, so any probe would be saved as a lead; it is covered by tests instead.)
@@ -196,3 +225,4 @@ case "${1:-}" in
   *)
     sed -n '2,16p' "$0"; exit 2 ;;
 esac
+

@@ -3,7 +3,7 @@
  */
 import { publicListingId } from "@workspace/agent-core";
 import { coreUrlsFor } from "./sitemap-core-urls";
-import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, type SiteSurface } from "./site-host";
+import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, LUXURY_ORIGIN, NEWMAR_ORIGIN } from "./site-host";
 import type { SitemapSite } from "./sitemap-core-urls";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { isIndexableUnit } from "./unit-insights";
@@ -61,7 +61,7 @@ export function unitSitemapPageCount(): number {
 }
 
 export function renderSitemapIndex(site: SitemapSite = "consumer"): string {
-  const origin = site === "dealer" ? DEALER_ORIGIN : site === "tiffin" ? TIFFIN_ORIGIN : SITE;
+  const origin = site === "dealer" ? DEALER_ORIGIN : site === "tiffin" ? TIFFIN_ORIGIN : site === "luxury" ? LUXURY_ORIGIN : site === "newmar" ? NEWMAR_ORIGIN : SITE;
   const entries: string[] = [];
   entries.push(`  <sitemap>
     <loc>${origin}/sitemaps/core.xml</loc>
@@ -152,3 +152,4 @@ ${urls.join("\n")}
 export function countUrlsInXml(xml: string): number {
   return (xml.match(/<loc>/g) || []).length;
 }
+

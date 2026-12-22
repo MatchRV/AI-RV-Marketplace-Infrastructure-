@@ -217,6 +217,10 @@ function HomeSwitch() {
   if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "tiffin") {
     return <Tiffin />;
   }
+  if (typeof window !== "undefined") {
+    const kind = classifyHost(window.location.hostname);
+    if (kind === "luxury" || kind === "newmar") return <Luxury />;
+  }
   return <Home />;
 }
 
@@ -385,4 +389,5 @@ function App() {
 }
 
 export default App;
+
 

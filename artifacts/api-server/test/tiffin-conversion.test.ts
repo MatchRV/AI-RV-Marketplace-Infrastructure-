@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideHtml, guidePath, guideUrls } from "../src/lib/tiffin-guides";
+import { guideHtml, guidePath, guideUrls, matchesGuideModel } from "../src/lib/tiffin-guides";
 import { buildInquiryOutcomeEvent, sanitizeProductEvent } from "../src/services/product-analytics";
 
 describe("Tiffin discovery and attribution", () => {
@@ -11,6 +11,34 @@ describe("Tiffin discovery and attribution", () => {
     expect(guideUrls()).toContain("https://tiffin.matchrv.com/models");
     expect(guideHtml("/models")).toContain("https://tiffin.matchrv.com/listing/");
     expect(guideHtml("/compare/tiffin-vs-newmar")).toContain("Dutch Star");
+  });
+  it("shows all five editorial comparisons with dated examples, neutral CTAs and primary sources", () => {
+    const html=guideHtml("/compare/tiffin-vs-newmar");
+    for(const anchor of ["allegro-bus-vs-dutch-star","phaeton-vs-ventana","open-road-vs-bay-star","allegro-red-vs-kountry-star","zephyr-vs-king-aire"]) {
+      expect(html).toContain('id="'+anchor+'"');
+    }
+    expect(html).toContain("2023 Kountry Star 3426");
+    expect(html).toContain("2025 Northern Star 3418");
+    expect(html).toContain("2025 Dutch Star 4081");
+    expect(html).toContain("Manufacturer sources");
+    expect(html).toContain("Frequently asked questions");
+    expect(html).toContain('href="/newmar/dutch-star"');
+    expect(html).toContain('href="/?wanted=compare#wanted"');
+    expect(html).not.toContain('content="noindex,follow"');
+  });
+  it("recognizes exact model guides without grouping separate product lines", () => {
+    const bay={brand:"Newmar" as const,series:"Bay Star",path:"/newmar/bay-star"};
+    const red={brand:"Tiffin" as const,series:"Allegro RED",path:"/allegro-red"};
+    const open={brand:"Tiffin" as const,series:"Allegro Open Road",path:"/open-road-allegro"};
+    expect(guidePath("/newmar/dutch-star/")).toBe("/newmar/dutch-star");
+    expect(guidePath("/newmar/northern-star")).toBe("/newmar/northern-star");
+    expect(guidePath("/newmar/unknown")).toBeNull();
+    expect(matchesGuideModel("Newmar",null,"Bay Star 3423",bay)).toBe(true);
+    expect(matchesGuideModel("Tiffin",null,"Bay Star 3423",bay)).toBe(false);
+    expect(matchesGuideModel("Newmar","Bay Star","Bay Star Sport 2813",bay)).toBe(false);
+    expect(matchesGuideModel("Tiffin","Allegro RED 360","33 AA",red)).toBe(true);
+    expect(matchesGuideModel("Tiffin","Allegro RED","Allegro RED 340 33 AL",red)).toBe(false);
+    expect(matchesGuideModel("Tiffin",null,"Open Road Allegro 34 PA",open)).toBe(true);
   });
   it("does not let browser payloads supply the host", () => {
     const event = sanitizeProductEvent({event:"website_page_view",source:"website",path:"/",source_host:"tiffin.matchrv.com"});

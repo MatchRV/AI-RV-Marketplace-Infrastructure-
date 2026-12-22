@@ -64,6 +64,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     ? [{ href: "/shop", label: "Agent Shop", badge: "WebMCP" }]
     : [
         { href: "/shop", label: "Shop" },
+        { href: "/luxury", label: "Luxury coaches" },
         { href: "/swipe", label: "Swipe" },
         { href: "/outfitter", label: "Ask AI" },
         { href: "/rvs", label: "By State", hardLink: true },
@@ -708,3 +709,4 @@ function OutfitterFAB() {
     </>
   );
 }
+

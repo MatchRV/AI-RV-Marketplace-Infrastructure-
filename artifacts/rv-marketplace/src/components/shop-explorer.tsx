@@ -73,12 +73,14 @@ interface CatalogResponse {
 }
 
 export interface ShopExplorerProps {
-  basePath: "/shop" | "/discover" | "/tiffin" | "/";
+  basePath: "/shop" | "/discover" | "/tiffin" | "/luxury" | "/";
   defaultView: ShopView;
   heading?: string;
   subheading?: string;
   sectionId?: string;
   lockedMake?: string;
+  /** When supplied, allow this list of brands as well as the locked default. */
+  brandChoices?: readonly string[];
   seriesOptions?: string[];
   hideTypeFilter?: boolean;
 }
@@ -162,6 +164,7 @@ export function ShopExplorer({
   subheading = "Switch between paged grid and card swipe without losing your filters or your place.",
   sectionId = "shop-explorer",
   lockedMake,
+  brandChoices,
   seriesOptions,
   hideTypeFilter = false,
 }: ShopExplorerProps) {
@@ -188,7 +191,7 @@ export function ShopExplorer({
   };
 
   const onSaveSearch = () => {
-    const pending = { name: lockedMake ? `${lockedMake} search` : "Saved search", filters: { ...filters } };
+    const pending = { name: lockedMake ? `${filters.make.replace(",", " & ")} search` : "Saved search", filters: { ...filters } };
     if (!isAuthenticated) {
       stashPendingSearch(pending);
       login();
@@ -202,8 +205,8 @@ export function ShopExplorer({
 
   const filters = useMemo(() => {
     const parsed = parseShopSearch(search, defaultView);
-    return lockedMake ? { ...parsed, make: lockedMake } : parsed;
-  }, [search, defaultView, lockedMake]);
+    return lockedMake ? { ...parsed, make: brandChoices?.includes(parsed.make) ? parsed.make : lockedMake } : parsed;
+  }, [search, defaultView, lockedMake, brandChoices]);
   const sig = useMemo(() => filterSignature(filters), [filters]);
   const explorerRef = useRef<HTMLElement | null>(null);
 
@@ -611,6 +614,15 @@ export function ShopExplorer({
           aria-label="Filter live inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {brandChoices && (
+              <div>
+                <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
+                <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                  <option value={lockedMake}>Both brands</option>
+                  {brandChoices.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </div>
+            )}
             {hideTypeFilter ? (
               <div>
                 <label htmlFor={`${sectionId}-series`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
@@ -942,7 +954,7 @@ export function ShopExplorer({
             {gridData && gridData.items.length === 0 && !gridLoading && (
               <div className="rounded-2xl bg-[#07131D] border border-white/10 p-10 text-center">
                 <p className="font-app-display font-bold text-xl text-[#EAF2F5]">
-                  No eligible RVs match these filters. {lockedMake==="Tiffin" && <a className="underline text-[#8FF5EA]" href="#wanted">Ask MatchRV to find one</a>}
+                  No eligible RVs match these filters. {(lockedMake==="Tiffin" || brandChoices) && <a className="underline text-[#8FF5EA]" href="#wanted">Ask MatchRV to find one</a>}
                 </p>
                 <p className="text-sm text-[#A3B5C1] mt-2">
                   Try widening your price range, clearing the search term, or expanding the travel radius.
@@ -1230,3 +1242,4 @@ export function ShopExplorer({
     </section>
   );
 }
+

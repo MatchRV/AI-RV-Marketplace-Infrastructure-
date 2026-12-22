@@ -515,7 +515,7 @@ if (existsSync(buyerAppIndex)) {
       } catch (err) {
         console.warn("[app-seo] inventory unavailable:", err);
       }
-      const { html, status } = renderAppUnitShell(buyerAppShell(), unit ? await unitWithLeadPhotos(unit) : unit);
+      const { html, status } = renderAppUnitShell(buyerAppShell(), unit ? unitWithLeadPhotos(unit) : unit);
       res.status(status).type("html").send(html);
       return;
     }
@@ -837,7 +837,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
           console.warn("[listing-seo] inventory unavailable:", err);
         }
       }
-      const html = injectListingIntoShell(indexHtml, unit ? await unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);
+      const html = injectListingIntoShell(indexHtml, unit ? unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);
       // Unknown id: still return the SPA shell (client route works) with noindex;
       // use 404 status so crawlers don't index ghosts.
       // Sold/removed: 410 Gone (page still renders with a link to its category).

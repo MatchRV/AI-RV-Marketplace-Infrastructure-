@@ -1,5 +1,4 @@
 import { orderListingPhotos, runSearch, type CanonicalUnit, type Constraints, type Fact } from "@workspace/agent-core";
-import { orderListingPhotosVisually } from "../lib/photo-look";
 import { getInventory, perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 
@@ -71,7 +70,7 @@ export async function searchReadyInventory(constraints: Constraints, limit = 12,
       const valid = await Promise.all(candidates.map(photoCheck));
       const checked = candidates.find((_, index) => valid[index]);
       if (!checked) return null;
-      const ordered = await orderListingPhotosVisually([checked, ...photos.filter(p => p !== checked)]);
+      const ordered = orderListingPhotos([checked, ...photos.filter(p => p !== checked)]);
       return { ...match, unit: { ...match.unit, images: ordered } };
     }));
     inspected += batch.length;

@@ -6,6 +6,13 @@ import app, { consumerHomeIsApp, consumerHomeMode, renderConsumerHome } from "..
 let server: Server;
 let base = "";
 
+// A full snapshot load blocks the event loop long enough for a reused HTTP
+// keep-alive socket to expire. Each integration request must use a fresh
+// connection rather than race the server's idle timeout.
+function get(path: string) {
+  return fetch(`${base}${path}`, { headers: { Connection: "close" } });
+}
+
 beforeAll(async () => {
   server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -28,7 +35,7 @@ describe("buyer app at /app", () => {
       ["/app/compare", "noindex, nofollow", null],
     ];
     for (const [path, robots, canonical] of cases) {
-      const res = await fetch(`${base}${path}`);
+      const res = await get(path);
       expect(res.status, path).toBe(200);
       expect(res.headers.get("x-robots-tag"), path).toBe(robots);
       const html = await res.text();
@@ -38,14 +45,14 @@ describe("buyer app at /app", () => {
       expect(html).toContain('<div id="root">');
       expect(html).toContain('src="/app/_expo/static/js/web/');
     }
-    const titles = await Promise.all(["/app/", "/app/pulse", "/app/ask"].map(async (p) => (await (await fetch(`${base}${p}`)).text()).match(/<title>([^<]*)<\/title>/)?.[1]));
+    const titles = await Promise.all(["/app/", "/app/pulse", "/app/ask"].map(async (p) => (await (await get(p)).text()).match(/<title>([^<]*)<\/title>/)?.[1]));
     expect(new Set(titles).size).toBe(3);
   });
 
   it("/app/rv/<id> carries the listing's head (canonical to /listing) and readable HTML; unknown ids are 404 noindex", async () => {
     const { getInventory } = await import("../src/services/agent-inventory");
     const unit = [...getInventory().byId.values()].find((u) => u.status === "available" && u.images.length > 1)!;
-    const res = await fetch(`${base}/app/rv/${encodeURIComponent(unit.id)}`);
+    const res = await get(`/app/rv/${encodeURIComponent(unit.id)}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toBeNull();
     const html = await res.text();
@@ -55,16 +62,16 @@ describe("buyer app at /app", () => {
     expect(html).toMatch(/<img [^>]*alt="[^"]+"/);
     expect(html).toContain('src="/app/_expo/static/js/web/');
 
-    const missing = await fetch(`${base}/app/rv/vin%3ANOPE0000000000000`);
+    const missing = await get("/app/rv/vin%3ANOPE0000000000000");
     expect(missing.status).toBe(404);
     expect(await missing.text()).toContain('<meta name="robots" content="noindex">');
   });
 
   it("serves the hashed bundles with a long cache", async () => {
-    const html = await (await fetch(`${base}/app`)).text();
+    const html = await (await get("/app")).text();
     const src = html.match(/src="(\/app\/_expo\/static\/js\/web\/entry-[^"]+\.js)"/)?.[1];
     expect(src).toBeTruthy();
-    const res = await fetch(`${base}${src}`);
+    const res = await get(src!);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/javascript/);
     expect(res.headers.get("cache-control")).toMatch(/max-age=31536000/);
@@ -74,7 +81,7 @@ describe("buyer app at /app", () => {
 function hit(path: string, host: string): Promise<{ status: number; location?: string; body: string }> {
   const port = (server.address() as AddressInfo).port;
   return new Promise((resolve, reject) => {
-    const req = request({ hostname: "127.0.0.1", port, path, method: "GET", headers: { Host: host } }, (res) => {
+    const req = request({ hostname: "127.0.0.1", port, path, method: "GET", agent: false, headers: { Host: host } }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, body }));
@@ -148,6 +155,37 @@ describe("matchrv.com/ home", () => {
     expect(res.status).toBe(200);
     expect(res.body).not.toContain('src="/app/_expo');
     expect(res.body).not.toContain("Unlock the New Way");
+  });
+
+  it("serves both native Luxury storefronts even when the apex redirects to the buyer app", async () => {
+    const previous = process.env.CONSUMER_HOME;
+    process.env.CONSUMER_HOME = "app";
+    try {
+      const combined = await hit("/?utm_source=test", "luxury.matchrv.com");
+      expect(combined.status).toBe(200);
+      expect(combined.body).toContain('<link rel="canonical" href="https://luxury.matchrv.com/">');
+      expect(combined.body).toContain('href="/?make=Tiffin"');
+      expect(combined.body).toContain('href="/?make=Newmar"');
+      expect(combined.body).not.toContain("Unlock the New Way");
+
+      const newmar = await hit("/", "newmar.matchrv.com");
+      expect(newmar.status).toBe(200);
+      expect(newmar.body).toContain('<link rel="canonical" href="https://newmar.matchrv.com/">');
+      expect(newmar.body).toContain('href="/?make=Newmar"');
+      expect(newmar.body).not.toContain('href="/?make=Tiffin"');
+      expect(newmar.body).not.toContain("Unlock the New Way");
+
+      const compatibility = await hit("/luxury", "matchrv.com");
+      expect(compatibility.status).toBe(200);
+      expect(compatibility.body).toContain('<link rel="canonical" href="https://luxury.matchrv.com/">');
+      expect(compatibility.body).toContain('href="/luxury?make=Tiffin"');
+      const apex = await hit("/", "matchrv.com");
+      expect(apex.status).toBe(302);
+      expect(apex.location).toBe("/app/");
+    } finally {
+      if (previous === undefined) delete process.env.CONSUMER_HOME;
+      else process.env.CONSUMER_HOME = previous;
+    }
   });
 
   it("reads the mode; CONSUMER_HOME=site turns the new home off", () => {

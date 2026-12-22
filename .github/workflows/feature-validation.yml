@@ -35,11 +35,16 @@ jobs:
       - name: Typecheck agent core
         run: pnpm typecheck:agent
 
-      - name: Unit tests
-        run: pnpm test
-
+      # The buyer-app and listing integration tests require a built SPA and its
+      # prerendered dealer homepage. A clean checkout has no web dist directory.
       - name: Build web
         run: pnpm build:web
+
+      - name: Storefront integration checks
+        run: pnpm --filter @workspace/api-server exec vitest run test/buyer-app.test.ts test/luxury-experience.test.ts
+
+      - name: Unit tests
+        run: pnpm test
 
       - name: Build API
         run: pnpm build:api

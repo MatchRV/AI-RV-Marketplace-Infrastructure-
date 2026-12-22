@@ -1071,7 +1071,7 @@ function buildMatchRvServer(): McpServer {
       }
       })();
       const status = typeof result.structuredContent?.status === "string" ? result.structuredContent.status : undefined;
-      const shownCards = await Promise.all(cardUnits.map((unit) => unitWithLeadPhotos(unit)));
+      const shownCards = cardUnits.map((unit) => unitWithLeadPhotos(unit));
       return withCards(result, buildCardsPayload("results", shownCards, shownCards.length ? {} : { status }));
     },
   );
@@ -1102,7 +1102,7 @@ function buildMatchRvServer(): McpServer {
         const projection = fresh.project(raw);
         const powertrainAndTowing = powertrainReport(unit);
         const walkthrough = walkthroughFor(unit);
-        const shown = await unitWithLeadPhotos(unit);
+        const shown = unitWithLeadPhotos(unit);
         return withCards(textResult({
           unit: shown,
           availability: unitAvailability(unit, fresh.snapshot.builtAt),
@@ -1121,7 +1121,7 @@ function buildMatchRvServer(): McpServer {
       if (!unit) return textResult({ error: inv.quarantined.has(resolved) ? "unit_quarantined" : "unit_not_found", issues: inv.quarantined.get(resolved), guidance: "Use an eligible unit_id returned by search_rvs. Withheld records need source review." }, true);
       const powertrainAndTowing = powertrainReport(unit);
       const walkthrough = walkthroughFor(unit);
-      const shown = await unitWithLeadPhotos(unit);
+      const shown = unitWithLeadPhotos(unit);
       return withCards(textResult({ unit: shown, availability: unitAvailability(unit, inv.snapshot.builtAt), ...(powertrainAndTowing ? { powertrainAndTowing } : {}), ...(walkthrough ? { walkthrough } : {}), dataset: { builtAt: inv.snapshot.builtAt, note: inv.snapshot.datasetNote } }), buildCardsPayload("detail", [shown]));
     },
   );
@@ -1159,7 +1159,7 @@ function buildMatchRvServer(): McpServer {
       try {
         const typedUnits = units.filter((u): u is NonNullable<typeof u> => Boolean(u));
         const inventory_state = fresh ? typedUnits.map((unit) => fresh.project(unit)).filter((row) => row != null) : null;
-        const shownUnits = await Promise.all(typedUnits.map((unit) => unitWithLeadPhotos(unit)));
+        const shownUnits = typedUnits.map((unit) => unitWithLeadPhotos(unit));
         return withCards(textResult({ comparison: compareUnits(typedUnits, cleanConstraints(constraints)), units: shownUnits, ...(inventory_state ? { inventory_state } : {}) }), buildCardsPayload("compare", shownUnits));
       } catch (error) {
         return textResult({ error: "compare_failed", detail: error instanceof Error ? error.message : String(error) }, true);

@@ -5,7 +5,6 @@ import { db, DB_MODE } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { getListingRows } from "../services/outfitter-inventory";
 import { orderListingPhotos } from "@workspace/agent-core";
-import { orderListingPhotosVisually } from "../lib/photo-look";
 
 const router: IRouter = Router();
 
@@ -1132,7 +1131,7 @@ router.post("/outfitter/chat", async (req, res) => {
       distanceMiles: r.distance_miles ?? null,
     })));
     for (const rec of formattedRecommendations) {
-      rec.images = await orderListingPhotosVisually(rec.images, { inspectRest: true });
+      rec.images = orderListingPhotos(rec.images);
     }
 
     res.json({
@@ -1198,7 +1197,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
       matchScore: r.matchScore ?? null,
     })));
     for (const listing of listings) {
-      listing.images = await orderListingPhotosVisually(listing.images, { inspectRest: true });
+      listing.images = orderListingPhotos(listing.images);
     }
 
     res.json({ listings, explanation: "AI-ranked matches based on your complete profile." });

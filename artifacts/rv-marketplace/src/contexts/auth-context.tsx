@@ -37,7 +37,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  if (!clerkSignInConfigured()) {
+  // Prerender runs in Node with no ClerkProvider. useUser() throws there even
+  // when the publishable key was inlined at build time.
+  if (typeof window === "undefined" || !clerkSignInConfigured()) {
     return <LocalAuthProvider>{children}</LocalAuthProvider>;
   }
 

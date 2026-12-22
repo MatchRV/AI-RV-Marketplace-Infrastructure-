@@ -954,7 +954,7 @@ export function ShopExplorer({
             {gridData && gridData.items.length === 0 && !gridLoading && (
               <div className="rounded-2xl bg-[#07131D] border border-white/10 p-10 text-center">
                 <p className="font-app-display font-bold text-xl text-[#EAF2F5]">
-                  No eligible RVs match these filters. {(lockedMake==="Tiffin" || brandChoices) && <a className="underline text-[#8FF5EA]" href="#wanted">Ask MatchRV to find one</a>}
+                  No eligible RVs match these filters. {(lockedMake==="Tiffin" || lockedMake==="Newmar" || brandChoices) && <a className="underline text-[#8FF5EA]" href="#wanted">Ask MatchRV to find one</a>}
                 </p>
                 <p className="text-sm text-[#A3B5C1] mt-2">
                   Try widening your price range, clearing the search term, or expanding the travel radius.
@@ -1242,4 +1242,5 @@ export function ShopExplorer({
     </section>
   );
 }
+
 

@@ -13,8 +13,10 @@
 export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
 export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
+export const LUXURY_ORIGIN = "https://luxury.matchrv.com";
+export const NEWMAR_ORIGIN = "https://newmar.matchrv.com";
 
-export type HostKind = "consumer" | "dealer" | "tiffin" | "local";
+export type HostKind = "consumer" | "dealer" | "tiffin" | "luxury" | "newmar" | "local";
 export type SiteSurface = "consumer" | "dealer";
 
 const DEALER_PATHS = new Set([
@@ -48,6 +50,8 @@ export function classifyHost(hostname: string): HostKind {
   const host = stripHostname(hostname);
   if (host === "dealer.matchrv.com" || host === "dealer.localhost" || host === "dealer.matchrv.local") return "dealer";
   if (host === "tiffin.matchrv.com" || host === "tiffin.localhost" || host === "tiffin.matchrv.local") return "tiffin";
+  if (host === "luxury.matchrv.com" || host === "luxury.localhost" || host === "luxury.matchrv.local") return "luxury";
+  if (host === "newmar.matchrv.com" || host === "newmar.localhost" || host === "newmar.matchrv.local") return "newmar";
   if (host === "matchrv.com" || host === "www.matchrv.com" || host === "matchrv.local") return "consumer";
   return "local";
 }
@@ -55,7 +59,7 @@ export function classifyHost(hostname: string): HostKind {
 /** Public names that should 301 migrated pages. Preview hosts do not. */
 export function crossHostRedirectsEnabled(hostname: string): boolean {
   const host = stripHostname(hostname);
-  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com" || host === "tiffin.matchrv.com";
+  return host === "matchrv.com" || host === "www.matchrv.com" || host === "dealer.matchrv.com" || host === "tiffin.matchrv.com" || host === "luxury.matchrv.com" || host === "newmar.matchrv.com";
 }
 
 export function normalizePath(path: string): string {
@@ -107,6 +111,19 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
     if (kind === "tiffin") return `/${q}`;
     return `${TIFFIN_ORIGIN}/${q}`;
   }
+  // Keep the branded search and guest comparison cart on the same origin.
+  if (kind === "luxury" || kind === "newmar") {
+    if (normalized === "/luxury" || normalized === "/shop") return `/${q}`;
+    if (normalized === "/swipe") {
+      const params = new URLSearchParams(q);
+      params.set("view", "swipe");
+      return `/?${params.toString()}`;
+    }
+    if (normalized === "/" || normalized === "/compare" || normalized.startsWith("/listing/")) return null;
+    if (/^\/(saved|searches|account|sign-in|sign-up|messages)(\/|$)/.test(normalized)) return null;
+    if (owner === "dealer") return `${DEALER_ORIGIN}${destPath}${q}`;
+    return `${CONSUMER_ORIGIN}${destPath}${q}`;
+  }
   if (kind === "tiffin") {
     // Listing pages stay long enough for the inquiry form. The listing handler
     // sends non-Tiffin units to matchrv.com. Compare is guest-local and stays here.
@@ -134,3 +151,4 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
 export function siteSurfaceFromHost(hostname: string): SiteSurface {
   return classifyHost(hostname) === "dealer" ? "dealer" : "consumer";
 }
+

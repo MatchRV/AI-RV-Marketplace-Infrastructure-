@@ -15,12 +15,11 @@
  * /swipe) and demo-only reports (/browse). Redirects stay redirects:
  * advertise the destination, not the old path.
  */
-import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, type SiteSurface } from "./site-host";
+import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, LUXURY_ORIGIN, NEWMAR_ORIGIN, type SiteSurface } from "./site-host";
 
 const CONSUMER_PATHS = [
   "/",
   "/shop",
-  "/luxury",
   "/rvs-for-sale",
   "/travel-trailers-for-sale",
   "/fifth-wheels-for-sale",
@@ -79,11 +78,14 @@ export const TIFFIN_CORE_URLS: string[] = [`${TIFFIN_ORIGIN}/`];
 /** Consumer core. Existing callers that render "the" core sitemap get the shopper site. */
 export const CORE_SITEMAP_URLS: string[] = CONSUMER_CORE_URLS;
 
-export type SitemapSite = SiteSurface | "tiffin";
+export type SitemapSite = SiteSurface | "tiffin" | "luxury" | "newmar";
 
 export function coreUrlsFor(site: SitemapSite): string[] {
   if (site === "dealer") return DEALER_CORE_URLS;
   if (site === "tiffin") return TIFFIN_CORE_URLS;
+  if (site === "luxury") return [`${LUXURY_ORIGIN}/`];
+  if (site === "newmar") return [`${NEWMAR_ORIGIN}/`];
   return CONSUMER_CORE_URLS;
 }
+
 

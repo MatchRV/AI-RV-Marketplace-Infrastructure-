@@ -2,7 +2,7 @@ name: MatchRV feature validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, cursor/tiffin-ritual-shopper-0695]
   workflow_dispatch:
 
 jobs:
@@ -43,3 +43,4 @@ jobs:
 
       - name: Build API
         run: pnpm build:api
+

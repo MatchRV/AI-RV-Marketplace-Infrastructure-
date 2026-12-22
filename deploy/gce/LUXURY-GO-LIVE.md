@@ -1,53 +1,28 @@
-# MatchRV Luxury launch: Tiffin and Newmar
+# MatchRV Luxury native storefront launch
 
-The primary combined shopping URL is **https://matchrv.com/luxury**.
-Keep **https://tiffin.matchrv.com/** as its own working storefront.
-The comparison guide remains on the existing Tiffin host. No new separate inventory or authentication system is required.
+- Flagship: https://luxury.matchrv.com/ (Tiffin and Newmar)
+- Dedicated Newmar storefront: https://newmar.matchrv.com/ (Newmar only)
+- Existing Tiffin experience: https://tiffin.matchrv.com/ (unchanged)
+- Compatibility route: https://matchrv.com/luxury (canonical is the flagship)
 
-## Stage and verify first
+Both new subdomains serve the app directly on their own origin, not an apex redirect. CNAMEs to matchrv.com are necessary but not sufficient: Caddy must also accept both hosts and issue TLS certificates. Preserve all existing DNS, Caddy, authentication, data and dealer inquiry settings.
 
-Use the existing release process on matchrv-core (see GO-LIVE.md and go-live.sh).
-Do not switch to an untested release, and do not use the repository's old wholesale Caddy install command:
-the checked-in Caddyfile may not include the deployed Tiffin vhost. Preserve the live config.
+## Release checklist
 
-1. Run workspace validation (`pnpm test`, `pnpm build:web`, `pnpm build:api`). Stage the approved merge SHA and run the existing smoke check.
-2. On the staging port, verify the combined page and its filtered variants render, the comparison route returns the five comparison sections, and the catalog returns only the appropriate make(s). For example:
+1. Use the approved merge SHA **on the active Tiffin release branch**, not an older default branch. Run the workspace test/build jobs. Upload the exact source archive to the current release staging path described in GO-LIVE.md; avoid replacing existing live files.
+2. On matchrv-core, use that release's go-live.sh with root privileges. Example, with the actual approved SHA in `SHA` and the exact release script available in the operator's source checkout:
 
    ```sh
-   curl -fsS -H 'Host: matchrv.com' http://127.0.0.1:10002/luxury
-   curl -fsS -H 'Host: matchrv.com' 'http://127.0.0.1:10002/api/swipe/catalog?make=Tiffin%2CNewmar&limit=25'
-   curl -fsS -H 'Host: matchrv.com' 'http://127.0.0.1:10002/api/swipe/catalog?make=Tiffin&limit=25'
-   curl -fsS -H 'Host: matchrv.com' 'http://127.0.0.1:10002/api/swipe/catalog?make=Newmar&limit=25'
-   curl -fsS -H 'Host: tiffin.matchrv.com' http://127.0.0.1:10002/compare/tiffin-vs-newmar
+   sudo bash deploy/gce/go-live.sh stage "$SHA"
+   sudo bash deploy/gce/go-live.sh smoke "$SHA"
+   sudo bash deploy/gce/go-live.sh switch "$SHA"
+   sudo bash /opt/matchrv/current/deploy/gce/luxury-caddy.sh apply
+   sudo bash /opt/matchrv/current/deploy/gce/luxury-caddy.sh verify
    ```
 
-3. Inspect both brand counts, photo cards, brand filtering, grid/swipe consistency, and the four-unit compare cart. Exercise the existing inquiry flow in a non-delivering test context; do not generate a fake buyer lead to a dealer. Verify the coach-search form fails closed for empty submissions and retains the customer's consent. Verify the existing Tiffin, buyer, dealer, and MCP surfaces.
-4. Only when stage passes, switch with the existing go-live script. Confirm canonical metadata, sitemap, llms.txt, and the same checks over public HTTPS. Roll back using go-live.sh rollback if a critical test fails.
+   Do not bypass a failed smoke or switch check. If switch fails, run the go-live.sh rollback. The Caddy helper backs up and adds only the missing new native vhosts, validates, reloads, and checks HTTPS. If it detects pre-existing aliases/imports, review rather than overwrite them. Do not use the legacy wholesale Caddy install command.
+3. Verify in a public browser: each page stays on its own hostname; inventory counts and actual pictures load; Newmar never includes Tiffin units; combined search and brand filtering work; model filter, grid, swipe, guests' compare cart, listing details and inquiries work. Confirm quick-search URL, query persistence, and responsive layout at phone and desktop widths. Check the personal-search form accepts a consented request and surfaces success only after a saved response. Test valid submissions only in a non-delivering environment; do not send fake leads to a real dealer.
+4. Verify the existing Tiffin comparison, apex, dealer and MCP surfaces remain healthy. Confirm native sitemap, canonicals and robots, and inspect Caddy and MatchRV logs.
+5. Monitor qualified site-form requests and dealer inquiries by source, real human visitors, inventory engagement and request-to-contact conversion. Do not count automated traffic as buyer demand. Use actual attribution to decide which model comparisons and inventory collections should be expanded next.
 
-## Optional vanity names (after stage validation, before public launch)
-
-Add only new records at the current authoritative DNS provider (do not edit existing apex, dealer, Tiffin, email or verification records):
-
-| Name | Type | Target |
-| --- | --- | --- |
-| luxury | CNAME | matchrv.com. |
-| newmar | CNAME | matchrv.com. |
-
-These are aliases to the existing service, not new hosting. Verify they do not already exist with different targets and that the apex points to the current MatchRV origin. The current public page uses the apex as canonical, so the aliases should redirect to it.
-
-Add the following **additive** blocks to the *live* Caddy configuration, after confirming no existing matching Caddy sites. Keep the Tiffin vhost, all security rules, admin restrictions, and the existing upstream imports. Back up the live Caddyfile; use `caddy validate --config /etc/caddy/Caddyfile` and reload, not restart. Allow Caddy to provision TLS after DNS resolves. Do not replace the live config with the historical file in this repository.
-
-```caddy
-luxury.matchrv.com {
-    @root path /
-    redir @root https://matchrv.com/luxury?{http.request.uri.query} 302
-    redir https://matchrv.com{uri} 302
-}
-newmar.matchrv.com {
-    @root path /
-    redir @root https://matchrv.com/luxury?make=Newmar&{http.request.uri.query} 302
-    redir https://matchrv.com{uri} 302
-}
-```
-
-Verify with HTTPS requests, including query preservation. Change temporary redirects to permanent only after testing. If anything fails, restore the saved live Caddyfile, validate/reload, and remove only the newly created alias records. Never change the working Tiffin hostname or its certificate.
+Rollback the application using `go-live.sh rollback`; roll back the new Caddy hosts using `luxury-caddy.sh rollback` only if no subsequent Caddy edits have been made. Leave DNS for the existing company, dealer, Tiffin and email services unchanged.

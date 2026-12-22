@@ -2,22 +2,42 @@ import { describe, expect, it } from "vitest";
 import { luxuryMakeScope } from "../src/lib/luxury-scope";
 import { renderLuxuryPage } from "../src/lib/luxury-seo";
 import { coreUrlsFor } from "../src/lib/sitemap-core-urls";
+import { classifyHost, migrationTarget } from "../src/lib/site-host";
 
+const shell = '<html><head><title>Old</title><link rel="canonical" href="https://matchrv.com/"></head><body><div id="root"></div></body></html>';
 describe("Tiffin & Newmar shopping experience", () => {
   it("allows the fixed two-brand scope only", () => {
     expect(luxuryMakeScope("Tiffin,Newmar")).toEqual(["Tiffin", "Newmar"]);
     for (const make of ["Tiffin", "Newmar", "Tiffin,Jayco", "Newmar,Tiffin", ""]) expect(luxuryMakeScope(make)).toBeUndefined();
   });
-  it("serves independent SEO with direct inventory and editorial links", () => {
-    const html = renderLuxuryPage('<html><head><title>Old</title><link rel="canonical" href="https://matchrv.com/"></head><body><div id="root"></div></body></html>');
-    expect(html).toContain('href="https://matchrv.com/luxury"');
-    expect(html).toContain('href="/luxury?make=Tiffin"');
-    expect(html).toContain('href="/luxury?make=Newmar"');
-    expect(html).toContain('href="/luxury?view=swipe"');
+  it("serves independent native canonical metadata and direct links", () => {
+    const html = renderLuxuryPage(shell, "luxury");
+    expect(html).toContain('href="https://luxury.matchrv.com/"');
+    expect(html).toContain('href="/?make=Tiffin"');
+    expect(html).toContain('href="/?make=Newmar"');
+    expect(html).toContain('href="/?view=swipe"');
     expect(html).toContain("not affiliated with either manufacturer");
     expect(html).not.toContain("<title>Old</title>");
-    expect(coreUrlsFor("consumer")).toContain("https://matchrv.com/luxury");
-    expect(coreUrlsFor("dealer")).not.toContain("https://matchrv.com/luxury");
-    expect(coreUrlsFor("tiffin")).not.toContain("https://matchrv.com/luxury");
+    const newmar = renderLuxuryPage(shell, "newmar");
+    expect(newmar).toContain('href="https://newmar.matchrv.com/"');
+    expect(newmar).not.toContain('href="/?make=Tiffin"');
+    expect(newmar).toContain('href="/?make=Newmar"');
+    expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
+    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/"]);
+    expect(coreUrlsFor("newmar")).toEqual(["https://newmar.matchrv.com/"]);
+    expect(coreUrlsFor("consumer")).not.toContain("https://matchrv.com/luxury");
+  });
+  it("keeps native search, unit details, compare and API on their own host", () => {
+    for (const brand of ["luxury", "newmar"] as const) {
+      const host = brand + ".matchrv.com";
+      expect(classifyHost(host)).toBe(brand);
+      for (const path of ["/", "/compare", "/listing/unit-id", "/api/swipe/catalog", "/sign-in", "/saved", "/sitemap.xml"]) expect(migrationTarget(host, path)).toBeNull();
+      expect(migrationTarget(host, "/shop", "?make=Newmar")).toBe("/?make=Newmar");
+      expect(migrationTarget(host, "/luxury", "?view=swipe")).toBe("/?view=swipe");
+      expect(migrationTarget(host, "/swipe", "?make=Newmar")).toBe("/?make=Newmar&view=swipe");
+      expect(migrationTarget(host, "/lotai")).toBe("https://dealer.matchrv.com/lotai");
+    }
+    expect(migrationTarget("tiffin.matchrv.com", "/")).toBeNull();
+    expect(migrationTarget("matchrv.com", "/luxury")).toBeNull();
   });
 });

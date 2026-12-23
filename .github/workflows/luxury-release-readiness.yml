@@ -1,0 +1,49 @@
+name: Luxury release readiness
+on:
+  pull_request:
+    branches: [cursor/tiffin-ritual-shopper-0695]
+    paths:
+      - '.github/workflows/luxury-release-readiness.yml'
+      - 'scripts/ci-luxury-*'
+      - 'artifacts/api-server/test/synthetic-luxury-capacity-fixture.ts'
+      - 'artifacts/api-server/test/luxury-brand-coverage-audit.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+      - name: Install pinned dependencies on disposable runner
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.33.0 --activate
+          pnpm install --frozen-lockfile
+      - name: Build exact candidate
+        run: pnpm build:web && pnpm build:api
+      - name: Full-volume fictional capacity smoke
+        run: bash scripts/ci-luxury-capacity.sh
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+      - name: Install pinned dependencies on disposable runner
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.33.0 --activate
+          pnpm install --frozen-lockfile
+      - name: Read-only aggregate brand coverage audit
+        run: bash scripts/ci-luxury-brand-audit.sh

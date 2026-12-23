@@ -28,6 +28,8 @@ jobs:
           corepack enable
           corepack prepare pnpm@10.33.0 --activate
           pnpm install --frozen-lockfile
+      - name: Build referenced TypeScript declarations
+        run: pnpm --filter @workspace/api-server exec tsc -b ../../tsconfig.json
       - name: Typecheck
         run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/rv-marketplace typecheck
       - name: Build web and API

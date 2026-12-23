@@ -71,6 +71,9 @@
       (function(){
         if (window.__mrvTrackingOff) return;
         var h = window.location.hostname;
+        var path = window.location.pathname.replace(/\/+$/, "");
+        // No session replay on luxury surfaces or pages that render private enrollment codes.
+        if (/^(luxury|newmar)\.(matchrv\.com|localhost|matchrv\.local)$/.test(h) || ["/luxury","/factory-order","/private-collection","/seller-application","/luxury-registry"].indexOf(path) !== -1) return;
         if (h.indexOf("replit.dev") !== -1 || h.indexOf("localhost") !== -1 || h.indexOf("127.0.0.1") !== -1) return;
         (function(c,l,a,r,i,t,y){
           c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};

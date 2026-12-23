@@ -24,6 +24,10 @@ dealer.matchrv.com {
 	import matchrv_app
 }
 
+tiffin.matchrv.com, newmar.matchrv.com, luxury.matchrv.com {
+	import matchrv_app
+}
+
 www.matchrv.com {
 	redir https://matchrv.com{uri} permanent
 }

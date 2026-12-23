@@ -966,6 +966,23 @@ export async function emitOpsAlert(msg: { title: string; body: string }): Promis
   return sent ? "sent" : "failed";
 }
 
+/** No buyer email, name, model, notes, reply-to, or credentials leave the private queue. */
+export async function sendLuxuryOwnerEmail(kind: string, id: string, test: boolean): Promise<"accepted" | "failed" | "unconfigured" | "disabled"> {
+  if (process.env.LUXURY_OWNER_ALERTS !== "1" || forceDryRun()) return "disabled";
+  const owner = (process.env.LUXURY_OWNER_EMAIL || "").trim().toLowerCase();
+  if (!/^[a-z0-9._+-]+@matchrv\.com$/.test(owner) || !transport.emailConfigured()) return "unconfigured";
+  if (!["factory","seller","registry","collection-interest"].includes(kind) || !/^lx_[a-f0-9]{32}$/.test(id)) return "failed";
+  try {
+    await transport.sendEmail({
+      to: owner,
+      subject: test ? "[TEST] MatchRV Luxury lead receipt" : "New MatchRV Luxury request",
+      text: (test ? "Synthetic diagnostic only. No customer to contact.\n" : "") + "Request type: " + kind + "\nReference: " + id +
+        "\nReview securely at https://luxury.matchrv.com/ops/leads-dashboard/luxury",
+    });
+    return "accepted";
+  } catch { return "failed"; }
+}
+
 export function listStoredInquiries(): DealerInquiry[] {
   load();
   return [...inquiries.values()];

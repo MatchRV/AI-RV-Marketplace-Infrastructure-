@@ -11,6 +11,7 @@ import type {
   Constraints,
   CanonicalUnit,
   SearchFunnel,
+  SearchOutcome,
   TowResolution,
   UnitMatch,
 } from "@workspace/agent-core";
@@ -46,7 +47,7 @@ export interface AgentSessionState {
   funnel: SearchFunnel | null;
   results: UnitMatch[];
   towResolution: TowResolution | null;
-  locationResolution: { place: string; lat: number; lng: number } | null;
+  locationResolution: SearchOutcome["locationResolution"];
   searching: boolean;
   ledger: LedgerEntry[];
   shortlist: ShortlistEntry[];
@@ -155,7 +156,7 @@ export function applySearchOutcome(args: {
   funnel: SearchFunnel;
   results: UnitMatch[];
   towResolution: TowResolution | null;
-  locationResolution: { place: string; lat: number; lng: number } | null;
+  locationResolution: SearchOutcome["locationResolution"];
   intentSummary?: string | null;
 }): void {
   set({

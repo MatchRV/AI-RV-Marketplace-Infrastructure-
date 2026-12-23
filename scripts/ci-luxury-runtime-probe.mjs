@@ -86,10 +86,15 @@ try {
     if (path === "/" && /^(luxury|newmar)\./.test(host)) {
       assert(r.body.includes('href="https://' + host + '/"'));
       assert(r.body.includes("motorhomes for sale"));
+      if (host === "luxury.matchrv.com") {
+        for (const name of ["Marathon Coach", "LOKI Coach", "Cornerstone", "Foretravel"]) assert(r.body.includes(name));
+      } else {
+        assert(!r.body.includes("Marathon Coach"));
+      }
     }
     if (path === "/inventory-summary.json") assert(JSON.parse(r.body).count > 0);
   }
-  for (const make of ["Tiffin", "Newmar", "Tiffin,Newmar"]) {
+  for (const make of ["Tiffin", "Newmar", "Foretravel", "Tiffin,Newmar", "Tiffin,Newmar,Foretravel"]) {
     const q = "/api/swipe/catalog?make=" + encodeURIComponent(make) + "&motorhomes=1&limit=25";
     const r = await check("luxury.matchrv.com", q);
     const j = JSON.parse(r.body);

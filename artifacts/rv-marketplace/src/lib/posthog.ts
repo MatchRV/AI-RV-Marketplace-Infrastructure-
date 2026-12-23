@@ -1,5 +1,5 @@
 import posthog from "posthog-js";
-import { siteSurface } from "@/lib/site-host";
+import { siteSurface, classifyHost, normalizePath, LUXURY_SERVICE_PATHS } from "@/lib/site-host";
 import { trackingAllowed } from "@/lib/privacy-choice";
 
 const posthogKey = import.meta.env.VITE_POSTHOG_KEY;
@@ -17,9 +17,15 @@ const isBrowser =
 if (posthogKey && posthogHost) {
   // Opt-out and Global Privacy Control: PostHog never starts, so posthog.capture() calls are no-ops.
   if (isBrowser && trackingAllowed()) {
+    const kind = classifyHost(window.location.hostname);
+    const path = normalizePath(window.location.pathname);
+    const luxury = kind === "luxury" || kind === "newmar" || path === "/luxury" || (LUXURY_SERVICE_PATHS as readonly string[]).includes(path);
     posthog.init(posthogKey, {
       api_host: posthogHost,
-      capture_exceptions: {
+      // Luxury forms may render private withdrawal codes. Do not replay their DOM,
+      // autocapture fields, or send exception payloads from the luxury experience.
+      ...(luxury ? { disable_session_recording: true, autocapture: false } : {}),
+      capture_exceptions: luxury ? false : {
         capture_unhandled_errors: true,
         capture_unhandled_rejections: true,
         capture_console_errors: false,
@@ -29,7 +35,7 @@ if (posthogKey && posthogHost) {
         environment: import.meta.env.MODE,
       },
       loaded: (client) => {
-        client.register({ site_surface: siteSurface() });
+        client.register({ site_surface: siteSurface(), ...(luxury ? { luxury_surface: true } : {}) });
       },
     });
   }

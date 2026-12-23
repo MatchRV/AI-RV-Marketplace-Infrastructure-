@@ -94,6 +94,17 @@ verify() { # port
       echo "FAIL $brand_host native content"; bad=1
     fi
   done
+  local luxury_page luxury_html
+  for luxury_page in /factory-order /private-collection /seller-application /luxury-registry; do
+    check "$p" luxury.matchrv.com "$luxury_page" 200 || bad=1
+    luxury_html=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p$luxury_page") || true
+    if [[ "$luxury_html" == *'rel="canonical" href="https://luxury.matchrv.com'"$luxury_page"'"'* ]]; then
+      echo "ok   luxury.matchrv.com$luxury_page canonical"
+    else
+      echo "FAIL luxury.matchrv.com$luxury_page canonical"; bad=1
+    fi
+  done
+  check "$p" luxury.matchrv.com /api/luxury/collection 200 || bad=1
   check "$p" matchrv.com /luxury 200 || bad=1
   check "$p" tiffin.matchrv.com / 200 || bad=1
   check "$p" tiffin.matchrv.com /compare/tiffin-vs-newmar 200 || bad=1
@@ -159,7 +170,7 @@ case "${1:-}" in
     # email/SMS/push/webhook setting blanked (the senders treat empty as "not configured").
     {
       printf 'PORT=10002\nPULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz\n'
-      printf 'INQUIRY_DRY_RUN=1\nINQUIRY_SAFETY_SWEEP=0\n'
+      printf 'INQUIRY_DRY_RUN=1\nINQUIRY_SAFETY_SWEEP=0\nLUXURY_OWNER_ALERTS=0\nLUXURY_OWNER_EMAIL=\n'
       for v in SMTP_HOST SMTP_FROM SMTP_USER SMTP_PASSWORD GMAIL_USER GMAIL_APP_PASSWORD NTFY_TOPIC NTFY_URL \
                TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER LOTLINK_CRM_WEBHOOK_URL; do
         printf '%s=\n' "$v"

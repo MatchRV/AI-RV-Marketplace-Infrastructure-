@@ -1,7 +1,7 @@
 name: Luxury concierge validation
 on:
   push:
-    branches: [codex/luxury-concierge-ecosystem-20261223]
+    branches: [codex/luxury-concierge-ecosystem-20261223, codex/luxury-editorial-coach-collections-20261223]
   pull_request:
     branches: [main, cursor/tiffin-ritual-shopper-0695, codex/luxury-editorial-coach-collections-20261223]
     paths:
@@ -9,6 +9,8 @@ on:
       - 'artifacts/**/luxury*/**'
       - 'artifacts/api-server/src/app.ts'
       - 'artifacts/rv-marketplace/src/App.tsx'
+      - 'deploy/gce/**'
+      - 'artifacts/api-server/src/services/dealer-inquiries.ts'
       - '.github/workflows/luxury-concierge-validation.yml'
 permissions:
   contents: read

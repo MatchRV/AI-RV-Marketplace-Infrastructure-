@@ -9,6 +9,8 @@ on:
       - 'artifacts/**/luxury*/**'
       - 'artifacts/api-server/src/app.ts'
       - 'artifacts/rv-marketplace/src/App.tsx'
+      - 'artifacts/rv-marketplace/src/lib/posthog.ts'
+      - 'artifacts/rv-marketplace/test/posthog-ssr.test.ts'
       - 'deploy/gce/**'
       - 'artifacts/api-server/src/services/dealer-inquiries.ts'
       - '.github/workflows/luxury-concierge-validation.yml'
@@ -43,6 +45,8 @@ jobs:
           DISABLE_DB: "1"
           NODE_ENV: test
         run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts
+      - name: Storefront unit tests
+        run: pnpm --filter @workspace/rv-marketplace test
       - name: Isolated fictional inventory smoke
         run: bash scripts/ci-isolated-luxury-smoke.sh
       - name: Install pinned Playwright Chromium on CI runner

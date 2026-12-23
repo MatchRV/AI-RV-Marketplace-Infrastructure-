@@ -43,6 +43,7 @@ import { getClickMatch, recordClickMatch, recordClickMatchReview } from "../serv
 import { outboundSummary } from "../services/outbound-clicks";
 import { dashboardToken, leadTrackingEnabled } from "../services/lead-tracking-config";
 import { FORM_LEAD_LABEL, listFormLeads, summarizeDetails, type FormLead } from "../services/form-leads";
+import { opsRequests } from "../services/luxury-requests";
 
 const router: IRouter = Router();
 
@@ -378,6 +379,7 @@ export function renderDashboard(report: ReturnType<typeof buildLeadReport>, rece
 <select name="granularity"><option value="day"${r.range.granularity === "day" ? " selected" : ""}>By day</option><option value="week"${r.range.granularity === "week" ? " selected" : ""}>By week</option></select>
 <label><input type="checkbox" name="include_tests" value="1"${r.range.includeTests ? " checked" : ""}> include test leads</label> <button type="submit">Show</button></form>
 <p><b><a href="/ops/leads-dashboard/forms">Website form leads (contact, Match Report, sell, price alerts) →</a></b></p>
+<p><b><a href="/ops/leads-dashboard/luxury">Luxury requests (factory, private collection, seller applications and registry) →</a></b></p>
 <p class="muted">Days are UTC. <a href="/ops/leads-dashboard.csv?${csvQuery}">Download CSV</a> · <a href="/ops/leads-dashboard.csv?${csvQuery}&amp;include_contact=1">CSV with contact details</a></p>
 <form method="post" action="/ops/leads-dashboard/logout"><button type="submit">Sign out</button></form></section>
 ${wrongNumberSection(opts.creditSummary?.wrongNumberFlags ?? wrongNumberFlags({ includeTests: r.range.includeTests }))}
@@ -429,6 +431,21 @@ router.get(["/ops/leads-dashboard/forms", "/ops/leads-dashboard/forms/"], (req: 
   if (auth === "disabled") { notFound(res); return; }
   if (auth === "none" || auth === "bad_bearer") { res.status(401).type("html").send(loginPage(auth === "bad_bearer" ? "That token was not accepted." : null)); return; }
   res.type("html").send(renderFormLeads(listFormLeads(500)));
+});
+
+/** Private luxury queue: reuse the dashboard's signed session and restrictive headers. */
+export function renderLuxuryRequests(rows: ReturnType<typeof opsRequests>): string {
+  const labels = { factory: "Factory Order", seller: "Seller application", registry: "Luxury Registry", "collection-interest": "Private Collection inquiry" };
+  const records = rows.slice(0,500).map(r => `<tr><td>${esc(r.at.slice(0,16).replace("T"," "))}<br><span class="muted">${esc(r.id)}</span></td><td>${esc(labels[r.kind])}<br><span class="muted">${r.kind==="registry" ? (r.withdrawnAt ? "Withdrawn" : r.alertEligible ? "Verified, active" : "Not eligible for alerts") : r.kind==="seller" ? (r.publication ? "Reviewed publication" : "Awaiting review") : "Received"}</span></td><td>${esc(r.name)}<br>${esc(r.email)}</td><td>${esc([r.year,r.make,r.model].filter(Boolean).join(" "))}<br>${r.budget ? "$"+esc(r.budget.toLocaleString("en-US")) : "—"}<br>${esc(r.region)}${r.listingId ? "<br>Collection ref: "+esc(r.listingId) : ""}<div class="msg">${esc(r.notes)}</div></td><td>${esc([r.attribution.source,r.attribution.medium,r.attribution.campaign].filter(Boolean).join(" / "))}<br><span class="muted">${esc(r.consentVersion)}</span></td></tr>`).join("");
+  return page("MatchRV Luxury requests",`<section><p><a href="/ops/leads-dashboard">← Leads dashboard</a> · <a href="/ops/leads-dashboard/forms">Website form leads</a></p><p class="muted">Private, newest first. Requests are saved with MatchRV. Nothing is automatically sent to a factory, dealer, seller or registry member. Personal search requests are in Website form leads.</p><p>${rows.length} saved requests; displaying up to 500.</p><table><tr><th>Received (UTC)</th><th>Request</th><th>Contact</th><th>Coach and notes</th><th>Attribution / consent</th></tr>${records || '<tr><td colspan="5">No luxury requests yet.</td></tr>'}</table></section>`);
+}
+router.get(["/ops/leads-dashboard/luxury","/ops/leads-dashboard/luxury/"], (req: Request,res: Response) => {
+  privateHeaders(res);
+  const auth = dashboardAuth(req);
+  if (auth === "disabled") { notFound(res); return; }
+  if (auth === "none" || auth === "bad_bearer") { res.status(401).type("html").send(loginPage(auth === "bad_bearer" ? "That token was not accepted." : null)); return; }
+  try { res.type("html").send(renderLuxuryRequests(opsRequests())); }
+  catch { res.status(503).type("html").send(page("MatchRV Luxury requests",'<section>Luxury request storage is temporarily unavailable.</section>')); }
 });
 
 router.get("/ops/leads-dashboard.csv", (req: Request, res: Response) => {

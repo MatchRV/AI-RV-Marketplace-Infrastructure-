@@ -8,6 +8,7 @@ import { submitLuxury, publicCollection, withdrawRegistry, opsRequests, reviewSe
 import { freezeDataDir, __resetDataDirFreezeForTests } from "../src/services/data-dir-freeze";
 import { migrationTarget } from "../src/lib/site-host";
 import { renderLuxuryServicePage } from "../src/lib/luxury-seo";
+import leadPagesRouter, { renderLuxuryRequests } from "../src/routes/lead-pages";
 
 vi.mock("../src/services/swipe-deck",async(importOriginal)=>({...await importOriginal<typeof import("../src/services/swipe-deck")>(),queryEligibleCatalog:vi.fn(()=>({items:[],total:0,snapshotVersion:"synthetic"}))}));
 let dir:string;
@@ -69,7 +70,7 @@ it("protects an isolated HTTP queue, persists requests, and uses strict shared i
   const token="fictional-test-token-not-a-real-secret";
   const {default:router}=await import("../src/routes/luxury-requests");
   const {queryEligibleCatalog}=await import("../src/services/swipe-deck");
-  const app=express(); app.use(express.json()); app.use("/api/luxury",router);
+  const app=express(); app.use(express.json()); app.use("/api/luxury",router); app.use(leadPagesRouter);
   const server=app.listen(0,"127.0.0.1"); await once(server,"listening");
   const addr=server.address(); if(!addr||typeof addr==="string")throw Error("No test listener");
   const url="http://127.0.0.1:"+addr.port+"/api/luxury";
@@ -79,9 +80,23 @@ it("protects an isolated HTTP queue, persists requests, and uses strict shared i
     expect((await fetch(url+"/ops/requests")).status).toBe(404);
     vi.stubEnv("LEADS_DASHBOARD_TOKEN",token);
     expect((await fetch(url+"/ops/requests")).status).toBe(401);
+    const dashboard=url.replace("/api/luxury","/ops/leads-dashboard/luxury");
+    expect((await fetch(dashboard)).status).toBe(401);
     const r=await post("/requests/registry",base); expect(r.status).toBe(200);
     const enrollment=await r.json();
     const ops={headers:{Authorization:"Bearer "+token}};
+    const rowResponse=await fetch(url+"/ops/requests/"+enrollment.id,ops);
+    expect(rowResponse.status).toBe(200);
+    expect(await rowResponse.json()).toMatchObject({item:{id:enrollment.id,kind:"registry",alertEligible:false}});
+    expect((await fetch(url+"/ops/requests/"+enrollment.id)).status).toBe(401);
+    const owner=await fetch(dashboard,ops);
+    expect(owner.headers.get("cache-control")).toBe("no-store");
+    expect(owner.headers.get("x-robots-tag")).toContain("noindex");
+    const ownerHtml=await owner.text();
+    expect(ownerHtml).toContain(enrollment.id);
+    expect(ownerHtml).toContain("buyer@example.test");
+    expect(ownerHtml).not.toContain(enrollment.withdrawalCode);
+    expect(renderLuxuryRequests([{...opsRequests()[0]!,notes:"<img src=x onerror=alert(1)>"}])).toContain("&lt;img");
     expect((await fetch(url+"/ops/registry/"+enrollment.id+"/matches",ops)).status).toBe(404);
     expect((await post("/ops/registry/"+enrollment.id+"/verify",{confirmed:true},true)).status).toBe(200);
     expect((await fetch(url+"/ops/registry/"+enrollment.id+"/matches",ops)).status).toBe(200);

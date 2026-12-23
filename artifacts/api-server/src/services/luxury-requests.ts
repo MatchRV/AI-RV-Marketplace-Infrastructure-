@@ -81,6 +81,12 @@ export function withdrawRegistry(id: unknown, code: unknown, now = Date.now()) {
 export function opsRequests(now = Date.now()) {
   return read().rows.map(({withdrawalHash: _hash, ...r}) => ({...r, alertEligible:active(r,now) && Boolean(r.verifiedAt)})).reverse();
 }
+export function opsRequest(id: string, now = Date.now()) {
+  const row = read().rows.find(r=>r.id === id);
+  if (!row) throw new LuxuryError(404,"No matching request.");
+  const {withdrawalHash: _hash,...r} = row;
+  return {...r, alertEligible:active(row,now) && Boolean(row.verifiedAt)};
+}
 export function reviewSeller(id: string, b: Record<string,unknown>, now = Date.now()) {
   const state = read(), r = state.rows.find(r => r.id === id && r.kind === "seller");
   if (!r) throw new LuxuryError(404,"No application.");

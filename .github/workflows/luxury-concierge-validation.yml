@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,8 @@ jobs:
         run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/api-server exec tsc -p ../rv-marketplace/tsconfig.json --noEmit
       - name: Build web and API
         run: pnpm build:web && pnpm build:api
+      - name: Validate live-check script syntax (no execution)
+        run: node --check deploy/gce/verify-luxury-leads.mjs
       - name: Install pinned Playwright Chromium on CI runner
         run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
       - name: Compiled frontend desktop and mobile browser check

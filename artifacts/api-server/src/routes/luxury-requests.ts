@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { allowHit, sameOrigin, secretEquals } from "./lead-pages";
-import { LuxuryError, submitLuxury, publicCollection, withdrawRegistry, opsRequests, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest } from "../services/luxury-requests";
+import { LuxuryError, submitLuxury, publicCollection, withdrawRegistry, opsRequests, opsRequest, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest } from "../services/luxury-requests";
 import { queryEligibleCatalog } from "../services/swipe-deck";
 import { isLuxuryCatalogBrand } from "../lib/luxury-scope";
 
@@ -30,6 +30,7 @@ router.use("/ops",(req,res,next)=>{
   next();
 });
 router.get("/ops/requests",(_req,res)=>run(res,()=>({items:opsRequests()})));
+router.get("/ops/requests/:id",(req,res)=>run(res,()=>({item:opsRequest(String(req.params.id))})));
 router.post("/ops/seller/:id",(req,res)=>run(res,()=>{reviewSeller(String(req.params.id),body(req));return {ok:true};}));
 router.post("/ops/registry/:id/verify",(req,res)=>run(res,()=>{verifyRegistry(String(req.params.id),body(req).confirmed);return {ok:true};}));
 router.delete("/ops/requests/:id",(req,res)=>run(res,()=>{deleteLuxuryRequest(String(req.params.id));return {ok:true};}));

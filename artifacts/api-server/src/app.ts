@@ -25,6 +25,7 @@ import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import { renderLuxuryPage } from "./lib/luxury-seo";
+import { isLuxuryCatalogBrand } from "./lib/luxury-scope";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -197,7 +198,7 @@ app.get("/llms.txt", async (_req: Request, res: Response) => {
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=60");
-    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n- [Tiffin and Newmar luxury motorhomes](https://luxury.matchrv.com/)\n- [Newmar motorhomes](https://newmar.matchrv.com/)\n";
+    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n- [Luxury motorhome shopping](https://luxury.matchrv.com/)\n- [Newmar motorhomes](https://newmar.matchrv.com/)\n";
     res.type("text/plain; charset=utf-8").send(body + guides);
   } catch (err) {
     console.error("[llms] render failed:", err);
@@ -824,7 +825,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
         try {
           const candidate = decision.unitId ? getInventory().byId.get(decision.unitId) : null;
           const brand = candidate ? unitMakeModel(candidate).brand : null;
-          brandedUnit = Boolean(candidate && isMotorhomeUnit(candidate) && (luxury === "luxury" ? brand === "Tiffin" || brand === "Newmar" : brand === (luxury === "newmar" ? "Newmar" : "Tiffin")));
+          brandedUnit = Boolean(candidate && isMotorhomeUnit(candidate) && (luxury === "luxury" ? isLuxuryCatalogBrand(brand) : brand === (luxury === "newmar" ? "Newmar" : "Tiffin")));
         } catch (err) {
           console.warn("[tiffin] listing scope unavailable:", err);
         }

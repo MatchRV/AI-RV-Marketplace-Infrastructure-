@@ -1,7 +1,7 @@
 import { escapeHtml } from "./listing-seo";
 
-export const LUXURY_TITLE = "Tiffin & Newmar motorhomes for sale | MatchRV";
-export const LUXURY_DESCRIPTION = "Shop Tiffin and Newmar motorhomes side by side. Browse live dealer inventory, compare model years and floorplans, and request help finding your next coach. Independent MatchRV shopping experience.";
+export const LUXURY_TITLE = "Luxury motorhomes for sale — Tiffin, Newmar & Foretravel | MatchRV";
+export const LUXURY_DESCRIPTION = "Shop Tiffin, Newmar and Foretravel motorhomes side by side. Compare model years, floorplans and dealer inventory, or request a specialty coach search with independent MatchRV.";
 export const LUXURY_CANONICAL = "https://luxury.matchrv.com/";
 const IMAGE = "https://matchrv.com/home-assets/hero-night.webp";
 
@@ -11,7 +11,7 @@ export function renderLuxuryPage(html: string, surface: "apex" | "luxury" | "new
   const path = surface === "apex" ? "/luxury" : "/";
   const title = escapeHtml(newmar ? "Newmar motorhomes for sale | MatchRV Luxury" : LUXURY_TITLE);
   const description = escapeHtml(newmar ? "Explore new and pre-owned Newmar motorhomes from live dealer listings. Compare floorplans, model years and request a personal coach search on independent MatchRV." : LUXURY_DESCRIPTION);
-  const root = `<div id="root"><main><h1>${newmar ? "Newmar motorhomes for sale" : "Tiffin &amp; Newmar motorhomes for sale"}</h1><p>Explore current dealer inventory and find your next coach. MatchRV is independent and not affiliated with either manufacturer.</p><nav>${newmar ? "" : `<a href="${path}?make=Tiffin">Shop Tiffin</a> · `}<a href="${path}?make=Newmar">Shop Newmar</a> · <a href="${path}?view=swipe">Swipe coaches</a> · <a href="https://tiffin.matchrv.com/compare/tiffin-vs-newmar">Read the model-year comparison</a></nav></main></div>`;
+  const root = `<div id="root"><main><h1>${newmar ? "Newmar motorhomes for sale" : "Luxury motorhomes for sale — Tiffin, Newmar &amp; Foretravel"}</h1><p>Explore current dealer inventory and find your next coach. MatchRV is independent and not affiliated with these manufacturers.</p><nav>${newmar ? "" : `<a href="${path}?make=Tiffin">Shop Tiffin</a> · `}<a href="${path}?make=Newmar">Shop Newmar</a> · ${newmar ? "" : `<a href="${path}?make=Foretravel">Shop Foretravel</a> · `}<a href="${path}?view=swipe">Swipe coaches</a> · <a href="https://tiffin.matchrv.com/compare/tiffin-vs-newmar">Read the Tiffin vs. Newmar model-year comparison</a></nav>${newmar ? "" : `<section><h2>Specialty motorcoach searches</h2><p>Request help finding a Newell, completed Prevost conversion or LOKI Coach. These are personal-search options, not a claim of current availability.</p></section>`}</main></div>`;
   const tags = [
     `<title>${title}</title>`,
     `<meta name="description" content="${description}">`,

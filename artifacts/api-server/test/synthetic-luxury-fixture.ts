@@ -16,6 +16,9 @@ export function syntheticLuxurySnapshot() {
     ["STALE", "Tiffin", "Fixture Coach Old", "class_a", 220_000, "available", STALE],
     ["CHEAP", "Newmar", "Fixture Coach Low", "class_a", 2_000, "available", BUILT_AT],
     ["NOPHOTO", "Tiffin", "Fixture Coach Epsilon", "class_a", 240_000, "available", BUILT_AT],
+    ["F", "Foretravel", "Fixture Coach Zeta", "class_a", 350_000, "available", BUILT_AT],
+    ["F-TOW", "Foretravel", "Fixture Travel Trailer", "travel_trailer", 41_000, "available", BUILT_AT],
+    ["P", "Prevost", "Fixture Coach Eta", "class_a", 490_000, "available", BUILT_AT],
   ] as const;
   const ids = new Map<string, string>();
   const units: CanonicalUnit[] = rows.map(([key, make, model, type, price, status, seen], index) => {

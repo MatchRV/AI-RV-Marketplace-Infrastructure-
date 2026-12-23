@@ -43,9 +43,9 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
     const plain = Buffer.from(JSON.stringify(snapshot), "utf8");
     expect(parseSnapshotBuffer(plain)).toEqual(snapshot);
     const prepared = await prepareSnapshot({ path: missingPath, raw: gzipSync(plain) });
-    expect(prepared.version.units).toBe(9);
+    expect(prepared.version.units).toBe(12);
     expect(prepared.version.dealers).toBe(2);
-    expect(prepared.index.byId.size).toBe(9);
+    expect(prepared.index.byId.size).toBe(12);
     expect(currentSnapshotVersion()).toBeNull();
 
     await withCandidateInventory(prepared.index, () => {
@@ -84,6 +84,8 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
       expect(all).toContain(id("OTHER"));
       expect(all).toContain(id("TOW"));
       expect(all).toContain(id("MISLABEL"));
+      expect(all).toContain(id("F-TOW"));
+      expect(all).toContain(id("P"));
       for (const key of ["SOLD", "STALE", "CHEAP", "NOPHOTO"]) expect(all).not.toContain(id(key));
 
       const makes = luxuryMakeScope("Tiffin,Newmar");
@@ -95,6 +97,8 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
       expect(combined.items.map(card => card.make)).toEqual(["Tiffin", "Newmar"]);
       expect(keys(queryEligibleCatalog({ ...scope, makes: ["Tiffin"] }))).toEqual([id("T")]);
       expect(keys(queryEligibleCatalog({ ...scope, makes: ["Newmar"] }))).toEqual([id("N")]);
+      expect(keys(queryEligibleCatalog({ ...scope, makes: ["Foretravel"] }))).toEqual([id("F")]);
+      expect(keys(queryEligibleCatalog({ ...scope, makes: luxuryMakeScope("Tiffin,Newmar,Foretravel") }))).toEqual([id("T"), id("N"), id("F")]);
       expect(keys(queryEligibleCatalog({ ...scope, priceMaxUsd: 250_000 }))).toEqual([id("T")]);
       const first = queryEligibleCatalog({ ...scope, limit: 1 });
       expect(keys(first)).toEqual([id("T")]);

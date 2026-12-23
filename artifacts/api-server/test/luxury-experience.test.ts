@@ -1,26 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { luxuryMakeScope } from "../src/lib/luxury-scope";
+import { luxuryMakeScope, isLuxuryCatalogBrand } from "../src/lib/luxury-scope";
 import { renderLuxuryPage } from "../src/lib/luxury-seo";
 import { coreUrlsFor } from "../src/lib/sitemap-core-urls";
 import { classifyHost, migrationTarget } from "../src/lib/site-host";
 
 const shell = '<html><head><title>Old</title><link rel="canonical" href="https://matchrv.com/"></head><body><div id="root"></div></body></html>';
 describe("Tiffin & Newmar shopping experience", () => {
-  it("allows the fixed two-brand scope only", () => {
+  it("allows the fixed pair and three-brand scopes only", () => {
     expect(luxuryMakeScope("Tiffin,Newmar")).toEqual(["Tiffin", "Newmar"]);
-    for (const make of ["Tiffin", "Newmar", "Tiffin,Jayco", "Newmar,Tiffin", ""]) expect(luxuryMakeScope(make)).toBeUndefined();
+    expect(luxuryMakeScope("Tiffin,Newmar,Foretravel")).toEqual(["Tiffin", "Newmar", "Foretravel"]);
+    expect(isLuxuryCatalogBrand("Foretravel")).toBe(true);
+    expect(isLuxuryCatalogBrand("Newell")).toBe(false);
+    for (const make of ["Tiffin", "Newmar", "Foretravel", "Tiffin,Jayco", "Newmar,Tiffin", "Tiffin,Newmar,Prevost", "Tiffin,Newmar,Foretravel,Jayco", ""]) expect(luxuryMakeScope(make)).toBeUndefined();
   });
   it("serves independent native canonical metadata and direct links", () => {
     const html = renderLuxuryPage(shell, "luxury");
     expect(html).toContain('href="https://luxury.matchrv.com/"');
     expect(html).toContain('href="/?make=Tiffin"');
     expect(html).toContain('href="/?make=Newmar"');
+    expect(html).toContain('href="/?make=Foretravel"');
+    expect(html).toContain("Newell, completed Prevost conversion or LOKI Coach");
+    expect(html).toContain("not a claim of current availability");
     expect(html).toContain('href="/?view=swipe"');
-    expect(html).toContain("not affiliated with either manufacturer");
+    expect(html).toContain("not affiliated with these manufacturers");
     expect(html).not.toContain("<title>Old</title>");
     const newmar = renderLuxuryPage(shell, "newmar");
     expect(newmar).toContain('href="https://newmar.matchrv.com/"');
     expect(newmar).not.toContain('href="/?make=Tiffin"');
+    expect(newmar).not.toContain('href="/?make=Foretravel"');
+    expect(newmar).not.toContain("Specialty motorcoach searches");
     expect(newmar).toContain('href="/?make=Newmar"');
     expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
     expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/"]);

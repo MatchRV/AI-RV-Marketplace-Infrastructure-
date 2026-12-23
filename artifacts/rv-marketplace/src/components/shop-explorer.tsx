@@ -81,6 +81,7 @@ export interface ShopExplorerProps {
   lockedMake?: string;
   /** When supplied, allow this list of brands as well as the locked default. */
   brandChoices?: readonly string[];
+  brandScopeLabel?: string;
   seriesOptions?: string[];
   hideTypeFilter?: boolean;
 }
@@ -165,6 +166,7 @@ export function ShopExplorer({
   sectionId = "shop-explorer",
   lockedMake,
   brandChoices,
+  brandScopeLabel = "Both brands",
   seriesOptions,
   hideTypeFilter = false,
 }: ShopExplorerProps) {
@@ -618,8 +620,8 @@ export function ShopExplorer({
               <div>
                 <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
                 <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
-                  <option value={lockedMake}>Both brands</option>
-                  {brandChoices.map(name => <option key={name} value={name}>{name}</option>)}
+                  <option value={lockedMake}>{brandScopeLabel}</option>
+                  {brandChoices.map(name => <option key={name} value={name}>{name === "Tiffin,Newmar" ? "Tiffin & Newmar" : name}</option>)}
                 </select>
               </div>
             )}

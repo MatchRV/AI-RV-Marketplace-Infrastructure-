@@ -5,7 +5,29 @@ on:
     branches: [main, cursor/tiffin-ritual-shopper-0695]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+      - name: Enable pinned pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.33.0 --activate
+      - name: Install test dependencies on disposable runner
+        run: pnpm install --frozen-lockfile
+      - name: Isolated fictional inventory smoke
+        run: bash scripts/ci-isolated-luxury-smoke.sh
+
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20

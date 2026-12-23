@@ -36,6 +36,13 @@ jobs:
         run: pnpm build:web && pnpm build:api
       - name: Validate live-check script syntax (no execution)
         run: node --check deploy/gce/verify-luxury-leads.mjs
+      - name: Synthetic consent and routing tests
+        env:
+          DISABLE_DB: "1"
+          NODE_ENV: test
+        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts
+      - name: Isolated fictional inventory smoke
+        run: bash scripts/ci-isolated-luxury-smoke.sh
       - name: Install pinned Playwright Chromium on CI runner
         run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
       - name: Compiled frontend desktop and mobile browser check
@@ -47,10 +54,3 @@ jobs:
           path: scripts/luxury-ui-check/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Synthetic consent and routing tests
-        env:
-          DISABLE_DB: "1"
-          NODE_ENV: test
-        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts
-      - name: Isolated fictional inventory smoke
-        run: bash scripts/ci-isolated-luxury-smoke.sh

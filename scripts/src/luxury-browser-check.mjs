@@ -56,6 +56,13 @@ try{
   assert.match(await page.getByRole("link",{name:"Plan a build"}).getAttribute("href"),/utm_campaign=luxury_andrew_steele/);
   await page.screenshot({path:resolve(out,"home-desktop.png"),fullPage:true});
   await page.setViewportSize({width:390,height:844});
+  const notice=page.getByRole("region",{name:"Privacy notice"});
+  await waitVisible(notice);
+  assert.notEqual(await notice.evaluate(el=>getComputedStyle(el).position),"fixed");
+  await page.screenshot({path:resolve(out,"home-mobile-first-visit.png"),fullPage:true});
+  await notice.getByRole("button",{name:"Opt out",exact:true}).click();
+  await notice.waitFor({state:"hidden",timeout:15000});
+  await waitVisible(page.getByRole("heading",{name:"A more personal way to buy or sell."}));
   await page.screenshot({path:resolve(out,"home-mobile.png"),fullPage:true});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+1),"Mobile home horizontal overflow");
   await page.getByRole("link",{name:"Plan a build"}).click();

@@ -32,6 +32,7 @@ import {
   renderHubSitemap,
 } from "./lib/sitemap";
 import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
+import { createLiveListingCount, inventorySummaryForHost } from "./lib/home-inventory-summary";
 import type { SitemapSite } from "./lib/sitemap-core-urls";
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
 import { listingCanonicalUrl } from "./lib/listing-seo";
@@ -425,19 +426,22 @@ const homeIndex = resolvePath(homeDir, "index.html");
  * reports as eligibleUnits, which the app shows as "N live dealer RVs", so the two always agree.
  * Re-checked at most every five minutes; null (generic wording) if the check fails.
  */
-let homeCount: { n: number | null; at: number } = { n: null, at: 0 };
-function liveListingCount(): number | null {
-  if (Date.now() - homeCount.at < 5 * 60_000) return homeCount.n;
-  let n: number | null = null;
-  try {
-    const eligible = recheckForRecommend().inventoryQuality.eligibleUnits;
-    n = Number.isFinite(eligible) && eligible > 0 ? eligible : null;
-  } catch (err) {
-    console.warn("[home] live count unavailable:", err instanceof Error ? err.message : "error");
-  }
-  homeCount = { n, at: Date.now() };
-  return n;
-}
+const liveListingCount = createLiveListingCount(
+  () => recheckForRecommend().inventoryQuality.eligibleUnits,
+  Date.now,
+  5 * 60_000,
+  () => console.warn("[home] live count unavailable"),
+);
+
+// Same screened count as the gateway, never a branded or dealer count.
+// Register before any static/SPA fallback; .json is an infrastructure path.
+app.get("/inventory-summary.json", (req, res) => {
+  res.vary("Host");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Robots-Tag", "noindex");
+  const summary = inventorySummaryForHost(req.hostname, liveListingCount);
+  res.status(summary.status).json({ count: summary.count });
+});
 
 /** When the inventory now being served was built (the snapshot's own builtAt), or null. */
 function inventoryBuiltAt(): string | null {

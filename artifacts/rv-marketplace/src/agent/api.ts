@@ -52,6 +52,7 @@ export interface SearchResponse {
   funnel: SearchFunnel;
   towResolution: TowResolution | null;
   locationResolution: SearchOutcome["locationResolution"];
+  coverage: SearchOutcome["coverage"];
   appliedConstraints: Constraints;
   results: UnitMatch[];
   shownToAgent: number;

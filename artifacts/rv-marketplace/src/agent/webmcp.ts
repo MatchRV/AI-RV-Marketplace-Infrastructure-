@@ -136,6 +136,7 @@ async function handleSearch(raw: unknown): Promise<ToolResult> {
     appliedConstraints: res.data.appliedConstraints,
     towResolution: res.data.towResolution,
     locationResolution: res.data.locationResolution,
+    coverage: res.data.coverage,
   };
   return {
     session_constraints: describeConstraints(res.data.appliedConstraints),

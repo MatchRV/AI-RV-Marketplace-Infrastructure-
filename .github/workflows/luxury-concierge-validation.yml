@@ -34,6 +34,17 @@ jobs:
         run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/api-server exec tsc -p ../rv-marketplace/tsconfig.json --noEmit
       - name: Build web and API
         run: pnpm build:web && pnpm build:api
+      - name: Install pinned Playwright Chromium on CI runner
+        run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
+      - name: Compiled frontend desktop and mobile browser check
+        run: pnpm --filter @workspace/scripts exec node src/luxury-browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luxury-frontend-screenshots
+          path: scripts/luxury-ui-check/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Synthetic consent and routing tests
         env:
           DISABLE_DB: "1"

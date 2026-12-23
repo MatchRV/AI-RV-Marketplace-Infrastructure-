@@ -9,6 +9,7 @@ export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
 export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
 export const LUXURY_ORIGIN = "https://luxury.matchrv.com";
+export const LUXURY_SERVICE_PATHS = ["/factory-order", "/private-collection", "/seller-application", "/luxury-registry"] as const;
 export const NEWMAR_ORIGIN = "https://newmar.matchrv.com";
 export const OUTFITTER_PROMPT_KEY = "matchrv-outfitter-prompt";
 
@@ -97,6 +98,7 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   const home = destPath === "/";
   const q = search && !search.startsWith("?") ? `?${search}` : search;
 
+  if ((LUXURY_SERVICE_PATHS as readonly string[]).includes(normalized)) return kind === "luxury" ? null : LUXURY_ORIGIN + normalized + q;
   if (normalized === "/tiffin") {
     if (kind === "tiffin") return `/${q}`;
     return `${TIFFIN_ORIGIN}/${q}`;

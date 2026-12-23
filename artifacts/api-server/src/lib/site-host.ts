@@ -14,6 +14,7 @@ export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
 export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
 export const LUXURY_ORIGIN = "https://luxury.matchrv.com";
+export const LUXURY_SERVICE_PATHS = ["/factory-order", "/private-collection", "/seller-application", "/luxury-registry"] as const;
 export const NEWMAR_ORIGIN = "https://newmar.matchrv.com";
 
 export type HostKind = "consumer" | "dealer" | "tiffin" | "luxury" | "newmar" | "local";
@@ -104,6 +105,8 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   const destPath = alias ?? normalized;
   const owner = pathOwner(destPath);
   const q = search && !search.startsWith("?") ? `?${search}` : search;
+
+  if ((LUXURY_SERVICE_PATHS as readonly string[]).includes(normalized)) return kind === "luxury" ? null : LUXURY_ORIGIN + normalized + q;
 
   // The Tiffin shopper lives at the subdomain root. The old /tiffin path
   // keeps its query so ?view=swipe still opens the swipe deck.

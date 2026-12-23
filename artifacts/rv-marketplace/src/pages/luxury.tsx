@@ -6,6 +6,12 @@ import { classifyHost } from "@/lib/site-host";
 import { cardTitle, type SwipeCard } from "@/lib/swipe-deck";
 import "./luxury.css";
 
+function luxuryServiceLink(path:string) {
+  if (typeof window === "undefined") return path;
+  const params = new URLSearchParams(window.location.search), utm = new URLSearchParams();
+  for (const key of ["utm_source","utm_medium","utm_campaign"]) { const v = params.get(key); if (v) utm.set(key,v.slice(0,80)); }
+  return path + (utm.toString() ? "?"+utm : "");
+}
 const BASE = import.meta.env.BASE_URL || "/";
 const BRANDS = ["Tiffin", "Newmar", "Foretravel"] as const;
 const ALL_SCOPE = BRANDS.join(",");
@@ -107,6 +113,7 @@ export function Luxury() {
           <a href="#luxury-explorer" className="hover:text-[#D9BD86]">Inventory</a>
           {!isNewmar && <a href="#collections" className="hover:text-[#D9BD86]">Collections</a>}
           {!isNewmar && <a href="#specialty-title" className="hover:text-[#D9BD86]">Custom coaches</a>}
+          {!isNewmar && <><a href={luxuryServiceLink("/factory-order")} className="hover:text-[#D9BD86]">Factory order</a><a href={luxuryServiceLink("/private-collection")} className="hover:text-[#D9BD86]">Private Collection</a><a href={luxuryServiceLink("/seller-application")} className="hover:text-[#D9BD86]">Sell</a><a href={luxuryServiceLink("/luxury-registry")} className="hover:text-[#D9BD86]">Registry</a></>}
           <a href={GUIDE} className="hover:text-[#D9BD86]">Buying guide</a>
           <a href="/compare" className="hover:text-[#D9BD86]">Compare</a>
           <a href="#wanted" className={`rounded-md px-4 py-2 font-semibold ${GOLD}`}>Personal search</a>

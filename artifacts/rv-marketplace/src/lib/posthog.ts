@@ -17,8 +17,8 @@ const isBrowser =
 if (posthogKey && posthogHost) {
   // Opt-out and Global Privacy Control: PostHog never starts, so posthog.capture() calls are no-ops.
   if (isBrowser && trackingAllowed()) {
-    const kind = classifyHost(window.location.hostname);
-    const path = normalizePath(window.location.pathname);
+    const kind = classifyHost(window.location?.hostname ?? "");
+    const path = normalizePath(window.location?.pathname ?? "/");
     const luxury = kind === "luxury" || kind === "newmar" || path === "/luxury" || (LUXURY_SERVICE_PATHS as readonly string[]).includes(path);
     posthog.init(posthogKey, {
       api_host: posthogHost,

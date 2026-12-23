@@ -31,7 +31,7 @@ jobs:
       - name: Build referenced TypeScript declarations
         run: pnpm --filter @workspace/api-server exec tsc -b ../../tsconfig.json
       - name: Typecheck
-        run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/rv-marketplace typecheck
+        run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/api-server exec tsc -p ../rv-marketplace/tsconfig.json --noEmit
       - name: Build web and API
         run: pnpm build:web && pnpm build:api
       - name: Synthetic consent and routing tests

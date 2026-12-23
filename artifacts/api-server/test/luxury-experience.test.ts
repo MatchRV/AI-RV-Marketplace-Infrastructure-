@@ -19,7 +19,7 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(html).toContain('href="/?make=Tiffin"');
     expect(html).toContain('href="/?make=Newmar"');
     expect(html).toContain('href="/?make=Foretravel"');
-    expect(html).toContain("Newell, completed Prevost conversion or LOKI Coach");
+    for (const label of ["Zephyr", "Allegro Bus", "Phaeton", "King Aire", "Essex", "London Aire", "Mountain Aire", "New Aire", "REALM", "Presidential", "Newell", "Entegra Coach (Cornerstone Reserve, Cornerstone, Anthem, Aspire", "American Eagle", "American Dream", "Marathon Coach", "Liberty Coach", "Millennium Luxury Coaches", "LOKI Coach", "Featherlite Coaches", "Emerald Luxury Coaches", "conversion year"]) expect(html).toContain(label);
     expect(html).toContain("not a claim of current availability");
     expect(html).toContain('href="/?view=swipe"');
     expect(html).toContain("not affiliated with these manufacturers");
@@ -29,6 +29,8 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(newmar).not.toContain('href="/?make=Tiffin"');
     expect(newmar).not.toContain('href="/?make=Foretravel"');
     expect(newmar).not.toContain("Specialty motorcoach searches");
+    expect(newmar).not.toContain("Cornerstone");
+    expect(newmar).not.toContain("Marathon Coach");
     expect(newmar).toContain('href="/?make=Newmar"');
     expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
     expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/"]);

@@ -1,0 +1,54 @@
+/* Exclusively for the Luxury and Newmar experiences, including the shared catalog. */
+.luxury-experience {
+  --luxury-charcoal: #191816;
+  --luxury-surface: #24221f;
+  --luxury-panel: #302d27;
+  --luxury-gold: #d9bd86;
+  --luxury-gold-light: #f0dbaf;
+  --luxury-ivory: #f8f5ed;
+  --luxury-muted: #d4d0c8;
+}
+.luxury-hero-visual {
+  background: linear-gradient(125deg, #2e2820, #161513 65%);
+}
+.luxury-hero-fallback {
+  background: radial-gradient(ellipse at 70% 25%, rgba(217,189,134,.15), transparent 68%);
+}
+.luxury-experience a:focus-visible,
+.luxury-experience button:focus-visible,
+.luxury-experience select:focus-visible,
+.luxury-experience input:focus-visible,
+.luxury-experience textarea:focus-visible,
+.luxury-experience summary:focus-visible {
+  outline: 2px solid #b28a43;
+  outline-offset: 3px;
+}
+.luxury-experience #luxury-explorer,
+.luxury-experience #luxury-explorer [class~="bg-[#040B12]"] { background-color: var(--luxury-charcoal); }
+.luxury-experience #luxury-explorer [class~="bg-[#07131D]"],
+.luxury-experience #luxury-explorer [class~="bg-[#061019]"] { background-color: var(--luxury-surface); }
+.luxury-experience #luxury-explorer [class~="bg-[#0A1A27]"] { background-color: var(--luxury-panel); }
+.luxury-experience #luxury-explorer [class~="bg-[#2DE2D2]"] { background-color: var(--luxury-gold); }
+.luxury-experience #luxury-explorer [class~="text-[#040B12]"] { color: #191816; }
+.luxury-experience #luxury-explorer [class~="text-[#2DE2D2]"] { color: var(--luxury-gold); }
+.luxury-experience #luxury-explorer [class~="text-[#8FF5EA]"] { color: var(--luxury-gold-light); }
+.luxury-experience #luxury-explorer [class~="text-[#EAF2F5]"] { color: var(--luxury-ivory); }
+.luxury-experience #luxury-explorer [class~="text-[#A3B5C1]"],
+.luxury-experience #luxury-explorer [class~="text-[#CBD5E1]"] { color: var(--luxury-muted); }
+.luxury-experience #luxury-explorer [class~="hover:text-[#2DE2D2]"]:hover,
+.luxury-experience #luxury-explorer [class~="hover:text-[#8FF5EA]"]:hover { color: var(--luxury-gold-light); }
+.luxury-experience #luxury-explorer [class~="hover:border-[#2DE2D2]/50"]:hover { border-color: var(--luxury-gold); }
+.luxury-experience #luxury-explorer [data-testid="shop-grid-card"] { border-radius: 0; }
+.luxury-experience #luxury-explorer [data-testid="shop-grid-list"] { gap: 1.5rem; }
+.luxury-experience #luxury-explorer [id="luxury-explorer-title"] {
+  font-family: Georgia, Cambria, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  letter-spacing: -.035em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .luxury-experience *, .luxury-experience *::before, .luxury-experience *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -35,6 +35,8 @@ export const SOURCE_LABEL: Record<FactSource, string> = {
   derived_model_code: "decoded from floorplan code",
   reference_table: "MatchRV reference data",
   computed: "computed",
+  manufacturer_spec: "manufacturer specification",
+  learned: "learned information",
 };
 
 export function SourceTag({ source, confidence }: { source: FactSource | null; confidence?: string | null }) {

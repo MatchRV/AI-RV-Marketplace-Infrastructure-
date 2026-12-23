@@ -12,6 +12,7 @@ import { getMcpDocsHtml } from "./lib/mcp-docs";
 import opsLeadsPage from "./routes/ops-leads-page";
 import leadPages from "./routes/lead-pages";
 import formLeadsRouter from "./routes/form-leads";
+import luxuryRequestsRouter from "./routes/luxury-requests";
 import { DB_MODE } from "@workspace/db";
 import { getInventory } from "./services/agent-inventory";
 import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
@@ -24,7 +25,7 @@ import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
-import { renderLuxuryPage } from "./lib/luxury-seo";
+import { renderLuxuryPage, renderLuxuryServicePage, LUXURY_SERVICE_PAGES } from "./lib/luxury-seo";
 import { isLuxuryCatalogBrand } from "./lib/luxury-scope";
 import {
   renderSitemapIndex,
@@ -313,6 +314,8 @@ export function apiPathAllowedWithoutDatabase(method: string, path: string): boo
   if (method === "GET" && (path === "/dealer-tools/quick-report/status" || path.startsWith("/dealer-tools/quick-report/pdf/"))) return true;
   return false;
 }
+
+app.use("/api/luxury", luxuryRequestsRouter);
 
 if (DB_MODE === "none") {
   // Website lead forms keep working without a database: saved to the data disk and pushed to ops
@@ -780,6 +783,11 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
     };
 
     const luxury = luxuryHost(req);
+    const servicePath = req.path.replace(/\/+$/, "");
+    if (Object.prototype.hasOwnProperty.call(LUXURY_SERVICE_PAGES, servicePath)) {
+      await sendPage(renderLuxuryServicePage(indexHtml, servicePath));
+      return;
+    }
     if ((req.path === "/" && luxury) || (req.path === "/luxury" && requestSite(req) === "consumer" && !isTiffinHost(req))) {
       await sendPage(renderLuxuryPage(demo ? indexHtml : shellTemplate, luxury ?? "apex"));
       return;

@@ -9,6 +9,7 @@ import type {
   Constraints,
   CanonicalUnit,
   SearchFunnel,
+  SearchOutcome,
   TowFitResult,
   TowResolution,
   UnitMatch,
@@ -50,7 +51,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> 
 export interface SearchResponse {
   funnel: SearchFunnel;
   towResolution: TowResolution | null;
-  locationResolution: { place: string; lat: number; lng: number } | null;
+  locationResolution: SearchOutcome["locationResolution"];
+  coverage: SearchOutcome["coverage"];
   appliedConstraints: Constraints;
   results: UnitMatch[];
   shownToAgent: number;

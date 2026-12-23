@@ -1,0 +1,56 @@
+name: Luxury concierge validation
+on:
+  push:
+    branches: [codex/luxury-concierge-ecosystem-20261223]
+  pull_request:
+    branches: [main, cursor/tiffin-ritual-shopper-0695, codex/luxury-editorial-coach-collections-20261223]
+    paths:
+      - 'artifacts/**/luxury*'
+      - 'artifacts/**/luxury*/**'
+      - 'artifacts/api-server/src/app.ts'
+      - 'artifacts/rv-marketplace/src/App.tsx'
+      - '.github/workflows/luxury-concierge-validation.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+      - name: Install pinned dependencies on disposable runner
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.33.0 --activate
+          pnpm install --frozen-lockfile
+      - name: Build referenced TypeScript declarations
+        run: pnpm --filter @workspace/api-server exec tsc -b ../../tsconfig.json
+      - name: Typecheck
+        run: pnpm --filter @workspace/api-server typecheck && pnpm --filter @workspace/api-server exec tsc -p ../rv-marketplace/tsconfig.json --noEmit
+      - name: Build web and API
+        run: pnpm build:web && pnpm build:api
+      - name: Validate live-check script syntax (no execution)
+        run: node --check deploy/gce/verify-luxury-leads.mjs
+      - name: Synthetic consent and routing tests
+        env:
+          DISABLE_DB: "1"
+          NODE_ENV: test
+        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts
+      - name: Isolated fictional inventory smoke
+        run: bash scripts/ci-isolated-luxury-smoke.sh
+      - name: Install pinned Playwright Chromium on CI runner
+        run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
+      - name: Compiled frontend desktop and mobile browser check
+        run: pnpm --filter @workspace/scripts exec node src/luxury-browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luxury-frontend-screenshots
+          path: scripts/luxury-ui-check/
+          if-no-files-found: ignore
+          retention-days: 7

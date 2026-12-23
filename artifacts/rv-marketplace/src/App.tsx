@@ -10,7 +10,7 @@ import { AuthProvider } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { Home } from "@/pages/home";
 import { DealerHome } from "@/pages/dealer-home";
-import { classifyHost, migrationTarget } from "@/lib/site-host";
+import { classifyHost, migrationTarget, normalizePath, LUXURY_SERVICE_PATHS } from "@/lib/site-host";
 import { registerMatchrvTools } from "@/agent/webmcp";
 import { registerNavigate } from "@/agent/session";
 
@@ -81,6 +81,7 @@ const RvPreApproval = lazy(() => import("@/pages/rv-financing/rv-pre-approval-be
 const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financing").then(m => ({ default: m.UsedRvFinancing })));
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
 const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
+const LuxuryServices = lazy(() => import("@/pages/luxury-services").then(m => ({ default: m.LuxuryServices })));
 const Luxury = lazy(() => import("@/pages/luxury").then(m => ({ default: m.Luxury })));
 const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
@@ -239,11 +240,16 @@ function HostGate({ children }: { children: ReactNode }) {
 }
 
 function AppRouter() {
+  const [location] = useLocation();
+  const kind = typeof window !== "undefined" ? classifyHost(window.location.hostname) : "local";
+  const path = normalizePath(location);
+  const inlinePrivacy = kind === "luxury" || kind === "newmar" || path === "/luxury" || (LUXURY_SERVICE_PATHS as readonly string[]).includes(path);
   return (
     <>
       <PageViewTracker />
       <ReturnVisitDetector />
       <AgentBridge />
+      {inlinePrivacy && <PrivacyNotice inline />}
       <Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
       <HostGate>
       <Switch>
@@ -254,6 +260,10 @@ function AppRouter() {
       <Route path="/swipe" component={Swipe} />
       <Route path="/tiffin" component={Tiffin} />
       <Route path="/luxury" component={Luxury} />
+      <Route path="/factory-order" component={LuxuryServices} />
+      <Route path="/private-collection" component={LuxuryServices} />
+      <Route path="/seller-application" component={LuxuryServices} />
+      <Route path="/luxury-registry" component={LuxuryServices} />
       <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />
@@ -346,7 +356,7 @@ function AppRouter() {
     </Switch>
       </HostGate>
       </Suspense>
-      <PrivacyNotice />
+      {!inlinePrivacy && <PrivacyNotice />}
     </>
   );
 }

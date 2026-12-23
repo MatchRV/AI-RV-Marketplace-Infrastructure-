@@ -6,6 +6,14 @@ import { classifyHost } from "@/lib/site-host";
 import { cardTitle, type SwipeCard } from "@/lib/swipe-deck";
 import "./luxury.css";
 
+function luxuryServiceLink(path:string) {
+  if (typeof window === "undefined") return path;
+  const params = new URLSearchParams(window.location.search), utm = new URLSearchParams();
+  for (const key of ["utm_source","utm_medium","utm_campaign"]) { const v = params.get(key); if (v) utm.set(key,v.slice(0,80)); }
+  const next = new URL(path, window.location.origin);
+  for (const [key, value] of utm) next.searchParams.set(key, value);
+  return next.pathname + next.search + next.hash;
+}
 const BASE = import.meta.env.BASE_URL || "/";
 const BRANDS = ["Tiffin", "Newmar", "Foretravel"] as const;
 const ALL_SCOPE = BRANDS.join(",");
@@ -92,13 +100,13 @@ export function Luxury() {
   }, []);
   const allLoaded = brands.every(make => summaries[make] !== undefined);
   const total = brands.reduce((count, make) => count + (summaries[make]?.total ?? 0), 0);
-  const inventoryLink = (make: string, series = "") => `${basePath}?make=${encodeURIComponent(make)}${series ? "&series=" + encodeURIComponent(series) : ""}#luxury-explorer`;
+  const inventoryLink = (make: string, series = "") => luxuryServiceLink(`${basePath}?make=${encodeURIComponent(make)}${series ? "&series=" + encodeURIComponent(series) : ""}#luxury-explorer`);
 
   return <div className="luxury-experience min-h-screen bg-[#F5F2EB] text-[#192A30]">
     <SEO title={isNewmar ? "Newmar motorhomes for sale" : "Luxury motorcoaches for sale & personal search | Tiffin, Newmar, Foretravel, Prevost"} description={isNewmar ? NEWMAR_DESCRIPTION : DESCRIPTION} canonical={isNewmar ? "https://newmar.matchrv.com/" : "https://luxury.matchrv.com/"} ogImage="/home-assets/hero-night.webp" />
     <header className="bg-[#151514] text-[#F8F5ED] border-b border-white/10">
       <div className="max-w-7xl mx-auto px-5 lg:px-10 py-5 flex flex-wrap gap-x-7 gap-y-4 items-center justify-between">
-        <a href={basePath} aria-label="MatchRV Luxury home" className="flex items-center gap-3">
+        <a href={luxuryServiceLink(basePath)} aria-label="MatchRV Luxury home" className="flex items-center gap-3">
           <span className="font-app-display text-xl font-bold tracking-tight">Match<span className="text-[#D9BD86]">RV</span></span>
           <span className="w-px h-7 bg-white/25" aria-hidden="true"/>
           <span className="text-sm tracking-[.22em] uppercase font-semibold text-[#D9BD86]">{isNewmar ? "Newmar" : "Luxury"}</span>
@@ -107,6 +115,7 @@ export function Luxury() {
           <a href="#luxury-explorer" className="hover:text-[#D9BD86]">Inventory</a>
           {!isNewmar && <a href="#collections" className="hover:text-[#D9BD86]">Collections</a>}
           {!isNewmar && <a href="#specialty-title" className="hover:text-[#D9BD86]">Custom coaches</a>}
+          {!isNewmar && <><a href={luxuryServiceLink("/factory-order")} className="hover:text-[#D9BD86]">Factory order</a><a href={luxuryServiceLink("/private-collection")} className="hover:text-[#D9BD86]">Private Collection</a><a href={luxuryServiceLink("/seller-application")} className="hover:text-[#D9BD86]">Sell</a><a href={luxuryServiceLink("/luxury-registry")} className="hover:text-[#D9BD86]">Registry</a></>}
           <a href={GUIDE} className="hover:text-[#D9BD86]">Buying guide</a>
           <a href="/compare" className="hover:text-[#D9BD86]">Compare</a>
           <a href="#wanted" className={`rounded-md px-4 py-2 font-semibold ${GOLD}`}>Personal search</a>
@@ -134,6 +143,7 @@ export function Luxury() {
 
       <section id="finder" className="relative max-w-7xl mx-auto px-5 lg:px-10 mt-9">
         <form className="bg-[#FFFEFA] border border-[#E2DBCE] p-5 sm:p-7" action={basePath + "#luxury-explorer"} method="get">
+          {typeof window !== "undefined" && ["utm_source","utm_medium","utm_campaign"].map(key => { const value = new URLSearchParams(window.location.search).get(key); return value ? <input key={key} type="hidden" name={key} value={value.slice(0,80)}/> : null; })}
           <div className="flex flex-wrap justify-between gap-2 items-baseline mb-5">
             <h2 className="font-serif text-2xl">Find your next motorhome</h2><span className="text-sm text-[#665D4F]">Search actual dealer listings</span>
           </div>
@@ -147,6 +157,17 @@ export function Luxury() {
         </form>
       </section>
 
+      {!isNewmar && <section aria-labelledby="luxury-services-heading" className="max-w-7xl mx-auto px-5 lg:px-10 pt-14 sm:pt-20">
+        <div className="mb-7"><h2 id="luxury-services-heading" className="font-serif tracking-tight text-4xl sm:text-5xl">A more personal way to buy or sell.</h2><p className="mt-3 text-[#536164] max-w-2xl">Whether you are planning a new build or waiting for a particular pre-owned coach, begin with the service that fits your plans.</p></div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            ["/factory-order","Factory Order","Design your next coach and request guidance on the appropriate factory or dealer ordering process.","Plan a build"],
+            ["/private-collection","Private Collection","Discover reviewed private-owner offerings. Availability and price must be reconfirmed.","View collection"],
+            ["/seller-application","Sell your coach","Apply to present your coach in an independently reviewed collection.","Apply to sell"],
+            ["/luxury-registry","Luxury Registry","Share what you seek and request consent-based matching alerts.","Join the Registry"],
+          ].map(([url,title,description,action]) => <article key={url} className="bg-[#FFFEFA] border border-[#DFD8CB] p-6 flex flex-col"><h3 className="font-serif text-2xl">{title}</h3><p className="text-[#536164] text-sm leading-relaxed mt-3 mb-6 flex-1">{description}</p><a className="text-[#72562E] font-semibold inline-flex items-center gap-2" href={luxuryServiceLink(url)}>{action} <ArrowRight size={17}/></a></article>)}
+        </div>
+      </section>}
       <section id="collections" className="max-w-7xl mx-auto px-5 lg:px-10 py-14 sm:py-20">
         <div className="mb-8 flex flex-wrap justify-between items-end gap-4">
           <div><h2 className="font-serif tracking-tight text-4xl sm:text-5xl">{isNewmar ? "Explore the Newmar lineup" : "The motorcoach collections"}</h2><p className="mt-3 text-[#536164] max-w-xl">Begin with a brand or model, then compare individual coaches by year, layout, condition and asking price.</p></div>
@@ -176,7 +197,7 @@ export function Luxury() {
           <div className="bg-[#FFFEFA] border border-[#DFD8CB] rounded-lg p-5 sm:p-7">
             <h3 className="font-serif text-2xl mb-4">Your shortlist deserves a closer look</h3>
             {["Can I use the kitchen and bathroom with the slides in?", "Does the specific coach have the chassis, payload and towing ratings I need?", "What are the service history, inspection results and actual included options?"].map(question => <div key={question} className="flex items-start gap-3 border-t border-[#E5DED2] py-3 text-sm text-[#536164]"><CheckCircle2 size={18} className="shrink-0 text-[#95733D]"/>{question}</div>)}
-            <div className="flex gap-5 flex-wrap"><a href="/compare" className="font-semibold text-[#72562E] text-sm inline-flex items-center gap-2"><Scale size={17}/> Compare selected coaches</a><a href={basePath + "?view=swipe#luxury-explorer"} className="font-semibold text-[#72562E] text-sm inline-flex items-center gap-2"><Layers size={17}/> Swipe inventory</a></div>
+            <div className="flex gap-5 flex-wrap"><a href="/compare" className="font-semibold text-[#72562E] text-sm inline-flex items-center gap-2"><Scale size={17}/> Compare selected coaches</a><a href={luxuryServiceLink(basePath + "?view=swipe#luxury-explorer")} className="font-semibold text-[#72562E] text-sm inline-flex items-center gap-2"><Layers size={17}/> Swipe inventory</a></div>
           </div>
         </div>
       </section>
@@ -229,7 +250,7 @@ function Concierge({ isNewmar, preferredBrand, setPreferredBrand, preferredModel
         <p className="text-[#D4DDD8] leading-relaxed mt-6">Tell us what you want, what you would like to spend and where you plan to shop. MatchRV can help identify relevant options. No obligation to buy.</p>
         <p className="text-sm text-[#D4DDD8] mt-4">Your request goes to MatchRV, not automatically to a dealer.</p></div>
       {state === "done" ? <div role="status" className="rounded-lg border border-[#D9BD86]/50 p-8 self-start"><CheckCircle2 className="text-[#D9BD86] mb-4"/><h3 className="font-serif text-2xl">Your search request is received.</h3><p className="mt-3 text-[#D4DDD8]">MatchRV has your details for follow-up. No dealer has been contacted.</p><a href="#luxury-explorer" className="inline-flex mt-5 font-semibold text-[#D9BD86]">Continue browsing <ArrowRight size={17}/></a></div> :
-      <form className="grid sm:grid-cols-2 gap-4" onSubmit={async e => {
+      <form className="grid sm:grid-cols-2 gap-4" data-ph-no-capture onSubmit={async e => {
         e.preventDefault();
         if (state === "sending") return;
         const data = new FormData(e.currentTarget);
@@ -252,7 +273,7 @@ function Concierge({ isNewmar, preferredBrand, setPreferredBrand, preferredModel
         <label className="text-sm font-semibold">Name<input name="name" required autoComplete="name" maxLength={120} className={DARK_INPUT}/></label>
         <label className="text-sm font-semibold">Email<input name="email" type="email" required autoComplete="email" maxLength={180} className={DARK_INPUT}/></label>
         <label className="text-sm font-semibold sm:col-span-2">Your ideal coach<textarea name="needs" required maxLength={1500} rows={3} placeholder="Year range, preferred platform, slide count, features, new or used…" className={DARK_INPUT}/></label>
-        <label className="sm:col-span-2 flex items-start gap-2 text-sm text-[#D4DDD8]"><input type="checkbox" required className="mt-1"/> MatchRV may email me about this coach search.</label>
+        <label className="sm:col-span-2 flex items-start gap-2 text-sm text-[#D4DDD8]"><input type="checkbox" required className="mt-1"/> <span>MatchRV may email me about this coach search. <a className="underline" href="https://matchrv.com/privacy">Privacy policy</a>.</span></label>
         <button disabled={state==="sending"} className={`sm:col-span-2 font-semibold p-3.5 rounded-md disabled:opacity-50 ${GOLD}`}>{state==="sending"?"Sending…":"Request my personal search"}</button>
         {state==="error" && <p role="alert" className="sm:col-span-2 text-[#F7D1C6]">We couldn't confirm your request. Please try again.</p>}
       </form>}

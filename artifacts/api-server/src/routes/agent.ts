@@ -120,6 +120,7 @@ router.post("/agent/search", async (req: Request, res: Response) => {
       funnel: outcome.funnel,
       towResolution: outcome.towResolution,
       locationResolution: outcome.locationResolution,
+      coverage: outcome.coverage,
       appliedConstraints: outcome.appliedConstraints,
       results: outcome.results.slice(0, Math.max(limit, 12)).map(serializeMatch),
       shownToAgent: limit,

@@ -33,7 +33,7 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(newmar).not.toContain("Marathon Coach");
     expect(newmar).toContain('href="/?make=Newmar"');
     expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
-    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/"]);
+    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", "https://luxury.matchrv.com/factory-order", "https://luxury.matchrv.com/private-collection", "https://luxury.matchrv.com/seller-application", "https://luxury.matchrv.com/luxury-registry"]);
     expect(coreUrlsFor("newmar")).toEqual(["https://newmar.matchrv.com/"]);
     expect(coreUrlsFor("consumer")).not.toContain("https://matchrv.com/luxury");
   });

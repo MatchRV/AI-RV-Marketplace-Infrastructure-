@@ -18,7 +18,7 @@ import {
   type CatalogSort,
 } from "../services/swipe-deck";
 import { canonicalBrand } from "@workspace/agent-core";
-import { luxuryMakeScope } from "../lib/luxury-scope";
+import { luxuryMakeScope, isLuxuryCatalogBrand } from "../lib/luxury-scope";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -135,7 +135,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
     res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
     return;
   }
-  const motorhomesOnly = Boolean(luxuryMakes) || make === "Tiffin" || make === "Newmar" || str("motorhomes") === "1";
+  const motorhomesOnly = Boolean(luxuryMakes) || isLuxuryCatalogBrand(make) || str("motorhomes") === "1";
 
   const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
   const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);

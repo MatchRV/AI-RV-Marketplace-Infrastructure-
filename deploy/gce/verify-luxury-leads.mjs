@@ -1,11 +1,13 @@
 // Explicit post-deployment check, run by the VM operator only.
-// No external traffic, real buyer details, notifications, approvals or restarts.
+// Default: no external traffic, buyer details, notifications, approvals or restarts.
+// Optional --notify-owner enables one synthetic email to the configured internal owner only.
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
 import { randomBytes } from "node:crypto";
 import { request } from "node:http";
 assert.equal(process.argv[2],"--verify-live");
 assert.equal(hostname(),"matchrv-core-20261108");
+const notifyOwner=process.argv.includes("--notify-owner");
 const token=process.env.LEADS_DASHBOARD_TOKEN;
 assert(token && token.length>=24,"Set the owner token securely in this process environment.");
 const marker="luxury-probe-"+randomBytes(8).toString("hex");
@@ -46,6 +48,14 @@ try {
     const got=await expect(base+"/ops/requests/"+id,200,{auth:true});
     assert(got.data?.item?.id===id && got.data.item.email===test(kind).email && got.data.item.kind===kind && typeof got.data.item.consentVersion==="string");
     assert(!Object.hasOwn(got.data.item,"withdrawalHash"));
+    assert.equal(got.data.item.ownerAlert,"suppressed");
+    if(kind==="factory" && notifyOwner){
+      const notified=await expect(base+"/ops/requests/"+id+"/test-owner-email",200,{method:"POST",body:{confirm:true},auth:true});
+      assert.equal(notified.data?.status,"accepted","Owner email not accepted by configured transport");
+      const notice=await expect(base+"/ops/requests/"+id,200,{auth:true});
+      assert.equal(notice.data.item.ownerAlert,"accepted");
+      console.log("Owner SMTP accepted test "+id+"; operator must confirm actual inbox receipt.");
+    }
     if(kind==="seller"){
       assert(!got.data.item.publication);
       const collection=await expect(base+"/collection",200);

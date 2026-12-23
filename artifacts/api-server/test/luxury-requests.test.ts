@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { submitLuxury, publicCollection, withdrawRegistry, opsRequests, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest } from "../src/services/luxury-requests";
+import { submitLuxury, publicCollection, withdrawRegistry, opsRequests, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest, notifyLuxuryOwner } from "../src/services/luxury-requests";
+import { __setTransport } from "../src/services/dealer-inquiries";
 import { freezeDataDir, __resetDataDirFreezeForTests } from "../src/services/data-dir-freeze";
 import { migrationTarget } from "../src/lib/site-host";
 import { renderLuxuryServicePage } from "../src/lib/luxury-seo";
@@ -13,8 +14,8 @@ import leadPagesRouter, { renderLuxuryRequests } from "../src/routes/lead-pages"
 vi.mock("../src/services/swipe-deck",async(importOriginal)=>({...await importOriginal<typeof import("../src/services/swipe-deck")>(),queryEligibleCatalog:vi.fn(()=>({items:[],total:0,snapshotVersion:"synthetic"}))}));
 let dir:string;
 const base={name:"Synthetic Buyer",email:"buyer@example.test",make:"Newmar",model:"King Aire",budget:700000,consent:true};
-beforeEach(()=>{dir=mkdtempSync(join(tmpdir(),"luxury-test-"));vi.stubEnv("LUXURY_REQUESTS_PATH",join(dir,"requests.json"));__resetDataDirFreezeForTests();});
-afterEach(()=>{__resetDataDirFreezeForTests();vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});});
+beforeEach(()=>{dir=mkdtempSync(join(tmpdir(),"luxury-test-"));vi.stubEnv("LUXURY_REQUESTS_PATH",join(dir,"requests.json"));vi.stubEnv("LUXURY_OWNER_ALERTS","");vi.stubEnv("LUXURY_OWNER_EMAIL","");vi.stubEnv("INQUIRY_DRY_RUN","0");__resetDataDirFreezeForTests();});
+afterEach(()=>{__setTransport(null);__resetDataDirFreezeForTests();vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});});
 describe("luxury concierge persistence (fictional data only)",()=>{
   it("validates explicit consent and filters attribution without external delivery",()=>{
     expect(()=>submitLuxury("factory",{...base,consent:false})).toThrow();
@@ -22,6 +23,35 @@ describe("luxury concierge persistence (fictional data only)",()=>{
     expect(opsRequests()[0]).toMatchObject({id,kind:"factory",attribution:{source:"youtube",campaign:"luxury_andrew_steele",medium:"video"}});
     expect(readFileSync(join(dir,"requests.json"),"utf8")).not.toContain("ignored");
     expect(publicCollection()).toEqual([]);
+  });
+  it("saves before an owner-only notice, suppresses synthetic/dry-run delivery, and keeps failures visible",async()=>{
+    const sendEmail=vi.fn(async(_msg:{to:string;subject:string;text:string;replyTo?:string|null})=>{});
+    __setTransport({sendEmail,notifyOps:vi.fn(async()=>{}),emailConfigured:()=>true,opsPushConfigured:()=>false});
+    vi.stubEnv("LUXURY_OWNER_ALERTS","1");
+    vi.stubEnv("LUXURY_OWNER_EMAIL","owner@matchrv.com");
+    const ordinary=submitLuxury("factory",{...base,email:"buyer@example.invalid",notes:"private notes"});
+    expect(opsRequests()[0]?.ownerAlert).toBe("pending");
+    expect(await notifyLuxuryOwner(ordinary.id)).toBe("accepted");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const message=sendEmail.mock.calls[0]![0];
+    expect(message.to).toBe("owner@matchrv.com");
+    expect(JSON.stringify(message)).not.toMatch(/Synthetic Buyer|buyer@example|private notes|King Aire/);
+    expect(await notifyLuxuryOwner(ordinary.id)).toBe("accepted");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const probe=submitLuxury("factory",{...base,name:"TEST ONLY — DO NOT CONTACT",email:"luxury-probe-0000000000000001-factory@example.test"});
+    expect(await notifyLuxuryOwner(probe.id)).toBe("suppressed");
+    expect(await notifyLuxuryOwner(probe.id,true)).toBe("accepted");
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect(sendEmail.mock.calls[1]![0].subject).toContain("[TEST]");
+    await expect(notifyLuxuryOwner(probe.id,true)).rejects.toThrow();
+    sendEmail.mockRejectedValueOnce(new Error("synthetic SMTP failure"));
+    const failing=submitLuxury("factory",{...base,email:"buyer@example.invalid"});
+    expect(await notifyLuxuryOwner(failing.id)).toBe("failed");
+    expect(opsRequests()[0]?.ownerAlert).toBe("failed");
+    vi.stubEnv("INQUIRY_DRY_RUN","1");
+    const dry=submitLuxury("factory",{...base,email:"buyer@example.invalid"});
+    expect(await notifyLuxuryOwner(dry.id)).toBe("disabled");
+    expect(sendEmail).toHaveBeenCalledTimes(3);
   });
   it("never publishes an application before explicit review; exposes only public fields and expires",()=>{
     const {id}=submitLuxury("seller",{...base,year:2016,region:"West",notes:"private seller note"});
@@ -82,6 +112,7 @@ it("protects an isolated HTTP queue, persists requests, and uses strict shared i
     expect((await fetch(url+"/ops/requests")).status).toBe(401);
     const dashboard=url.replace("/api/luxury","/ops/leads-dashboard/luxury");
     expect((await fetch(dashboard)).status).toBe(401);
+    const noProbe=await post("/ops/requests/lx_nonexistent/test-owner-email",{confirm:true});expect(noProbe.status).toBe(401);
     const r=await post("/requests/registry",base); expect(r.status).toBe(200);
     const enrollment=await r.json();
     const ops={headers:{Authorization:"Bearer "+token}};
@@ -89,6 +120,22 @@ it("protects an isolated HTTP queue, persists requests, and uses strict shared i
     expect(rowResponse.status).toBe(200);
     expect(await rowResponse.json()).toMatchObject({item:{id:enrollment.id,kind:"registry",alertEligible:false}});
     expect((await fetch(url+"/ops/requests/"+enrollment.id)).status).toBe(401);
+    const mockMail=vi.fn(async()=>{});
+    __setTransport({sendEmail:mockMail,notifyOps:vi.fn(async()=>{}),emailConfigured:()=>true,opsPushConfigured:()=>false});
+    vi.stubEnv("LUXURY_OWNER_ALERTS","1");vi.stubEnv("LUXURY_OWNER_EMAIL","owner@matchrv.com");
+    const normal=await post("/requests/factory",{...base,email:"buyer@example.invalid"});
+    expect(normal.status).toBe(200);
+    const normalReceipt=await normal.json();
+    await vi.waitFor(()=>expect(opsRequests().find(row=>row.id===normalReceipt.id)?.ownerAlert).toBe("accepted"));
+    expect(mockMail).toHaveBeenCalledTimes(1);
+    const probe=await post("/requests/factory",{...base,name:"TEST ONLY — DO NOT CONTACT",email:"luxury-probe-0000000000000002-factory@example.test"});
+    const probeReceipt=await probe.json();
+    expect(mockMail).toHaveBeenCalledTimes(1);
+    expect((await post("/ops/requests/"+probeReceipt.id+"/test-owner-email",{confirm:true})).status).toBe(401);
+    const notice=await post("/ops/requests/"+probeReceipt.id+"/test-owner-email",{confirm:true},true);
+    expect(await notice.json()).toEqual({status:"accepted"});
+    expect(mockMail).toHaveBeenCalledTimes(2);
+    expect((await post("/ops/requests/"+probeReceipt.id+"/test-owner-email",{confirm:true},true)).status).toBe(400);
     const owner=await fetch(dashboard,ops);
     expect(owner.headers.get("cache-control")).toBe("no-store");
     expect(owner.headers.get("x-robots-tag")).toContain("noindex");

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, statSyn
 import { dirname, join } from "node:path";
 import { formLeadsPath, isEmail } from "./form-leads";
 import { dataDirAcceptsWrites } from "./data-dir-freeze";
+import { forceDryRun, sendLuxuryOwnerEmail } from "./dealer-inquiries";
 
 export const BRANDS = ["Tiffin", "Newmar", "Foretravel", "Newell", "Entegra Coach", "American Coach", "Marathon Coach", "Liberty Coach", "Millennium Luxury Coaches", "LOKI Coach", "Featherlite Coaches", "Emerald Luxury Coaches", "Other Prevost conversion"] as const;
 export type Kind = "factory" | "seller" | "registry" | "collection-interest";
@@ -19,7 +20,8 @@ export class LuxuryError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 type Publication = { id: string; make: string; model: string; year: number; priceUsd: number; region: string; reviewedAt: string; expiresAt: string };
-type RecordRow = { id: string; kind: Kind; at: string; name: string; email: string; make: string; model: string; budget: number | null; year: number | null; region: string; notes: string; listingId: string; consentVersion: string; attribution: { source: string; medium: string; campaign: string }; withdrawalHash?: string; withdrawnAt?: string; verifiedAt?: string; publication?: Publication };
+export type LuxuryOwnerAlert = "pending" | "sending" | "accepted" | "failed" | "disabled" | "suppressed" | "unconfigured";
+type RecordRow = { ownerAlert?: LuxuryOwnerAlert; id: string; kind: Kind; at: string; name: string; email: string; make: string; model: string; budget: number | null; year: number | null; region: string; notes: string; listingId: string; consentVersion: string; attribution: { source: string; medium: string; campaign: string }; withdrawalHash?: string; withdrawnAt?: string; verifiedAt?: string; publication?: Publication };
 type State = { rows: RecordRow[] };
 
 function path() { return process.env.LUXURY_REQUESTS_PATH || join(dirname(formLeadsPath()), "luxury-requests.json"); }
@@ -64,7 +66,7 @@ export function submitLuxury(kind: unknown, b: Record<string, unknown>, now = Da
   if (k === "collection-interest" && !state.rows.some(r => r.publication?.id === listingId && Date.parse(r.publication.expiresAt) > now)) throw new LuxuryError(404,"This coach is not currently in the collection.");
   const id = "lx_" + randomBytes(16).toString("hex");
   const code = k === "registry" ? randomBytes(24).toString("hex") : undefined;
-  const r: RecordRow = { id, kind:k, at:new Date(now).toISOString(), name,email,make,model,budget,year,region,notes,listingId,consentVersion:CONSENT_VERSION,
+  const r: RecordRow = { ownerAlert: email.endsWith(".test") || forceDryRun() ? "suppressed" : process.env.LUXURY_OWNER_ALERTS === "1" ? "pending" : "disabled", id, kind:k, at:new Date(now).toISOString(), name,email,make,model,budget,year,region,notes,listingId,consentVersion:CONSENT_VERSION,
     attribution:{ source:member(sources,b.utm_source)||"direct", medium:member(media,b.utm_medium)||"", campaign:member(campaigns,b.utm_campaign)||"" },
     ...(code ? {withdrawalHash:hash(code)} : {}) };
   state.rows.push(r);
@@ -112,4 +114,24 @@ export function deleteLuxuryRequest(id: string) {
   const state = read();
   state.rows = state.rows.filter(r => r.id !== id);
   write(state);
+}
+
+/** Only the business owner receives a fixed, PII-free notification. Receipt
+ * persistence precedes any send. Never automatically retry an ambiguous send. */
+export async function notifyLuxuryOwner(id: string, test = false): Promise<LuxuryOwnerAlert> {
+  if (process.env.LUXURY_OWNER_ALERTS !== "1" || forceDryRun()) return "disabled";
+  const state = read(), r = state.rows.find(row => row.id === id);
+  if (!r) throw new LuxuryError(404,"No matching request.");
+  if (test) {
+    if (r.ownerAlert !== "suppressed" || r.name !== "TEST ONLY — DO NOT CONTACT" ||
+        !/^luxury-probe-[a-f0-9]{16}-factory@example\.test$/.test(r.email) || r.kind !== "factory")
+      throw new LuxuryError(400,"Only the designated synthetic factory probe is eligible.");
+  } else if (r.ownerAlert !== "pending") return r.ownerAlert ?? "disabled";
+  r.ownerAlert = "sending";
+  write(state);
+  const result = await sendLuxuryOwnerEmail(r.kind, r.id, test);
+  // Do not resurrect a deleted row or overwrite a more recent state.
+  const current = read(), saved = current.rows.find(row => row.id === id);
+  if (saved?.ownerAlert === "sending") { saved.ownerAlert = result; write(current); }
+  return result;
 }

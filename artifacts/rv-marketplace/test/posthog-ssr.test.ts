@@ -84,6 +84,21 @@ describe("posthog init guard", () => {
     expect(loaded.posthogLogger).toBe(posthogMock.logger);
   });
 
+  it.each([
+    ["luxury.matchrv.com","/factory-order"],
+    ["newmar.matchrv.com","/"],
+    ["matchrv.com","/luxury-registry"],
+  ])("disables replay, autocapture and exception payloads for %s%s", async (hostname,pathname) => {
+    vi.stubEnv("SSR", "");
+    vi.stubGlobal("window", { location:{hostname,pathname} });
+    vi.stubEnv("VITE_POSTHOG_KEY", "phc_dummy");
+    vi.stubEnv("VITE_POSTHOG_HOST", "https://us.i.posthog.com");
+    await loadPosthog();
+    expect(posthogMock.init).toHaveBeenCalledWith("phc_dummy",expect.objectContaining({
+      disable_session_recording:true, autocapture:false,capture_exceptions:false,
+    }));
+  });
+
   it("does not initialize in the browser when the key or host is empty", async () => {
     vi.stubEnv("SSR", "");
     vi.stubGlobal("window", globalThis);

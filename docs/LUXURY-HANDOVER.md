@@ -1,10 +1,11 @@
 # MatchRV Luxury — Project Roll Tide Handover & Progress Report
 
-**Last updated:** 2026-12-23  
+**Last updated:** 2026-12-24  
 **Active production release branch:** `cursor/tiffin-ritual-shopper-0695` (NOT `main`)  
-**Previous production release commit:** `bdce9f3482b57e9327a3907ecd6768cb2da0b03f`  
+**Previous production release commit (still live on VM):** `bdce9f3482b57e9327a3907ecd6768cb2da0b03f`  
+**Merged fixes on `cursor/tiffin-ritual-shopper-0695`:** PR #152 (`9c405730acbcfb59c28f2b498041f33909cbc532`), PR #153 (`6cb01dd142b1822196c177221e39290492271b5a`)  
 **Existing rollback release:** `8a51a8486feef3e6b81405bcefd18cbf779ee60f`  
-**Fix branch:** `fix/luxury-inventory-quality-and-loki-20261223`  
+**Current branch:** `feat/luxury-prevost-converters-and-sync` (based on `6cb01dd`)  
 **Founder:** Jonathan Kitchel (`jonathan@matchrv.com`)
 
 > This handover records **verified facts only**. Where an external action (GCE VM deployment, live Zoho inbox delivery confirmation, or external agent directory publication) has not been executed from this environment, it is marked clearly as **pending operator execution**.
@@ -23,6 +24,12 @@ Live inspection of `https://luxury.matchrv.com/?view=swipe&make=Tiffin%2CNewmar%
    - Homepage Tiffin collection card rendered a `2027 Tiffin GH1` Class B van; Newmar card rendered `"IMAGE COMING SOON"`.
 3. **Non-luxury series exposed in filters**: The `Series` dropdown listed `Wayfarer`, `Allegro Bay`, `Allegro Open Road`, `Bay Star`, `Canyon Star`, `Super Star`, `Supreme Aire`, and `Grand Star`.
 4. **Missing flagship brands & multimillion-dollar ceiling**: `luxury-scope.ts` restricted the combined catalog to 3 brands (`Tiffin`, `Newmar`, `Foretravel`), and normalization/frontend pricing caps sat at `$2,000,000`, blocking legitimate high-end Prevost conversions (`Marathon`, `Liberty`, `LOKI`, etc.).
+
+### 2026-12-24 Live Production Probe (Why Bad Units Are Still Visible Right Now)
+- `GET https://luxury.matchrv.com/api/luxury/catalog/summary` returned **HTTP `503`** (`{"error":"database_disabled", ...}`), proving the GCE VM (`matchrv-core-20261108`, `34.171.66.221`) is **still running pre-PR-#152 release `bdce9f3`**.
+- `GET https://luxury.matchrv.com/api/swipe/catalog?limit=10&make=Tiffin` returned **`2027 Tiffin GH1 (class_b)`** and **`2027 Tiffin GT1 (class_b)`**.
+- Merging PR #152 (`9c40573`) and PR #153 (`6cb01dd`) into `cursor/tiffin-ritual-shopper-0695` does **not** automatically deploy to the VM. `go-live.sh stage` + `go-live.sh switch` must be run on `matchrv-core-20261108` to replace the live catalog.
+- Fresh audit of all admitted Tiffin snapshot rows confirmed **0** non-diesel, Class B, Class C, Wayfarer, GH1/GH2/GT1/GT2, Cahaba, Midas, Open Road, Allegro Bay, gas, or photoless rows (`Allegro Bus`: 140, `Phaeton`: 161, `Allegro RED`: 106, `Allegro Breeze`: 64, `Byway`: 21, `Zephyr`: 10). One admitted Tiffin Allegro Red had `stockNumber: "Sale Pending"` (`stk:gladesrv.net:fort-myers:Sale Pending`) and is now explicitly rejected by `SALE_PENDING_OR_SOLD_RX` (`sale_pending_or_sold_marker`).
 
 ---
 
@@ -106,7 +113,21 @@ Tiffin Phaeton (161), Tiffin Allegro Bus (141), Newmar Dutch Star (113), Newmar 
   - [`store.ts`](../artifacts/api-server/src/services/luxury-converters/store.ts): Atomic overlay store (no `form-leads` transitive import — clean for CI sandboxes), 7-day staleness guard, automatic removal on `SOLD`, ops health reporting (`GET /api/luxury/ops/converters/health`).
   - [`scripts/sync-luxury-converters.ts`](../scripts/sync-luxury-converters.ts): Scheduled CLI runner (`--dry-run`, `--source=loki`).
   - [`luxury-loki.tsx`](../artifacts/rv-marketplace/src/pages/luxury-loki.tsx): Dedicated `/loki` collection with Double/Triple/Quad slide filters, photo fallback, compare support, source attribution, and honest empty-state Factory Order / Registry experience.
-- **Expansion Blueprint** (implementing the same `ConverterInventoryAdapter` contract, **no unauthorized outreach**): Marathon Coach, Liberty Coach, Newell Coach, Millennium Luxury Coaches, Featherlite Coaches, Emerald Luxury Coaches, and authorized Motorhomes of Texas feeds. Always verify each site's `robots.txt`, terms, and image usage rights before enabling automated sync, or request an authorized dealer feed with founder approval.
+- **6-Source Live Converter & Specialist Integration (`--source=all`, verified `2026-12-24`, `0` `structureWarnings`, `0` `errors`, all 6 `robotsAllowed: true`)**:
+
+| Source | Adapter | Discovered | Available | Skipped / Sold | Quarantined | Verified Coaches |
+|---|---|---:|---:|---:|---:|---|
+| `loki` (`lokicoach.com`) | [`loki-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/loki-adapter.ts) | 18 | **7** | 11 | 0 | 7 LOKI Coach H3-45 VIP (Price on Request) |
+| `liberty` (`libertycoach.com`) | [`liberty-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/liberty-adapter.ts) | 49 | **6** | 43 | 0 | 6 Liberty Coach Elegant Lady (26–50 photos + mileage) |
+| `millennium` (`millenniumluxurycoaches.com`) | [`millennium-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/millennium-adapter.ts) | 102 | **12** | 90 | 0 | 12 Millennium H3-45 / X3-45 (30–52 photos) |
+| `featherlite` (`featherlitecoaches.com`) | [`featherlite-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/featherlite-adapter.ts) | 36 | **6** | 27 | 3 (`missing_model_year`) | 6 Featherlite / Epic Prevost (`$589k–$1.97M` & POR) |
+| `emerald` (`emeraldluxurycoaches.com`) | [`emerald-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/emerald-adapter.ts) | 20 | **1** | 19 | 0 | 1 Emerald `#29` (17 signed Glide photos) |
+| `olympia` (`olympialuxurycoaches.com`) | [`olympia-adapter.ts`](../artifacts/api-server/src/services/luxury-converters/olympia-adapter.ts) | 38 | **13** | 25 | 0 | 2 Marathon (`#1273` `$1.299M`, `#1143` `$599k`), 2 Liberty (`#726`, `#777`), 2 Emerald (`$2.199M`, `$1.449M`), 3 Featherlite, 2 Foretravel, 1 American Coach, 1 Country Coach |
+| **Total** | | **263** | **45** | **215** | **3** | **41 Prevost conversions + 4 flagship non-Prevost coaches** |
+
+  - **Hot-reload overlay & scheduled timer**: `store.ts` now uses an `mtimeMs`-keyed disk cache so `matchrv-luxury-converters.timer` (every 6 hours via `deploy/gce/go-live.sh converters-install`) updates `/var/data/luxury-converter-inventory.json` live with **no server restart**.
+  - **Safe redirect & spec accuracy**: `http-client.ts` permits up to 2 same-allowlist HTTPS redirects with DNS/IP SSRF validation (returning `currentUrl`). `olympia-adapter.ts` extracts mileage, slideouts, and features strictly from the coach's own Webflow card (zero sibling carousel leakage) and filters 4-digit model years out of `buildNumber`. `luxury-eligibility.ts` scopes build-number & dealer-stock deduplication keys by `conversionBuilder`.
+  - **Blocked / partner-feed-only sites (NOT bypassed)**: `www.marathoncoach.com` and `www.newellcoach.com` return Cloudflare Managed Challenges (`HTTP 403`). MatchRV does **not** bypass Cloudflare; Marathon Coach Prevost conversions are surfaced through the open `olympia` adapter and snapshot until authorized feeds are approved by Jonathan.
 
 ### Luxury Concierge Agent & `/mcp/luxury` (Not Yet Published Externally)
 - [`luxury-concierge-agent.ts`](../artifacts/api-server/src/services/luxury-concierge-agent.ts) & [`mcp-luxury.ts`](../artifacts/api-server/src/mcp-luxury.ts) (using workspace `@modelcontextprotocol/server` + `@modelcontextprotocol/node` with `mcpSchema` shim matching `mcp-v1.ts`).
@@ -160,11 +181,13 @@ Because `google-cloud-agy-remote-beta` / SSH access to `matchrv-core-20261108` (
      node /opt/matchrv/current/deploy/gce/verify-luxury-leads.mjs --verify-live --notify-owner
    ```
    - Confirm in Jonathan's Zoho inbox (`jonathan@matchrv.com`) that the single labeled synthetic test email actually arrived (SMTP acceptance alone is not inbox delivery proof).
-4. **Optional LOKI Coach sync (after confirming runtime permissions/schedule):**
+4. **Install & run 6-source Prevost converter sync timer (updates `/var/data/luxury-converter-inventory.json` every 6 hours with zero restart via `mtimeMs` hot-reload):**
    ```bash
-   pnpm --filter @workspace/api-server exec tsx ../../scripts/sync-luxury-converters.ts --source=loki --dry-run
+   sudo /opt/matchrv/releases/<new-sha>/deploy/gce/go-live.sh converters-install
    ```
-   - Enable scheduled timer only after verifying live output and image rights.
+   - Manual refresh anytime: `sudo /opt/matchrv/current/deploy/gce/go-live.sh converters-sync`
+   - Dry-run check: `pnpm --filter @workspace/api-server exec tsx ../../scripts/sync-luxury-converters.ts --source=all --dry-run`
+   - Check ops health: `GET /api/luxury/ops/converters/health` (Bearer `LEADS_DASHBOARD_TOKEN`).
 5. **Decisions requiring Jonathan's approval:**
    - Approving & merging the PR into `cursor/tiffin-ritual-shopper-0695`, then running steps 1–3 on `matchrv-core-20261108`.
    - Any external outreach to Andrew Steele, LOKI Coach, Marathon, Liberty, Newell, Millennium, Featherlite, Emerald, or Motorhomes of Texas.

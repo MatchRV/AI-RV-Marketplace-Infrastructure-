@@ -15,7 +15,8 @@ export type ConverterSourceId =
   | "newell"
   | "millennium"
   | "featherlite"
-  | "emerald";
+  | "emerald"
+  | "olympia";
 
 export type ConverterAvailabilityStatus =
   | "available"
@@ -34,7 +35,8 @@ export interface NormalizedConverterCoach {
   condition: "new" | "used";
   conversionYear: number;
   chassisYear: number | null;
-  chassisPlatform: string; // e.g. "Prevost H3-45 VIP"
+  chassisPlatform: string | null; // e.g. "Prevost H3-45 VIP" (null for non-Prevost coaches)
+  model?: string; // Optional explicit model (e.g. "REALM Presidential", "Magna 630")
   slideouts: 2 | 3 | 4 | null;
   priceUsd: number | null;
   priceOnRequest: boolean;
@@ -149,7 +151,7 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
     title: coach.title || `${coach.conversionYear} ${coach.conversionBuilder} ${coach.chassisPlatform} ${coach.buildNumber} ${slideLabel}`.replace(/\s+/g, " ").trim(),
     year: coach.conversionYear,
     make: coach.conversionBuilder,
-    model: `${coach.chassisPlatform} ${coach.buildNumber}`.trim(),
+    model: coach.model?.trim() || [coach.chassisPlatform, coach.buildNumber].filter(Boolean).join(" ").trim(),
     trim: slideLabel || null,
     floorplanCode: coach.buildNumber.toUpperCase(),
     rvType: "class_a",
@@ -157,7 +159,7 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
     status: coach.availability === "available" ? "available" : coach.availability === "sold" ? "sold" : "unknown",
     priceUsd: priceFact,
     msrpUsd: nullFact<number>(),
-    lengthFt: /45\b/.test(coach.chassisPlatform) ? listFact(45, "Standard 45 ft Prevost platform.") : nullFact<number>(),
+    lengthFt: coach.chassisPlatform && /45\b/.test(coach.chassisPlatform) ? listFact(45, "Standard 45 ft Prevost platform.") : nullFact<number>(),
     dryWeightLbs: nullFact<number>(),
     gvwrLbs: nullFact<number>(),
     hitchWeightLbs: nullFact<number>(),
@@ -185,7 +187,9 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
       torqueLbFt: nullFact<number>(),
       torqueRpm: nullFact<string>(),
       transmission: nullFact<string>(),
-      chassis: listFact(coach.chassisYear ? `${coach.chassisYear} ${coach.chassisPlatform}` : coach.chassisPlatform),
+      chassis: coach.chassisPlatform
+        ? listFact(coach.chassisYear ? `${coach.chassisYear} ${coach.chassisPlatform}` : coach.chassisPlatform)
+        : nullFact<string>(),
       engineBrake: nullFact<string>(),
     },
     boondocking: { score: null, knownInputs: [], missingInputs: [] },

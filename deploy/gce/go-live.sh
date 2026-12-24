@@ -10,8 +10,10 @@
 #   go-live.sh rollback        point current back at the remembered previous release and restart
 #   go-live.sh caddy           install deploy/gce/Caddyfile (adds dealer.matchrv.com), validate, reload
 #   go-live.sh caddy-rollback  restore the Caddyfile saved by `caddy`
-#   go-live.sh pulse-install   install the Market Pulse history pull (service + hourly timer) and run it once
-#   go-live.sh verify [port]   check the public contracts through Host headers on the local port
+#   go-live.sh pulse-install      install the Market Pulse history pull (service + hourly timer) and run it once
+#   go-live.sh converters-install install the Luxury Prevost converter sync (service + 6h timer) and run it once
+#   go-live.sh converters-sync    run one manual Luxury Prevost converter sync as matchrv
+#   go-live.sh verify [port]      check the public contracts through Host headers on the local port
 set -euo pipefail
 
 ROOT=/opt/matchrv
@@ -302,6 +304,16 @@ case "${1:-}" in
     systemctl start matchrv-pulse-pull.service
     systemctl enable --now matchrv-pulse-pull.timer
     log "Pulse history pull installed; undo: systemctl disable --now matchrv-pulse-pull.timer"
+    ;;
+  converters-install)
+    install -m 644 "$HERE/matchrv-luxury-converters.service" "$HERE/matchrv-luxury-converters.timer" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl start matchrv-luxury-converters.service || log "WARNING: initial converter sync exited non-zero; inspect journalctl -u matchrv-luxury-converters"
+    systemctl enable --now matchrv-luxury-converters.timer
+    log "Luxury Prevost converter sync installed (every 6h); undo: systemctl disable --now matchrv-luxury-converters.timer"
+    ;;
+  converters-sync)
+    sudo -u matchrv -H bash -lc "set -a; [ -f /etc/matchrv/matchrv.env ] && . /etc/matchrv/matchrv.env; set +a; cd '$ROOT/current' && pnpm --filter @workspace/api-server exec tsx ../../scripts/sync-luxury-converters.ts --source=all"
     ;;
   verify)
     verify "${2:-10000}"

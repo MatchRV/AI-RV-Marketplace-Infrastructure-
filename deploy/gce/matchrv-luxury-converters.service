@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync verified Luxury Prevost converter and specialist coach inventory
+After=network-online.target var-data.mount
+Wants=network-online.target
+RequiresMountsFor=/var/data
+
+[Service]
+Type=oneshot
+User=matchrv
+Group=matchrv
+WorkingDirectory=/opt/matchrv/current
+EnvironmentFile=/etc/matchrv/matchrv.env
+ExecStart=/bin/bash -lc 'pnpm --filter @workspace/api-server exec tsx ../../scripts/sync-luxury-converters.ts --source=all'
+MemoryMax=512M
+TimeoutStartSec=420
+NoNewPrivileges=yes
+PrivateTmp=yes

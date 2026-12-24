@@ -127,11 +127,13 @@ export class ConverterHttpClient {
     const doFetch = this.opts.fetchImpl ?? fetch;
     const delay = Math.max(this.opts.minDelayMs ?? 1000, extraDelayMs);
     let lastErr: unknown;
+    let currentUrl = url;
+    let redirects = 0;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.pace(attempt === 0 ? delay : delay + attempt * 750);
+      await this.pace(attempt === 0 && redirects === 0 ? delay : delay + attempt * 750);
       try {
-        const res = await doFetch(url, {
+        const res = await doFetch(currentUrl, {
           method: "GET",
           redirect: "manual",
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -141,8 +143,32 @@ export class ConverterHttpClient {
           },
         });
         if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get("location");
           await res.body?.cancel();
-          return { ok: false, status: res.status, text: "", url };
+          if (!location || redirects >= 2 || ![301, 302, 303, 307, 308].includes(res.status)) {
+            return { ok: false, status: res.status, text: "", url: currentUrl };
+          }
+          let nextUrl: URL;
+          try {
+            nextUrl = new URL(location, currentUrl);
+          } catch {
+            return { ok: false, status: res.status, text: "", url: currentUrl };
+          }
+          if (!isSafePublicHttpsUrl(nextUrl.toString())) {
+            return { ok: false, status: res.status, text: "", url: currentUrl };
+          }
+          const nextHost = nextUrl.hostname.toLowerCase();
+          if (!this.allowedHosts.some((h) => h.toLowerCase() === nextHost)) {
+            return { ok: false, status: res.status, text: "", url: currentUrl };
+          }
+          const nextPublic = await assertPublicHost(nextHost, this.opts.dnsResolver);
+          if (!nextPublic) {
+            return { ok: false, status: res.status, text: "", url: currentUrl };
+          }
+          currentUrl = nextUrl.toString();
+          redirects++;
+          attempt = -1; // reset retry budget for the new hop (bounded by redirects <= 2)
+          continue;
         }
         if (res.status >= 500 && attempt < MAX_RETRIES) {
           await res.body?.cancel();
@@ -150,7 +176,7 @@ export class ConverterHttpClient {
         }
         if (!res.ok) {
           await res.body?.cancel();
-          return { ok: false, status: res.status, text: "", url };
+          return { ok: false, status: res.status, text: "", url: currentUrl };
         }
         const reader = res.body?.getReader();
         let text = "";
@@ -171,7 +197,7 @@ export class ConverterHttpClient {
         } else {
           text = (await res.text()).slice(0, MAX_BODY_BYTES);
         }
-        return { ok: true, status: res.status, text, url };
+        return { ok: true, status: res.status, text, url: currentUrl };
       } catch (err) {
         lastErr = err;
         if (attempt >= MAX_RETRIES) break;

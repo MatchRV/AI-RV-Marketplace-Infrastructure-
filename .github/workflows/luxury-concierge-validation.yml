@@ -54,7 +54,7 @@ jobs:
         env:
           DISABLE_DB: "1"
           NODE_ENV: test
-        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts test/luxury-eligibility.test.ts test/loki-adapter.test.ts
+        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts test/luxury-eligibility.test.ts test/loki-adapter.test.ts test/luxury-converters.test.ts
       - name: Storefront unit tests
         run: pnpm --filter @workspace/rv-marketplace test
       - name: Isolated fictional inventory smoke

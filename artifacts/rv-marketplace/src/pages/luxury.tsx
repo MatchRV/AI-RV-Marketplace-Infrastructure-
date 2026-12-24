@@ -32,6 +32,7 @@ const LUXURY_BRAND_CHOICES = [
   "Liberty Coach",
   "Millennium Luxury Coaches",
   "Featherlite Coaches",
+  "Emerald Luxury Coaches",
   "LOKI Coach",
   "Country Coach",
   "Monaco",
@@ -200,10 +201,11 @@ interface BrandCardSummary {
 interface LuxuryCatalogSummaryPayload {
   total: number;
   flagshipTotal: number;
+  prevostTotal?: number;
   completeGalleryTotal: number;
   duplicatesCollapsed: number;
   brands: BrandCardSummary[];
-  converters: Array<{ make: string; total: number }>;
+  converters: Array<{ make: string; total: number; photo?: string; photos?: string[]; title?: string }>;
   slideCounts: Record<string, number>;
   hero: { photo: string; photos: string[]; title: string } | null;
   snapshotVersion: string;
@@ -375,6 +377,7 @@ export function Luxury() {
           </a>
           <nav aria-label="Luxury navigation" className="flex flex-wrap gap-4 sm:gap-6 text-sm items-center">
             <a href="#luxury-explorer" className="hover:text-[#D9BD86]">Inventory</a>
+            {!isNewmar && <a href="#prevost-conversions" className="hover:text-[#D9BD86]">Prevost Conversions</a>}
             {!isNewmar && <a href="#collections" className="hover:text-[#D9BD86]">Collections</a>}
             {!isNewmar && <a href={luxuryServiceLink("/loki")} className="hover:text-[#D9BD86]">LOKI Coach</a>}
             {!isNewmar && <a href="#concierge-agent" className="hover:text-[#D9BD86]">Concierge</a>}
@@ -417,9 +420,20 @@ export function Luxury() {
                   Explore inventory <ArrowRight size={18} />
                 </a>
                 {!isNewmar ? (
-                  <a href={luxuryServiceLink("/loki")} className="inline-flex items-center border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10">
-                    LOKI Coach collection
-                  </a>
+                  <>
+                    <a
+                      href={luxuryServiceLink(`${basePath}?chassis=Prevost#luxury-explorer`)}
+                      className="inline-flex items-center gap-2 border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10"
+                    >
+                      Prevost Conversions
+                      {typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0 ? (
+                        <span className="text-xs font-semibold text-[#D9BD86]">({luxurySummary.prevostTotal})</span>
+                      ) : null}
+                    </a>
+                    <a href={luxuryServiceLink("/loki")} className="inline-flex items-center border border-white/25 rounded-md px-5 py-3.5 font-semibold text-[#E7D6B5] hover:bg-white/10">
+                      LOKI Coach
+                    </a>
+                  </>
                 ) : (
                   <a href="#wanted" className="inline-flex items-center border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10">
                     Personal coach search
@@ -611,6 +625,108 @@ export function Luxury() {
           )}
         </section>
 
+        {!isNewmar && (
+          <section
+            id="prevost-conversions"
+            aria-labelledby="prevost-conversions-heading"
+            className="max-w-7xl mx-auto px-5 lg:px-10 pb-14 sm:pb-20"
+          >
+            <div className="mb-8 flex flex-wrap justify-between items-end gap-4">
+              <div>
+                <p className="uppercase tracking-[.22em] text-[#D9BD86] text-xs font-semibold mb-3">
+                  Prevost chassis · Custom coachbuilders
+                </p>
+                <h2 id="prevost-conversions-heading" className="font-serif tracking-tight text-4xl sm:text-5xl">
+                  The Prevost conversions
+                </h2>
+                <p className="mt-3 text-[#BDB6A8] max-w-3xl leading-relaxed">
+                  Prevost supplies the underlying coach shell; the conversion builder finishes the living space and systems. Explore verified completed conversions from{" "}
+                  <a href="https://prevostcar.com/motorhome/converter-partners" className="underline text-[#E7D6B5] underline-offset-4">
+                    Prevost’s converter builders
+                  </a>
+                  . MatchRV is independent and not affiliated with these builders.
+                </p>
+              </div>
+              <a
+                href={luxuryServiceLink(`${basePath}?chassis=Prevost#luxury-explorer`)}
+                className="font-semibold inline-flex gap-2 items-center text-[#D9BD86] hover:text-[#E8D1A5]"
+              >
+                {typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0
+                  ? `Shop all ${luxurySummary.prevostTotal.toLocaleString("en-US")} Prevost conversions`
+                  : "Browse Prevost conversions"}{" "}
+                <ArrowRight size={17} />
+              </a>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {CONVERTERS.map((item) => {
+                const live = luxurySummary?.converters?.find((c) => c.make === item.make);
+                const liveCount = live?.total ?? 0;
+                const photoCandidates = live?.photos?.length ? live.photos : live?.photo ? [live.photo] : [];
+                return (
+                  <article key={item.make} className="bg-[#141413] border border-[#2C2822] overflow-hidden rounded-lg flex flex-col">
+                    {photoCandidates.length > 0 ? (
+                      <FallbackImage
+                        candidates={photoCandidates}
+                        alt={live?.title || `${item.make} Prevost conversion`}
+                        className="w-full h-56 object-cover"
+                      />
+                    ) : null}
+                    <div className="p-6 flex flex-col flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-serif text-2xl sm:text-3xl text-[#F8F5ED]">{item.make}</h3>
+                        {liveCount > 0 ? (
+                          <span
+                            className="text-xs font-semibold uppercase tracking-wider text-[#D9BD86]"
+                            data-testid={`converter-count-${item.make.toLowerCase().replace(/\s+/g, "-")}`}
+                          >
+                            {liveCount} verified
+                          </span>
+                        ) : (
+                          <span className="text-xs uppercase tracking-wider text-[#8E877A]">
+                            Personal search
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-3 text-sm text-[#BDB6A8] leading-relaxed flex-1">{item.copy}</p>
+                      {item.make === "LOKI Coach" && (
+                        <div className="flex gap-2 flex-wrap mt-4">
+                          {[
+                            ["Double slide", "/loki?slides=2"],
+                            ["Triple slide", "/loki?slides=3"],
+                            ["Quad slide", "/loki?slides=4"],
+                          ].map(([label, href]) => (
+                            <a key={label} href={luxuryServiceLink(href)} className="px-3 py-1.5 text-xs font-semibold rounded border border-[#D9BD86]/35 text-[#E7D6B5] hover:bg-white/10">
+                              {label}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-5 flex flex-wrap gap-4 items-center">
+                        {item.href ? (
+                          <a href={luxuryServiceLink(item.href)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
+                            {liveCount > 0 ? `Shop ${liveCount} LOKI builds` : "View LOKI Coach collection"} <ArrowRight size={16} />
+                          </a>
+                        ) : liveCount > 0 ? (
+                          <a href={inventoryLink(item.make)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
+                            Shop {item.make} <ArrowRight size={16} />
+                          </a>
+                        ) : (
+                          <a href="#wanted" onClick={() => requestSearch(item.make)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
+                            Request a search <ArrowRight size={16} />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="mt-5 text-xs text-[#BDB6A8]">
+              Bare bus shells, commercial passenger buses, LOKI Expedition/Basecamp trucks, and Featherlite trailers/stackers are strictly excluded from Luxury.
+            </p>
+          </section>
+        )}
+
         <ShopExplorer
           basePath={basePath}
           defaultView="grid"
@@ -693,49 +809,6 @@ export function Luxury() {
                     </a>
                   </article>
                 ))}
-              </div>
-              <div className="mt-20">
-                <h2 className="font-serif tracking-tight text-4xl sm:text-5xl">The Prevost conversions</h2>
-                <p className="mt-4 max-w-3xl leading-relaxed text-[#D4D0C8]">
-                  Prevost supplies the underlying platform; the converter completes the living space and systems. Explore the builders listed in{" "}
-                  <a href="https://prevostcar.com/motorhome/converter-partners" className="underline text-[#E7D6B5] underline-offset-4">
-                    Prevost’s converter directory
-                  </a>
-                  , or specify an older conversion. MatchRV is not affiliated with these builders.
-                </p>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/15 border border-white/15 mt-9">
-                  {CONVERTERS.map((item) => (
-                    <article key={item.make} className="bg-[#0D0D0C] p-7 flex flex-col">
-                      <h3 className="font-serif text-3xl">{item.make}</h3>
-                      <p className="mt-3 text-[#D4D0C8] leading-relaxed flex-1">{item.copy}</p>
-                      {item.make === "LOKI Coach" && (
-                        <div className="flex gap-2 flex-wrap mt-5">
-                          {[
-                            ["Double slide", "/loki?slides=2"],
-                            ["Triple slide", "/loki?slides=3"],
-                            ["Quad slide", "/loki?slides=4"],
-                          ].map(([label, href]) => (
-                            <a key={label} href={luxuryServiceLink(href)} className="px-3 py-2 text-sm border border-[#D9BD86]/40 text-[#E7D6B5] hover:bg-white/10">
-                              {label}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                      {item.href ? (
-                        <a href={luxuryServiceLink(item.href)} className="mt-6 font-semibold text-[#D9BD86] inline-flex items-center gap-2">
-                          View LOKI Coach collection <ArrowRight size={17} />
-                        </a>
-                      ) : (
-                        <a href="#wanted" onClick={() => requestSearch(item.make)} className="mt-6 font-semibold text-[#D9BD86] inline-flex items-center gap-2">
-                          Request a search <ArrowRight size={17} />
-                        </a>
-                      )}
-                    </article>
-                  ))}
-                </div>
-                <p className="mt-6 text-sm text-[#BDB6A8]">
-                  LOKI Expedition and Basecamp truck campers are not Prevost motorcoach conversions and are excluded from Luxury.
-                </p>
               </div>
             </div>
           </section>

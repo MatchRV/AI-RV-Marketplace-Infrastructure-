@@ -47,6 +47,7 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
       lengthMaxFt: 32,
       sleepsMin: 6,
       slides: null,
+      chassis: "",
       place: "",
       zip: "78701",
       radiusMiles: 100,
@@ -61,6 +62,12 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
     expect(serializeShopSearch(parsed, "grid")).toBe(qs);
     // Default view on /discover is "swipe", so view=swipe is omitted cleanly there
     expect(serializeShopSearch(parsed, "swipe")).not.toContain("view=swipe");
+
+    const prevost = parseShopSearch("?chassis=Prevost&slides=4", "grid", { luxuryMode: true });
+    expect(prevost.chassis).toBe("Prevost");
+    expect(prevost.slides).toBe(4);
+    expect(serializeShopSearch(prevost, "grid")).toBe("?slides=4&chassis=Prevost");
+    expect(catalogQueryString(prevost, 0, 24, { luxuryMode: true })).toContain("chassis=Prevost");
   });
 
   it("keeps grid and swipe scroll positions independent per filter signature", () => {

@@ -84,6 +84,10 @@ export interface ShopExplorerProps {
   brandScopeLabel?: string;
   seriesOptions?: string[];
   hideTypeFilter?: boolean;
+  /** Enforce strict Luxury eligibility mode, $10M ceiling, POR display, and broken-photo reporting. */
+  luxuryMode?: boolean;
+  /** Show slide-count selector (double, triple, quad). */
+  slideFilter?: boolean;
 }
 
 const RV_TYPE_OPTIONS = Object.entries(RV_TYPE_LABELS) as Array<[RvType, string]>;
@@ -169,6 +173,8 @@ export function ShopExplorer({
   brandScopeLabel = "Both brands",
   seriesOptions,
   hideTypeFilter = false,
+  luxuryMode = false,
+  slideFilter = false,
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
   const search = useSafeSearch();
@@ -206,9 +212,12 @@ export function ShopExplorer({
   };
 
   const filters = useMemo(() => {
-    const parsed = parseShopSearch(search, defaultView);
-    return lockedMake ? { ...parsed, make: brandChoices?.includes(parsed.make) ? parsed.make : lockedMake } : parsed;
-  }, [search, defaultView, lockedMake, brandChoices]);
+    const parsed = parseShopSearch(search, defaultView, { luxuryMode });
+    if (lockedMake) {
+      return { ...parsed, make: brandChoices?.includes(parsed.make) ? parsed.make : lockedMake };
+    }
+    return parsed;
+  }, [search, defaultView, lockedMake, brandChoices, luxuryMode]);
   const sig = useMemo(() => filterSignature(filters), [filters]);
   const explorerRef = useRef<HTMLElement | null>(null);
 
@@ -238,6 +247,25 @@ export function ShopExplorer({
   const [gridData, setGridData] = useState<CatalogResponse | null>(null);
   const [gridLoading, setGridLoading] = useState(false);
   const [gridError, setGridError] = useState<string | null>(null);
+  const [photoIdxById, setPhotoIdxById] = useState<Record<string, number>>({});
+  const [brokenCardIds, setBrokenCardIds] = useState<Record<string, true>>({});
+
+  useEffect(() => {
+    setPhotoIdxById({});
+    setBrokenCardIds({});
+  }, [gridData]);
+
+  const reportLuxuryPhotoFailure = useCallback(
+    (unitId: string, photoUrl: string) => {
+      if (!luxuryMode || !unitId || !photoUrl) return;
+      void fetch(`${BASE}api/luxury/photo-failure`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unitId, photoUrl }),
+      }).catch(() => {});
+    },
+    [luxuryMode],
+  );
 
   // Swipe deck state (backed by the exact same GET /api/swipe/catalog source)
   const [deck, setDeck] = useState<DeckState | null>(null);
@@ -301,7 +329,7 @@ export function ShopExplorer({
     if (typeof window === "undefined" || filters.view !== "grid") return;
     let cancelled = false;
     const offset = (filters.page - 1) * SHOP_PAGE_SIZE;
-    const qs = catalogQueryString(filters, offset, SHOP_PAGE_SIZE);
+    const qs = catalogQueryString(filters, offset, SHOP_PAGE_SIZE, { luxuryMode });
     setGridLoading(true);
     setGridError(null);
 
@@ -325,7 +353,7 @@ export function ShopExplorer({
     return () => {
       cancelled = true;
     };
-  }, [filters, sig]);
+  }, [filters, sig, luxuryMode]);
 
   // Restore saved scroll position after the active view's content has committed to the DOM
   useEffect(() => {
@@ -355,7 +383,7 @@ export function ShopExplorer({
     const savedCursor = loadSwipeCursor(basePath, sig);
     const initialLimit = Math.min(60, Math.max(SWIPE_BATCH_SIZE, savedCursor?.catalogOffset ?? SWIPE_BATCH_SIZE));
     const initialOffset = savedCursor && savedCursor.catalogOffset > 60 ? Math.max(0, savedCursor.catalogOffset - 60) : 0;
-    const qs = catalogQueryString(filters, initialOffset, initialLimit);
+    const qs = catalogQueryString(filters, initialOffset, initialLimit, { luxuryMode });
 
     setSwipeLoading(true);
     setSwipeError(null);
@@ -388,7 +416,7 @@ export function ShopExplorer({
     return () => {
       cancelled = true;
     };
-  }, [basePath, deck, deckSig, filters, sig]);
+  }, [basePath, deck, deckSig, filters, sig, luxuryMode]);
 
   // Persist swipe cursor to personal sessionStorage whenever deck advances
   useEffect(() => {
@@ -445,7 +473,7 @@ export function ShopExplorer({
       let nextHasMore = swipeHasMore;
 
       if (unseenInPool < DECK_LIMIT && swipeHasMore) {
-        const qs = catalogQueryString(filters, swipeOffset, SWIPE_BATCH_SIZE);
+        const qs = catalogQueryString(filters, swipeOffset, SWIPE_BATCH_SIZE, { luxuryMode });
         const res = await fetch(`${BASE}api/swipe/catalog?${qs}`);
         const data = (await res.json().catch(() => ({}))) as CatalogResponse & { guidance?: string };
         if (!res.ok) throw new Error(data.guidance ?? "Could not load more RVs.");
@@ -485,12 +513,14 @@ export function ShopExplorer({
     e.preventDefault();
     const rawPlace = placeDraft.trim();
     const isZip = /^\d{5}$/.test(rawPlace);
-    const minP = parseOptionalInt(priceMinDraft, 1000, 2_000_000);
-    const maxP = parseOptionalInt(priceMaxDraft, 1000, 2_000_000);
+    const maxPrice = luxuryMode ? 10_000_000 : 2_000_000;
+    const minYearBound = luxuryMode ? 1980 : 1981;
+    const minP = parseOptionalInt(priceMinDraft, 1000, maxPrice);
+    const maxP = parseOptionalInt(priceMaxDraft, 1000, maxPrice);
     const minL = parseOptionalInt(lengthMinDraft, 8, 60);
     const maxL = parseOptionalInt(lengthMaxDraft, 8, 60);
-    const minY = parseOptionalInt(yearMinDraft, 1981, 2035);
-    const maxY = parseOptionalInt(yearMaxDraft, 1981, 2035);
+    const minY = parseOptionalInt(yearMinDraft, minYearBound, 2035);
+    const maxY = parseOptionalInt(yearMaxDraft, minYearBound, 2035);
 
     const next: ShopFilters = {
       ...filters,
@@ -542,10 +572,16 @@ export function ShopExplorer({
     }
   };
 
-  const totalCount = filters.view === "grid" ? (gridData?.total ?? 0) : swipeTotal;
-  const totalPages = Math.max(1, Math.ceil((gridData?.total ?? 0) / SHOP_PAGE_SIZE));
-  const startRow = gridData && gridData.items.length > 0 ? gridData.offset + 1 : 0;
-  const endRow = gridData ? gridData.offset + gridData.items.length : 0;
+  const visibleGridItems = useMemo(
+    () => (gridData?.items ?? []).filter((c) => !brokenCardIds[c.id]),
+    [gridData, brokenCardIds],
+  );
+  const hiddenCount = (gridData?.items.length ?? 0) - visibleGridItems.length;
+  const adjustedTotal = Math.max(0, (gridData?.total ?? 0) - hiddenCount);
+  const totalCount = filters.view === "grid" ? adjustedTotal : swipeTotal;
+  const totalPages = Math.max(1, Math.ceil(adjustedTotal / SHOP_PAGE_SIZE));
+  const startRow = gridData && visibleGridItems.length > 0 ? gridData.offset + 1 : 0;
+  const endRow = gridData && visibleGridItems.length > 0 ? gridData.offset + visibleGridItems.length : 0;
   const unseenRemaining =
     deck != null
       ? deck.pool.filter((c) => !deck.shown.some((s) => s.id === c.id)).length > 0 || swipeHasMore
@@ -620,8 +656,19 @@ export function ShopExplorer({
               <div>
                 <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
                 <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
-                  <option value={lockedMake}>{brandScopeLabel}</option>
-                  {brandChoices.map(name => <option key={name} value={name}>{name === "Tiffin,Newmar" ? "Tiffin & Newmar" : name}</option>)}
+                  <option value={lockedMake ?? ""}>{brandScopeLabel}</option>
+                  {brandChoices.map(name => <option key={name} value={name}>{name === "Tiffin,Newmar" ? "Tiffin & Newmar" : name === "Tiffin,Newmar,Foretravel" ? "Tiffin, Newmar & Foretravel" : name}</option>)}
+                </select>
+              </div>
+            )}
+            {slideFilter && (
+              <div>
+                <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
+                <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                  <option value="">Any slides</option>
+                  <option value="2">Double slide (2)</option>
+                  <option value="3">Triple slide (3)</option>
+                  <option value="4">Quad slide (4)</option>
                 </select>
               </div>
             )}
@@ -953,7 +1000,7 @@ export function ShopExplorer({
               </div>
             )}
 
-            {gridData && gridData.items.length === 0 && !gridLoading && (
+            {gridData && visibleGridItems.length === 0 && !gridLoading && (
               <div className="rounded-2xl bg-[#07131D] border border-white/10 p-10 text-center">
                 <p className="font-app-display font-bold text-xl text-[#EAF2F5]">
                   No eligible RVs match these filters. {(lockedMake==="Tiffin" || lockedMake==="Newmar" || brandChoices) && <a className="underline text-[#8FF5EA]" href="#wanted">Ask MatchRV to find one</a>}
@@ -973,7 +1020,7 @@ export function ShopExplorer({
               </div>
             )}
 
-            {gridData && gridData.items.length > 0 && (
+            {gridData && visibleGridItems.length > 0 && (
               <>
                 <ul
                   data-testid="shop-grid-list"
@@ -981,9 +1028,20 @@ export function ShopExplorer({
                     gridLoading ? "opacity-60" : "opacity-100"
                   }`}
                 >
-                  {gridData.items.map((card) => {
+                  {visibleGridItems.map((card) => {
                     const title = cardTitle(card);
                     const listingHref = `/listing/${encodeURI(publicListingId(card.id))}`;
+                    const candidates = card.photos?.length ? card.photos : [card.photo];
+                    const photoIdx = photoIdxById[card.id] ?? 0;
+                    const activeSrc = candidates[photoIdx] ?? card.photo;
+                    const handlePhotoFail = () => {
+                      reportLuxuryPhotoFailure(card.id, activeSrc);
+                      if (photoIdx + 1 < candidates.length) {
+                        setPhotoIdxById((prev) => ({ ...prev, [card.id]: photoIdx + 1 }));
+                      } else {
+                        setBrokenCardIds((prev) => ({ ...prev, [card.id]: true }));
+                      }
+                    };
                     return (
                       <li
                         key={card.id}
@@ -998,14 +1056,24 @@ export function ShopExplorer({
                         >
                           <div className="relative w-full bg-[#0A1A27]" style={{ aspectRatio: "4 / 3" }}>
                             <img
-                              src={card.photo}
+                              src={activeSrc}
                               alt={title}
                               loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={handlePhotoFail}
+                              onLoad={(e) => {
+                                if (luxuryMode && e.currentTarget.naturalWidth < 2) handlePhotoFail();
+                              }}
                               className="w-full h-full object-cover"
                             />
                             {card.condition && (
                               <span className="absolute top-3 left-3 rounded-full bg-[#040B12]/80 border border-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#EAF2F5]">
                                 {card.condition === "new" ? "New" : "Used"}
+                              </span>
+                            )}
+                            {(card.conversionBuilder || card.chassisPlatform) && (
+                              <span className="absolute bottom-3 left-3 rounded-full bg-[#040B12]/85 border border-[#D9BD86]/40 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#E7D6B5]">
+                                {[card.conversionBuilder, card.chassisPlatform].filter(Boolean).join(" · ")}
                               </span>
                             )}
                           </div>
@@ -1014,7 +1082,7 @@ export function ShopExplorer({
                               {title}
                             </h3>
                             <p className="font-app-mono font-extrabold text-xl text-[#2DE2D2] mt-1.5">
-                              {formatPrice(card.priceUsd)}
+                              {formatPrice(card.priceUsd, card.priceOnRequest)}
                             </p>
                             <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Known facts">
                               {cardFacts(card).map((fact) => (
@@ -1134,7 +1202,15 @@ export function ShopExplorer({
                   card={deck.current}
                   onSwipe={handleSwipe}
                   onDetails={() => handleOpenDetailSheet(deck.current!)}
-                  onPhotoError={() => setDeck(skipBroken(deck))}
+                  onPhotoCandidateError={
+                    luxuryMode
+                      ? (url) => reportLuxuryPhotoFailure(deck.current!.id, url)
+                      : undefined
+                  }
+                  onPhotoError={() => {
+                    setDeck(skipBroken(deck));
+                    setSwipeTotal((n) => Math.max(0, n - 1));
+                  }}
                 />
 
                 <div className="mt-4 flex items-center justify-between text-xs text-[#A3B5C1] px-1">
@@ -1192,10 +1268,10 @@ export function ShopExplorer({
                           onClick={() => handleOpenDetailSheet(c)}
                           className="w-full flex gap-3 text-left rounded-2xl bg-[#0A1A27] border border-white/10 p-2.5 hover:border-[#2DE2D2]/60"
                         >
-                          <img src={c.photo} alt={cardTitle(c)} className="w-24 h-16 rounded-xl object-cover shrink-0" />
+                          <img src={c.photo} alt={cardTitle(c)} referrerPolicy="no-referrer" className="w-24 h-16 rounded-xl object-cover shrink-0" />
                           <span className="flex flex-col justify-center min-w-0">
                             <span className="font-bold text-sm text-[#EAF2F5] truncate">{cardTitle(c)}</span>
-                            <span className="font-app-mono text-sm font-bold text-[#2DE2D2]">{formatPrice(c.priceUsd)}</span>
+                            <span className="font-app-mono text-sm font-bold text-[#2DE2D2]">{formatPrice(c.priceUsd, c.priceOnRequest)}</span>
                             <span className="text-xs text-[#A3B5C1] truncate">{cardPlace(c)}</span>
                           </span>
                         </button>
@@ -1240,7 +1316,7 @@ export function ShopExplorer({
         )}
       </div>
 
-      {detail && <DetailSheet card={detail} onClose={() => setDetail(null)} />}
+      {detail && <DetailSheet card={detail} onClose={() => setDetail(null)} luxuryMode={luxuryMode} />}
     </section>
   );
 }

@@ -77,7 +77,7 @@ function ListingDetails({ d, unitId, priceUsd, onCheckAvailability }: { d: Detai
 }
 
 /** Detail view: reveals the dealer and lot next to the primary "Check availability" action (MatchRV's inquiry form). */
-export function DetailSheet({ card, onClose, initialForm = false }: { card: SwipeCard; onClose: () => void; initialForm?: boolean }) {
+export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = false }: { card: SwipeCard; onClose: () => void; initialForm?: boolean; luxuryMode?: boolean }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [showForm, setShowForm] = useState(initialForm);
@@ -114,12 +114,13 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
 
   useEffect(() => {
     let live = true;
-    fetch(`${BASE}api/swipe/units/${encodeURIComponent(card.id)}`)
+    const qs = luxuryMode ? "?luxury=1" : "";
+    fetch(`${BASE}api/swipe/units/${encodeURIComponent(card.id)}${qs}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: Detail) => { if (live) setDetail(d); })
       .catch(() => { if (live) setLoadError(true); });
     return () => { live = false; };
-  }, [card.id]);
+  }, [card.id, luxuryMode]);
 
   const dealerName = detail?.dealer.name ?? "the dealer";
   const openForm = () => { setShowForm(true); window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
@@ -144,13 +145,13 @@ export function DetailSheet({ card, onClose, initialForm = false }: { card: Swip
       <div className="mt-auto w-full max-w-md mx-auto bg-white rounded-t-3xl overflow-y-auto" style={{ maxHeight: "100%" }}>
         <div className="relative">
           <div className="flex overflow-x-auto snap-x snap-mandatory" style={{ aspectRatio: "16 / 10" }}>
-            {card.photos.map((p, i) => <img key={p} src={p} alt={`${title} photo ${i + 1}`} className="w-full h-full object-cover shrink-0 snap-center" />)}
+            {card.photos.map((p, i) => <img key={p} src={p} alt={`${title} photo ${i + 1}`} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} className="w-full h-full object-cover shrink-0 snap-center" />)}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 flex items-center justify-center shadow"><X size={20} color={NAVY} /></button>
         </div>
         <div className="p-5">
           <h2 className="text-xl font-extrabold leading-tight" style={{ color: NAVY }}>{title}</h2>
-          <p className="mt-1 text-2xl font-black" style={{ color: TEAL_DARK }}>{formatPrice(card.priceUsd)}</p>
+          <p className="mt-1 text-2xl font-black" style={{ color: TEAL_DARK }}>{formatPrice(card.priceUsd, card.priceOnRequest)}</p>
           <ul className="mt-3 flex flex-wrap gap-2">
             {cardFacts(card).map((f) => <li key={f} className="text-[0.8rem] font-semibold rounded-full px-3 py-1" style={{ background: "#F2F6FA", color: NAVY, border: `1px solid ${LINE}` }}>{f}</li>)}
           </ul>

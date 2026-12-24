@@ -147,7 +147,7 @@ it("protects an isolated HTTP queue, persists requests, and uses strict shared i
     expect((await fetch(url+"/ops/registry/"+enrollment.id+"/matches",ops)).status).toBe(404);
     expect((await post("/ops/registry/"+enrollment.id+"/verify",{confirmed:true},true)).status).toBe(200);
     expect((await fetch(url+"/ops/registry/"+enrollment.id+"/matches",ops)).status).toBe(200);
-    expect(queryEligibleCatalog).toHaveBeenCalledWith({makes:["Newmar"],models:["King Aire"],motorhomesOnly:true,priceMaxUsd:700000,limit:12});
+    expect(queryEligibleCatalog).toHaveBeenCalledWith({makes:["Newmar"],models:["King Aire"],luxuryOnly:true,priceMaxUsd:700000,limit:12});
     expect((await post("/registry/withdraw",{id:enrollment.id,code:enrollment.withdrawalCode})).status).toBe(200);
     expect((await fetch(url+"/ops/registry/"+enrollment.id+"/matches",ops)).status).toBe(404);
     const pub=await fetch(url+"/collection");expect(pub.headers.get("cache-control")).toBe("no-store");

@@ -40,12 +40,16 @@ async function run() {
       website: "https://" + domain, city: "Fixture City " + (dealer % 97), state: ["WA","OR","CA","TX","FL","AZ","CO","NV"][dealer % 8],
       lat: null, lng: null };
     u.provenance = { ...u.provenance, dealerDomain: domain, firstSeenAt: builtAt,
-      lastSeenAt: i % seed.units.length === 6 ? new Date(Date.parse(builtAt) - 90 * 864e5).toISOString() : builtAt,
+      lastSeenAt: seed.units[i % seed.units.length].stockNumber === "SYNTH-STALE" ? new Date(Date.parse(builtAt) - 90 * 864e5).toISOString() : builtAt,
       listingUrl: "https://" + domain + "/fictional/" + serial };
-    u.year = 2021 + (i % 5);
+    u.year = seed.units[i % seed.units.length].stockNumber === "SYNTH-BAD_ESSEX" ? 2027 : 2021 + (i % 5);
     u.model += " Variant " + (i % 301);
     u.title = u.year + " " + u.make + " " + u.model;
-    if (u.images.length) u.images = [0,1,2,3,4,5].map(n => "https://images.invalid/exterior/" + serial + "-" + n + ".jpg");
+    if (seed.units[i % seed.units.length].stockNumber === "SYNTH-TRANSIT_IMG") {
+      u.images = ["https://images.invalid/unit-in-transit_eutjhq.png"];
+    } else if (u.images.length) {
+      u.images = [0,1,2,3,4,5].map(n => "https://images.invalid/exterior/" + serial + "-" + n + ".jpg");
+    }
     u.description = "Fictional coach record " + serial + " — synthetic placeholder, not an advertised product.";
     const bytesWithoutPadding = Buffer.byteLength(JSON.stringify(u));
     u.description += " " + "x".repeat(Math.max(0, targetBytes - bytesWithoutPadding));

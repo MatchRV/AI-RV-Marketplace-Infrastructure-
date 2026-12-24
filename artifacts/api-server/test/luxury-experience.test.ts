@@ -10,8 +10,10 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(luxuryMakeScope("Tiffin,Newmar")).toEqual(["Tiffin", "Newmar"]);
     expect(luxuryMakeScope("Tiffin,Newmar,Foretravel")).toEqual(["Tiffin", "Newmar", "Foretravel"]);
     expect(isLuxuryCatalogBrand("Foretravel")).toBe(true);
-    expect(isLuxuryCatalogBrand("Newell")).toBe(false);
-    for (const make of ["Tiffin", "Newmar", "Foretravel", "Tiffin,Jayco", "Newmar,Tiffin", "Tiffin,Newmar,Prevost", "Tiffin,Newmar,Foretravel,Jayco", ""]) expect(luxuryMakeScope(make)).toBeUndefined();
+    expect(isLuxuryCatalogBrand("Newell")).toBe(true);
+    expect(isLuxuryCatalogBrand("Winnebago")).toBe(false);
+    expect(isLuxuryCatalogBrand("Jayco")).toBe(false);
+    for (const make of ["Tiffin", "Newmar", "Foretravel", "Tiffin,Jayco", "Tiffin,Newmar,Prevost", "Tiffin,Newmar,Foretravel,Jayco", ""]) expect(luxuryMakeScope(make)).toBeUndefined();
   });
   it("serves independent native canonical metadata and direct links", () => {
     const html = renderLuxuryPage(shell, "luxury");
@@ -33,7 +35,7 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(newmar).not.toContain("Marathon Coach");
     expect(newmar).toContain('href="/?make=Newmar"');
     expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
-    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", "https://luxury.matchrv.com/factory-order", "https://luxury.matchrv.com/private-collection", "https://luxury.matchrv.com/seller-application", "https://luxury.matchrv.com/luxury-registry"]);
+    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", "https://luxury.matchrv.com/factory-order", "https://luxury.matchrv.com/private-collection", "https://luxury.matchrv.com/seller-application", "https://luxury.matchrv.com/luxury-registry", "https://luxury.matchrv.com/loki"]);
     expect(coreUrlsFor("newmar")).toEqual(["https://newmar.matchrv.com/"]);
     expect(coreUrlsFor("consumer")).not.toContain("https://matchrv.com/luxury");
   });

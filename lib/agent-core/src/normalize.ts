@@ -231,8 +231,16 @@ export function normalizeRecord(
   const model = toStr(rec.model) ?? "";
 
   // Price: prefer an advertised sale price when it's a plausible discount.
-  const listPrice = inRange(toNum(rec.price), 1_000, 2_000_000);
-  const salePrice = inRange(toNum(rec.sale_price), 1_000, 2_000_000);
+  // Preserve the $2M plausibility cap for general RVs, while allowing verified
+  // luxury Class A motorcoach and Prevost-conversion brands up to $10M.
+  const isLuxuryMotorcoachCandidate =
+    rvType === "class_a" &&
+    /\b(prevost|newell|marathon|liberty\s+coach|millennium|millineum|featherlite|emerald|loki\s+coach|foretravel|newmar|tiffin|entegra|american\s+coach|country\s+coach|wanderlodge|monaco|beaver|royale\s+coach|angola\s+coach|parliament\s+coach|vantare)\b/i.test(
+      `${make} ${model} ${title}`,
+    );
+  const priceCeiling = isLuxuryMotorcoachCandidate ? 10_000_000 : 2_000_000;
+  const listPrice = inRange(toNum(rec.price), 1_000, priceCeiling);
+  const salePrice = inRange(toNum(rec.sale_price), 1_000, priceCeiling);
   const effective =
     salePrice !== null && (listPrice === null || salePrice <= listPrice) ? salePrice : listPrice;
   if (effective === null) return { reject: { key, reason: "missing_or_implausible_price" } };
@@ -310,7 +318,7 @@ export function normalizeRecord(
     status,
 
     priceUsd: fact(effective, "dealer_listing", "high", salePrice !== null && salePrice === effective && listPrice !== null && salePrice < listPrice ? `Dealer sale price (list ${Math.round(listPrice).toLocaleString()} USD).` : undefined),
-    msrpUsd: numFact(inRange(toNum(rec.msrp), 1_000, 2_000_000), "USD"),
+    msrpUsd: numFact(inRange(toNum(rec.msrp), 1_000, priceCeiling), "USD"),
     lengthFt: withTextFallback(inRange(toNum(rec.length), 8, 60), textSpecs.lengthFt),
     dryWeightLbs: withTextFallback(inRange(toNum(rec.dry_weight), 500, 40_000), textSpecs.dryWeightLbs),
     gvwrLbs: withTextFallback(inRange(toNum(rec.gvwr), 1_000, 60_000), textSpecs.gvwrLbs),

@@ -17,7 +17,7 @@ trap cleanup EXIT
 cd "$root"
 # Explicit allowlist. No repository inventory, logs, env files, .git, test
 # snapshots, data directories, or real dealer/spec/VIN registries are copied.
-mkdir -p "$work/artifacts/api-server/src/services" "$work/artifacts/api-server/src/lib" \
+mkdir -p "$work/artifacts/api-server/src/services/luxury-converters" "$work/artifacts/api-server/src/lib" \
   "$work/artifacts/api-server/test" "$work/lib/agent-core/src"
 cp package.json "$work/"
 cp artifacts/api-server/package.json artifacts/api-server/vitest.synthetic-luxury.config.ts "$work/artifacts/api-server/"
@@ -33,11 +33,14 @@ done
 for f in dealer-registry dealer-city-coords vin-sleeps manufacturer-spec-records; do
   printf 'export * from "../../../artifacts/api-server/test/synthetic-luxury-empty";\n' > "$work/lib/agent-core/src/$f.ts"
 done
-for f in agent-inventory mcp-inventory-quality screened-inventory search-ready swipe-deck; do
+for f in agent-inventory mcp-inventory-quality screened-inventory search-ready swipe-deck luxury-photo-validator data-dir-freeze; do
   cp "artifacts/api-server/src/services/$f.ts" "$work/artifacts/api-server/src/services/"
 done
+for f in store types; do
+  cp "artifacts/api-server/src/services/luxury-converters/$f.ts" "$work/artifacts/api-server/src/services/luxury-converters/"
+done
 printf 'export {};\n' > "$work/artifacts/api-server/src/services/zip-centroids.ts"
-for f in description-boilerplate luxury-scope home-inventory-summary site-host; do
+for f in description-boilerplate luxury-scope luxury-eligibility luxury-photos photo-look jpeg-decode png-decode home-inventory-summary site-host; do
   cp "artifacts/api-server/src/lib/$f.ts" "$work/artifacts/api-server/src/lib/"
 done
 for f in synthetic-luxury-empty.ts synthetic-luxury-fixture.ts synthetic-luxury.isolated.ts home-inventory-summary.test.ts; do

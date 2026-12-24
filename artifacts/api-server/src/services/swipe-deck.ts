@@ -13,6 +13,15 @@ import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto, usablePhotoUrl } from "./search-ready";
 import { isBoilerplateDescription } from "../lib/description-boilerplate";
+import {
+  deduplicateLuxuryUnits,
+  evaluateLuxuryEligibility,
+  luxuryEntryMatchesMake,
+  type LuxuryEligibilityDecision,
+  type LuxuryEvaluatedEntry,
+} from "../lib/luxury-eligibility";
+import { getCachedPhotoVerdicts, getFailedLuxuryPhotoUrls } from "./luxury-photo-validator";
+import { getVerifiedConverterUnits } from "./luxury-converters/store";
 
 export const DECK_POOL_SIZE = 60;
 export const DECK_PER_DEALER_CAP = 6;
@@ -50,9 +59,12 @@ export interface SwipeCard {
   model: string;
   rvType: RvType;
   priceUsd: number;
+  /** True when the verified converter listing does not publish an asking price. priceUsd is 0 in that case. */
+  priceOnRequest?: boolean;
   /** Present only when the dealer listing (or a sourced manufacturer spec) states it. */
   lengthFt?: number;
   sleeps?: number;
+  slideouts?: number;
   condition?: "new" | "used";
   distanceMiles?: number;
   city: string;
@@ -61,6 +73,14 @@ export interface SwipeCard {
   photos: string[];
   /** Opaque dealer key for spreading cards across dealers. Not reversible to a name. */
   dealerKey: string;
+  /** Luxury-only enrichment fields (omitted on regular marketplace cards). */
+  conversionBuilder?: string;
+  chassisPlatform?: string;
+  modelFamily?: string;
+  tier?: "flagship" | "luxury";
+  hasCompleteGallery?: boolean;
+  sourceAttribution?: string;
+  originalListingUrl?: string;
 }
 
 /** Asking price the dealer shows the shopper. MSRP lives in msrpUsd and is never used. */
@@ -126,8 +146,47 @@ export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: s
   };
   const len = knownSpec(u.lengthFt); if (len !== undefined) card.lengthFt = len;
   const sl = knownSpec(u.sleeps); if (sl !== undefined) card.sleeps = Math.round(sl);
+  const slides = knownSpec(u.slideouts); if (slides !== undefined) card.slideouts = Math.round(slides);
   if (u.condition === "new" || u.condition === "used") card.condition = u.condition;
   if (distanceMiles !== null && Number.isFinite(distanceMiles)) card.distanceMiles = Math.round(distanceMiles);
+  return card;
+}
+
+export function toLuxuryCard(
+  u: CanonicalUnit,
+  decision: LuxuryEligibilityDecision,
+  distanceMiles: number | null,
+): SwipeCard {
+  const lead = decision.photos.leadExterior ?? decision.photos.gallery[0];
+  const gallery = decision.photos.gallery.slice(0, 8);
+  const card: SwipeCard = {
+    id: u.id,
+    year: u.year,
+    make: decision.displayMake ?? displayMake(u) ?? u.make,
+    model: decision.displayModel ?? u.model.trim(),
+    rvType: u.rvType,
+    priceUsd: decision.isPriceOnRequest ? 0 : (publishedPrice(u) ?? 0),
+    ...(decision.isPriceOnRequest ? { priceOnRequest: true } : {}),
+    city: u.dealer.city,
+    state: u.dealer.state,
+    photo: lead,
+    photos: gallery.includes(lead) ? [lead, ...gallery.filter((p) => p !== lead)] : [lead, ...gallery],
+    dealerKey: dealerKey(u),
+    ...(decision.conversionBuilder ? { conversionBuilder: decision.conversionBuilder } : {}),
+    ...(decision.chassisPlatform ? { chassisPlatform: decision.chassisPlatform } : {}),
+    ...(decision.modelFamily ? { modelFamily: decision.modelFamily } : {}),
+    ...(decision.tier ? { tier: decision.tier } : {}),
+    hasCompleteGallery: decision.photos.hasCompleteGallery,
+  };
+  const len = knownSpec(u.lengthFt); if (len !== undefined) card.lengthFt = len;
+  const sl = knownSpec(u.sleeps); if (sl !== undefined) card.sleeps = Math.round(sl);
+  const slides = knownSpec(u.slideouts); if (slides !== undefined) card.slideouts = Math.round(slides);
+  if (u.condition === "new" || u.condition === "used") card.condition = u.condition;
+  if (distanceMiles !== null && Number.isFinite(distanceMiles)) card.distanceMiles = Math.round(distanceMiles);
+  if (u.provenance?.harvestMethod?.startsWith("luxury_converter_adapter:")) {
+    card.sourceAttribution = u.dealer.name;
+    if (u.provenance.listingUrl) card.originalListingUrl = u.provenance.listingUrl;
+  }
   return card;
 }
 
@@ -147,6 +206,10 @@ export interface DeckQuery {
   yearMin?: number;
   yearMax?: number;
   motorhomesOnly?: boolean;
+  luxuryOnly?: boolean;
+  slides?: number;
+  converter?: string;
+  chassis?: string;
 }
 
 export function deckConstraints(q: DeckQuery): Constraints {
@@ -340,10 +403,344 @@ function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: C
   return { rows: sortCatalogRows(matched, sort), appliedConstraints: constraints };
 }
 
+interface LuxuryCatalogRow {
+  entry: LuxuryEvaluatedEntry;
+  distanceMiles: number | null;
+  score: number;
+}
+
+const luxuryBaseCache = perSnapshot((inv) => {
+  const screened = getScreenedInventory(inv);
+  const nowMs = Date.parse(inv.snapshot.builtAt || "") || Date.now();
+  const nowYear = new Date(nowMs).getUTCFullYear();
+  const candidates: LuxuryEvaluatedEntry[] = [];
+  for (const unit of screened.units) {
+    const decision = evaluateLuxuryEligibility(unit, { nowYear, nowMs });
+    if (decision.eligible) candidates.push({ unit, decision });
+  }
+  const deduped = deduplicateLuxuryUnits(candidates);
+  return {
+    snapshotVersion: inv.snapshot.builtAt || "unknown",
+    nowYear,
+    entries: deduped.kept,
+    duplicateCount: deduped.duplicateCount,
+  };
+});
+
+/** Current strict Luxury catalog pool (base snapshot + active converter overlay - runtime failed photos). */
+export function getLuxuryCatalogPool() {
+  const base = luxuryBaseCache();
+  const converterUnits = getVerifiedConverterUnits();
+  const failedUrls = getFailedLuxuryPhotoUrls();
+  const verdicts = getCachedPhotoVerdicts();
+  const hasOverlay = converterUnits.length > 0;
+  const hasDynamicPhotos = failedUrls.size > 0 || verdicts.size > 0;
+
+  let entries: LuxuryEvaluatedEntry[];
+  let duplicateCount = base.duplicateCount;
+  if (!hasOverlay && !hasDynamicPhotos) {
+    entries = base.entries;
+  } else {
+    const combined: LuxuryEvaluatedEntry[] = [];
+    for (const e of base.entries) {
+      if (!hasDynamicPhotos) {
+        combined.push(e);
+        continue;
+      }
+      const decision = evaluateLuxuryEligibility(e.unit, {
+        failedPhotoUrls: failedUrls,
+        photoVerdicts: verdicts,
+        nowYear: base.nowYear,
+      });
+      if (decision.eligible) combined.push({ unit: e.unit, decision });
+    }
+    for (const cu of converterUnits) {
+      const decision = evaluateLuxuryEligibility(cu, {
+        failedPhotoUrls: failedUrls,
+        photoVerdicts: verdicts,
+        allowPriceOnRequest: true,
+        nowYear: Math.max(base.nowYear, new Date().getUTCFullYear()),
+      });
+      if (decision.eligible) combined.push({ unit: cu, decision });
+    }
+    const deduped = deduplicateLuxuryUnits(combined);
+    entries = deduped.kept;
+    duplicateCount = deduped.duplicateCount;
+  }
+  const byId = new Map<string, LuxuryEvaluatedEntry>(entries.map((e) => [e.unit.id, e]));
+  return {
+    snapshotVersion: base.snapshotVersion,
+    entries,
+    byId,
+    duplicateCount,
+  };
+}
+
+function matchesLuxuryFilters(entry: LuxuryEvaluatedEntry, q: CatalogQuery): boolean {
+  const u = entry.unit;
+  const d = entry.decision;
+  if (q.rvTypes?.length && !q.rvTypes.includes(u.rvType)) return false;
+  if (q.condition && u.condition !== q.condition) return false;
+  if (q.yearMin && u.year < q.yearMin) return false;
+  if (q.yearMax && u.year > q.yearMax) return false;
+  const p = publishedPrice(u);
+  if (q.priceMinUsd != null && (p == null || p < q.priceMinUsd)) return false;
+  if (q.priceMaxUsd != null && (p == null || p > q.priceMaxUsd)) return false;
+  const len = knownSpec(u.lengthFt);
+  if (q.lengthMinFt && (len == null || len < q.lengthMinFt)) return false;
+  if (q.lengthMaxFt && (len == null || len > q.lengthMaxFt)) return false;
+  const sl = knownSpec(u.sleeps);
+  if (q.sleepsMin && (sl == null || sl < q.sleepsMin)) return false;
+  if (q.slides != null && knownSpec(u.slideouts) !== q.slides) return false;
+  if (q.converter && (d.conversionBuilder ?? "").toLowerCase() !== q.converter.trim().toLowerCase()) return false;
+  if (q.chassis && !(d.chassisPlatform ?? "").toLowerCase().includes(q.chassis.trim().toLowerCase())) return false;
+  if (q.makes?.length && !q.makes.some((make) => luxuryEntryMatchesMake(d, make))) return false;
+  if (q.models?.length) {
+    const ok = q.models.some((model) => {
+      const mLower = model.trim().toLowerCase();
+      if ((d.modelFamily ?? "").toLowerCase() === mLower) return true;
+      if ((d.displayModel ?? "").toLowerCase().includes(mLower)) return true;
+      return modelMatches(u, model) === "pass";
+    });
+    if (!ok) return false;
+  }
+  if (q.search) {
+    const tokens = q.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (tokens.length > 0) {
+      const hay = [
+        String(u.year),
+        d.displayMake ?? "",
+        d.displayModel ?? "",
+        d.manufacturer ?? "",
+        d.conversionBuilder ?? "",
+        d.chassisPlatform ?? "",
+        d.modelFamily ?? "",
+        u.stockNumber ?? "",
+        u.title ?? "",
+        u.dealer.city ?? "",
+        u.dealer.state ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      for (const tok of tokens) if (!hay.includes(tok)) return false;
+    }
+  }
+  return true;
+}
+
+function sortLuxuryRows(rows: LuxuryCatalogRow[], sort: CatalogSort): LuxuryCatalogRow[] {
+  const out = rows.slice();
+  const cmpId = (a: LuxuryCatalogRow, b: LuxuryCatalogRow) => a.entry.unit.id.localeCompare(b.entry.unit.id);
+  const priceOf = (r: LuxuryCatalogRow) => publishedPrice(r.entry.unit) ?? 0;
+  const lenOf = (r: LuxuryCatalogRow) => knownSpec(r.entry.unit.lengthFt) ?? null;
+  const galleryOf = (r: LuxuryCatalogRow) => (r.entry.decision.photos.hasCompleteGallery ? 1 : 0);
+  const flagshipOf = (r: LuxuryCatalogRow) => (r.entry.decision.tier === "flagship" ? 1 : 0);
+
+  switch (sort) {
+    case "price_asc":
+      out.sort((a, b) => {
+        const pa = publishedPrice(a.entry.unit);
+        const pb = publishedPrice(b.entry.unit);
+        if (pa == null && pb == null) return cmpId(a, b);
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return pa - pb || cmpId(a, b);
+      });
+      break;
+    case "price_desc":
+      out.sort((a, b) => priceOf(b) - priceOf(a) || cmpId(a, b));
+      break;
+    case "newest":
+      out.sort((a, b) => b.entry.unit.year - a.entry.unit.year || galleryOf(b) - galleryOf(a) || priceOf(b) - priceOf(a) || cmpId(a, b));
+      break;
+    case "length_asc":
+      out.sort((a, b) => {
+        const la = lenOf(a), lb = lenOf(b);
+        if (la == null && lb == null) return cmpId(a, b);
+        if (la == null) return 1;
+        if (lb == null) return -1;
+        return la - lb || cmpId(a, b);
+      });
+      break;
+    case "length_desc":
+      out.sort((a, b) => {
+        const la = lenOf(a), lb = lenOf(b);
+        if (la == null && lb == null) return cmpId(a, b);
+        if (la == null) return 1;
+        if (lb == null) return -1;
+        return lb - la || cmpId(a, b);
+      });
+      break;
+    default:
+      // Complete-gallery flagships first — never surface cheapest/incomplete rows first on Luxury.
+      out.sort(
+        (a, b) =>
+          b.score - a.score ||
+          galleryOf(b) - galleryOf(a) ||
+          flagshipOf(b) - flagshipOf(a) ||
+          b.entry.unit.year - a.entry.unit.year ||
+          priceOf(b) - priceOf(a) ||
+          cmpId(a, b),
+      );
+      break;
+  }
+  return out;
+}
+
+function queryLuxuryCatalog(normalizedQ: CatalogQuery, opts: { corpus?: CanonicalUnit[] } = {}) {
+  const sort: CatalogSort = normalizedQ.sort && (CATALOG_SORTS as readonly string[]).includes(normalizedQ.sort) ? normalizedQ.sort : "best_match";
+  const limit = Math.max(1, Math.min(CATALOG_MAX_LIMIT, Number.isInteger(normalizedQ.limit) ? (normalizedQ.limit as number) : CATALOG_DEFAULT_LIMIT));
+  const offset = Math.max(0, Number.isInteger(normalizedQ.offset) ? (normalizedQ.offset as number) : 0);
+
+  let poolEntries: LuxuryEvaluatedEntry[];
+  let snapshotVersion: string;
+  if (opts.corpus) {
+    const failedUrls = getFailedLuxuryPhotoUrls();
+    const verdicts = getCachedPhotoVerdicts();
+    const evaluated: LuxuryEvaluatedEntry[] = [];
+    for (const unit of opts.corpus) {
+      const decision = evaluateLuxuryEligibility(unit, { failedPhotoUrls: failedUrls, photoVerdicts: verdicts });
+      if (decision.eligible) evaluated.push({ unit, decision });
+    }
+    poolEntries = deduplicateLuxuryUnits(evaluated).kept;
+    snapshotVersion = "custom";
+  } else {
+    const pool = getLuxuryCatalogPool();
+    poolEntries = pool.entries;
+    snapshotVersion = pool.snapshotVersion;
+  }
+
+  const place = (normalizedQ.place || normalizedQ.zip || "").trim();
+  let matched: LuxuryCatalogRow[];
+  if (place) {
+    const byId = new Map(poolEntries.map((e) => [e.unit.id, e]));
+    const locationConstraints: Constraints = {
+      sort: "best_match",
+      location: { place, radiusMiles: normalizedQ.radiusMiles || DEFAULT_DECK_RADIUS_MILES },
+    };
+    const outcome = runSearch(poolEntries.map((e) => e.unit), locationConstraints, null, { skipRadiusExpand: true });
+    matched = outcome.results
+      .filter((m) => m.hardStatus === "pass")
+      .map((m) => ({ entry: byId.get(m.unit.id)!, distanceMiles: m.distanceMiles, score: m.score }))
+      .filter((row) => row.entry && matchesLuxuryFilters(row.entry, normalizedQ));
+  } else {
+    matched = poolEntries
+      .filter((entry) => matchesLuxuryFilters(entry, normalizedQ))
+      .map((entry) => ({ entry, distanceMiles: null, score: 0 }));
+  }
+
+  const sorted = sortLuxuryRows(matched, sort);
+  const total = sorted.length;
+  const slice = sorted.slice(offset, offset + limit);
+  const items = slice.map((r) => toLuxuryCard(r.entry.unit, r.entry.decision, r.distanceMiles));
+  const hasMore = offset + items.length < total;
+  return {
+    items,
+    total,
+    offset,
+    limit,
+    hasMore,
+    nextOffset: hasMore ? offset + items.length : null,
+    snapshotVersion,
+  };
+}
+
+export interface LuxuryBrandSummary {
+  make: string;
+  total: number;
+  flagshipCount: number;
+  photo?: string;
+  photos?: string[];
+  title?: string;
+}
+
+export interface LuxuryCatalogSummary {
+  total: number;
+  flagshipTotal: number;
+  completeGalleryTotal: number;
+  duplicatesCollapsed: number;
+  brands: LuxuryBrandSummary[];
+  converters: Array<{ make: string; total: number }>;
+  slideCounts: Record<string, number>;
+  hero: { photo: string; photos: string[]; title: string } | null;
+  snapshotVersion: string;
+}
+
+/** Single-source Luxury catalog summary for homepage counts, hero, and collection cards. */
+export function luxuryCatalogSummary(): LuxuryCatalogSummary {
+  const pool = getLuxuryCatalogPool();
+  const brandMap = new Map<string, { entries: LuxuryEvaluatedEntry[]; flagshipCount: number }>();
+  const converterMap = new Map<string, number>();
+  const slideCounts: Record<string, number> = { "2": 0, "3": 0, "4": 0 };
+  let flagshipTotal = 0;
+  let completeGalleryTotal = 0;
+
+  for (const entry of pool.entries) {
+    const key = entry.decision.displayMake ?? entry.decision.manufacturer ?? "Unknown";
+    const row = brandMap.get(key) ?? { entries: [], flagshipCount: 0 };
+    row.entries.push(entry);
+    if (entry.decision.tier === "flagship") {
+      row.flagshipCount++;
+      flagshipTotal++;
+    }
+    if (entry.decision.photos.hasCompleteGallery) completeGalleryTotal++;
+    brandMap.set(key, row);
+
+    if (entry.decision.conversionBuilder) {
+      converterMap.set(
+        entry.decision.conversionBuilder,
+        (converterMap.get(entry.decision.conversionBuilder) ?? 0) + 1,
+      );
+    }
+    const sl = knownSpec(entry.unit.slideouts);
+    if (sl === 2 || sl === 3 || sl === 4) slideCounts[String(sl)] = (slideCounts[String(sl)] ?? 0) + 1;
+  }
+
+  const pickShowcase = (entries: LuxuryEvaluatedEntry[]) => {
+    const ranked = sortLuxuryRows(
+      entries.map((entry) => ({ entry, distanceMiles: null, score: 0 })),
+      "best_match",
+    );
+    const top = ranked[0]?.entry;
+    if (!top) return undefined;
+    const card = toLuxuryCard(top.unit, top.decision, null);
+    return { photo: card.photo, photos: card.photos, title: `${card.year} ${card.make} ${card.model}` };
+  };
+
+  const brands: LuxuryBrandSummary[] = [...brandMap.entries()]
+    .map(([make, info]) => {
+      const showcase = pickShowcase(info.entries);
+      return {
+        make,
+        total: info.entries.length,
+        flagshipCount: info.flagshipCount,
+        ...(showcase ? { photo: showcase.photo, photos: showcase.photos, title: showcase.title } : {}),
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make));
+
+  const heroCandidates = pool.entries.filter((e) => e.decision.tier === "flagship" && e.decision.photos.hasCompleteGallery);
+  const hero = pickShowcase(heroCandidates.length > 0 ? heroCandidates : pool.entries) ?? null;
+
+  return {
+    total: pool.entries.length,
+    flagshipTotal,
+    completeGalleryTotal,
+    duplicatesCollapsed: pool.duplicateCount,
+    brands,
+    converters: [...converterMap.entries()]
+      .map(([make, total]) => ({ make, total }))
+      .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make)),
+    slideCounts,
+    hero,
+    snapshotVersion: pool.snapshotVersion,
+  };
+}
+
 /**
  * Shared, deterministic, full-coverage paged catalog over deckEligible screened inventory.
- * Every eligible unit matching the filters appears exactly once across pages (zero duplicates,
- * zero skips) because ordering carries a total-order id tie-breaker.
+ * When `q.luxuryOnly` is true, routes strictly through the centralized Luxury eligibility
+ * and deduplication pool.
  */
 export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: CanonicalUnit[] } = {}) {
   const sort: CatalogSort = q.sort && (CATALOG_SORTS as readonly string[]).includes(q.sort) ? q.sort : "best_match";
@@ -351,6 +748,10 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
   const offset = Math.max(0, Number.isInteger(q.offset) ? (q.offset as number) : 0);
   const normalizedSearch = q.search?.trim() ? q.search.trim().slice(0, 120) : undefined;
   const normalizedQ: CatalogQuery = { ...q, sort, search: normalizedSearch };
+
+  if (normalizedQ.luxuryOnly) {
+    return queryLuxuryCatalog(normalizedQ, opts);
+  }
 
   let rows: CatalogRow[];
   let snapshotVersion: string;
@@ -511,7 +912,27 @@ export async function refineSwipeCards(cards: SwipeCard[]): Promise<SwipeCard[]>
   return Promise.all(cards.map((card) => refineSwipeCard(card)));
 }
 
-export function unitDetail(id: string, corpus = getScreenedInventory()): UnitDetail | null {
+export function unitDetail(
+  id: string,
+  corpus = getScreenedInventory(),
+  opts: { luxuryOnly?: boolean } = {},
+): UnitDetail | null {
+  if (opts.luxuryOnly) {
+    const entry = getLuxuryCatalogPool().byId.get(id);
+    if (!entry) return null;
+    const u = entry.unit;
+    const description = cleanDescriptionText(u.description);
+    return {
+      card: toLuxuryCard(u, entry.decision, null),
+      dealer: { name: u.dealer.name, city: u.dealer.city, state: u.dealer.state },
+      hasDealerPage: outboundTarget(u) !== null,
+      description,
+      descriptionShortened: !!description && /(\u2026|\.\.\.)$/.test(description),
+      features: cleanFeatures(u.features),
+      specs: specFacts(u),
+      video: dealerVideo(u),
+    };
+  }
   const u = corpus.byId.get(id);
   if (!u || !deckEligible(u)) return null;
   const description = cleanDescriptionText(u.description);

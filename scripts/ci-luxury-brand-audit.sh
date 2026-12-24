@@ -11,7 +11,7 @@ work="$(mktemp -d)"
 name="matchrv-brand-audit-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT
-mkdir -p "$work/artifacts/api-server/src/services" "$work/artifacts/api-server/src/lib" "$work/artifacts/api-server/test" "$work/lib/agent-core/data"
+mkdir -p "$work/artifacts/api-server/src/services/luxury-converters" "$work/artifacts/api-server/src/lib" "$work/artifacts/api-server/test" "$work/lib/agent-core/data"
 cp package.json "$work/"
 cp artifacts/api-server/package.json "$work/artifacts/api-server/"
 cp -a node_modules "$work/"
@@ -19,10 +19,15 @@ cp -a artifacts/api-server/node_modules "$work/artifacts/api-server/"
 cp lib/agent-core/package.json "$work/lib/agent-core/"
 cp -a lib/agent-core/src lib/agent-core/node_modules "$work/lib/agent-core/"
 cp lib/agent-core/data/inventory.snapshot.json.gz "$work/lib/agent-core/data/"
-for f in agent-inventory zip-centroids mcp-inventory-quality screened-inventory search-ready swipe-deck; do
+for f in agent-inventory zip-centroids mcp-inventory-quality screened-inventory search-ready swipe-deck luxury-photo-validator data-dir-freeze; do
   cp "artifacts/api-server/src/services/$f.ts" "$work/artifacts/api-server/src/services/"
 done
-cp artifacts/api-server/src/lib/description-boilerplate.ts "$work/artifacts/api-server/src/lib/"
+for f in store types; do
+  cp "artifacts/api-server/src/services/luxury-converters/$f.ts" "$work/artifacts/api-server/src/services/luxury-converters/"
+done
+for f in description-boilerplate luxury-scope luxury-eligibility luxury-photos photo-look jpeg-decode png-decode; do
+  cp "artifacts/api-server/src/lib/$f.ts" "$work/artifacts/api-server/src/lib/"
+done
 cp artifacts/api-server/test/luxury-brand-coverage-audit.ts "$work/artifacts/api-server/test/"
 test ! -e "$work/.git"
 test ! -e "$work/.env"

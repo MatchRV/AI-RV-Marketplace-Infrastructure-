@@ -43,6 +43,7 @@ export interface ShopFilters {
   series: string;
   yearMin: number | null;
   yearMax: number | null;
+  slides?: number | null;
 }
 
 export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters {
@@ -65,19 +66,20 @@ export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters 
     series: "",
     yearMin: null,
     yearMax: null,
+    slides: null,
   };
 }
 
 function parseYear(raw: string | null): number | null {
   if (!raw) return null;
   const n = Number(raw);
-  return Number.isInteger(n) && n >= 1981 && n <= 2035 ? n : null;
+  return Number.isInteger(n) && n >= 1980 && n <= 2035 ? n : null;
 }
 
-function parseMoney(raw: string | null): number | null {
+function parseMoney(raw: string | null, maxPrice = 2_000_000): number | null {
   if (!raw) return null;
   const n = Number(raw);
-  return Number.isInteger(n) && n >= 1000 && n <= 2_000_000 ? n : null;
+  return Number.isInteger(n) && n >= 1000 && n <= maxPrice ? n : null;
 }
 
 function parseFeet(raw: string | null): number | null {
@@ -90,6 +92,12 @@ function parseSleeps(raw: string | null): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
+}
+
+function parseSlides(raw: string | null): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : null;
 }
 
 function parseMiles(raw: string | null): number | null {
@@ -106,9 +114,14 @@ function parsePage(raw: string | null): number {
 }
 
 /** Parse URL search params into a clean ShopFilters state. Unknown or invalid values are ignored safely. */
-export function parseShopSearch(search: string, defaultView: ShopView = "grid"): ShopFilters {
+export function parseShopSearch(
+  search: string,
+  defaultView: ShopView = "grid",
+  opts: { luxuryMode?: boolean } = {},
+): ShopFilters {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const out = defaultShopFilters(defaultView);
+  const maxPrice = opts.luxuryMode ? 10_000_000 : 2_000_000;
 
   const view = params.get("view");
   if (view === "grid" || view === "swipe") out.view = view;
@@ -119,8 +132,8 @@ export function parseShopSearch(search: string, defaultView: ShopView = "grid"):
   const cond = (params.get("condition") ?? "").trim().toLowerCase();
   if (cond === "new" || cond === "used") out.condition = cond;
 
-  out.priceMinUsd = parseMoney(params.get("price_min") ?? params.get("minPrice"));
-  out.priceMaxUsd = parseMoney(params.get("price_max") ?? params.get("maxPrice"));
+  out.priceMinUsd = parseMoney(params.get("price_min") ?? params.get("minPrice"), maxPrice);
+  out.priceMaxUsd = parseMoney(params.get("price_max") ?? params.get("maxPrice"), maxPrice);
   if (out.priceMinUsd != null && out.priceMaxUsd != null && out.priceMinUsd > out.priceMaxUsd) {
     out.priceMinUsd = null;
     out.priceMaxUsd = null;
@@ -134,6 +147,7 @@ export function parseShopSearch(search: string, defaultView: ShopView = "grid"):
   }
 
   out.sleepsMin = parseSleeps(params.get("sleeps_min") ?? params.get("minSleeps"));
+  out.slides = parseSlides(params.get("slides"));
 
   const zip = (params.get("zip") ?? "").trim();
   if (/^\d{5}$/.test(zip)) out.zip = zip;
@@ -151,7 +165,7 @@ export function parseShopSearch(search: string, defaultView: ShopView = "grid"):
   const q = (params.get("q") ?? params.get("search") ?? "").trim().slice(0, 120);
   if (q) out.q = q;
 
-  const make = (params.get("make") ?? "").trim().slice(0, 60);
+  const make = (params.get("make") ?? "").trim().slice(0, 160);
   if (make) out.make = make;
 
   const series = (params.get("series") ?? params.get("model") ?? "").trim().slice(0, 60);
@@ -179,6 +193,7 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   if (state.lengthMinFt != null) p.set("length_min", String(state.lengthMinFt));
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
+  if (state.slides != null) p.set("slides", String(state.slides));
   if (state.zip) p.set("zip", state.zip);
   else if (state.place) p.set("place", state.place);
   if ((state.zip || state.place) && state.radiusMiles != null) {
@@ -186,7 +201,7 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   }
   if (state.sort !== "best_match") p.set("sort", state.sort);
   if (state.q.trim()) p.set("q", state.q.trim().slice(0, 120));
-  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 60));
+  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 160));
   if (state.series.trim()) p.set("series", state.series.trim().slice(0, 60));
   if (state.yearMin != null) p.set("year_min", String(state.yearMin));
   if (state.yearMax != null) p.set("year_max", String(state.yearMax));
@@ -196,8 +211,14 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
 }
 
 /** Build the public, anonymous query string for GET /api/swipe/catalog. Never includes personal state. */
-export function catalogQueryString(state: ShopFilters, offset: number, limit: number): string {
+export function catalogQueryString(
+  state: ShopFilters,
+  offset: number,
+  limit: number,
+  opts: { luxuryMode?: boolean } = {},
+): string {
   const p = new URLSearchParams();
+  if (opts.luxuryMode) p.set("luxury", "1");
   if (state.rvType) p.set("type", state.rvType);
   if (state.condition) p.set("condition", state.condition);
   if (state.priceMinUsd != null) p.set("price_min", String(state.priceMinUsd));
@@ -205,6 +226,7 @@ export function catalogQueryString(state: ShopFilters, offset: number, limit: nu
   if (state.lengthMinFt != null) p.set("length_min", String(state.lengthMinFt));
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
+  if (state.slides != null) p.set("slides", String(state.slides));
   if (state.zip) p.set("zip", state.zip);
   else if (state.place) p.set("place", state.place);
   if ((state.zip || state.place) && state.radiusMiles != null) {
@@ -212,7 +234,7 @@ export function catalogQueryString(state: ShopFilters, offset: number, limit: nu
   }
   if (state.sort !== "best_match") p.set("sort", state.sort);
   if (state.q.trim()) p.set("q", state.q.trim().slice(0, 120));
-  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 60));
+  if (state.make.trim()) p.set("make", state.make.trim().slice(0, 160));
   if (state.series.trim()) p.set("model", state.series.trim().slice(0, 60));
   if (state.yearMin != null) p.set("year_min", String(state.yearMin));
   if (state.yearMax != null) p.set("year_max", String(state.yearMax));
@@ -231,6 +253,7 @@ export function filterSignature(state: ShopFilters): string {
     state.lengthMinFt,
     state.lengthMaxFt,
     state.sleepsMin,
+    state.slides ?? null,
     state.zip || state.place.toLowerCase(),
     state.zip || state.place ? state.radiusMiles : null,
     state.sort,
@@ -251,6 +274,7 @@ export function hasActiveFilters(state: ShopFilters): boolean {
       state.lengthMinFt != null ||
       state.lengthMaxFt != null ||
       state.sleepsMin != null ||
+      state.slides != null ||
       state.zip ||
       state.place ||
       state.q.trim() ||

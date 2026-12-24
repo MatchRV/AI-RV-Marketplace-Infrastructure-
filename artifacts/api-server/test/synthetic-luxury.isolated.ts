@@ -43,9 +43,9 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
     const plain = Buffer.from(JSON.stringify(snapshot), "utf8");
     expect(parseSnapshotBuffer(plain)).toEqual(snapshot);
     const prepared = await prepareSnapshot({ path: missingPath, raw: gzipSync(plain) });
-    expect(prepared.version.units).toBe(12);
+    expect(prepared.version.units).toBe(snapshot.units.length);
     expect(prepared.version.dealers).toBe(2);
-    expect(prepared.index.byId.size).toBe(12);
+    expect(prepared.index.byId.size).toBe(snapshot.units.length);
     expect(currentSnapshotVersion()).toBeNull();
 
     await withCandidateInventory(prepared.index, () => {
@@ -80,17 +80,15 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
       expect(screened.quarantined.get(id("CHEAP"))?.join(" ")).toContain("[price_below_class_floor]");
       const keys = (result: ReturnType<typeof queryEligibleCatalog>) => result.items.map(card => card.id);
       const all = keys(queryEligibleCatalog({ sort: "price_asc" }));
-      // Controls must be present in the unscoped catalog, not vacuous exclusions.
-      expect(all).toContain(id("OTHER"));
-      expect(all).toContain(id("TOW"));
-      expect(all).toContain(id("MISLABEL"));
-      expect(all).toContain(id("F-TOW"));
-      expect(all).toContain(id("P"));
+      // General unscoped catalog must keep Class B, Super C, gas, Winnebago and towables intact.
+      for (const key of ["OTHER", "TOW", "MISLABEL", "F-TOW", "P", "CLASSB", "SUPERC", "GAS", "MARATHON"]) {
+        expect(all).toContain(id(key));
+      }
       for (const key of ["SOLD", "STALE", "CHEAP", "NOPHOTO"]) expect(all).not.toContain(id(key));
 
       const makes = luxuryMakeScope("Tiffin,Newmar");
       expect(makes).toEqual(["Tiffin", "Newmar"]);
-      const scope = { makes, motorhomesOnly: true, sort: "price_asc" as const };
+      const scope = { makes, luxuryOnly: true, sort: "price_asc" as const };
       const combined = queryEligibleCatalog(scope);
       expect(combined.total).toBe(2);
       expect(keys(combined)).toEqual([id("T"), id("N")]);
@@ -107,6 +105,13 @@ it("prepares fictional inventory without adopting it and enforces luxury catalog
       const second = queryEligibleCatalog({ ...scope, offset: 1, limit: 1 });
       expect(keys(second)).toEqual([id("N")]);
       expect(second.hasMore).toBe(false);
+
+      // Full strict Luxury pool admits verified Class A diesels + >$2M Marathon conversion, rejects all controls.
+      const luxuryAll = keys(queryEligibleCatalog({ luxuryOnly: true, sort: "price_asc" }));
+      for (const pos of ["T", "N", "F", "MARATHON"]) expect(luxuryAll).toContain(id(pos));
+      for (const neg of ["CLASSB", "SUPERC", "GAS", "P", "BAD_ESSEX", "TRANSIT_IMG", "OTHER", "TOW", "MISLABEL", "SOLD", "STALE", "CHEAP", "NOPHOTO"]) {
+        expect(luxuryAll).not.toContain(id(neg));
+      }
     });
     expect(currentSnapshotVersion()).toBeNull();
     expect(() => getInventory()).toThrow(/inventory snapshot not found at INVENTORY_SNAPSHOT_PATH/);

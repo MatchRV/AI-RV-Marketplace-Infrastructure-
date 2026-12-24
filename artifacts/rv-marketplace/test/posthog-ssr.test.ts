@@ -86,6 +86,7 @@ describe("posthog init guard", () => {
 
   it.each([
     ["luxury.matchrv.com","/factory-order"],
+    ["luxury.matchrv.com","/loki"],
     ["newmar.matchrv.com","/"],
     ["matchrv.com","/luxury-registry"],
   ])("disables replay, autocapture and exception payloads for %s%s", async (hostname,pathname) => {

@@ -8,6 +8,7 @@ import { CLERK_PROXY_PATH, clerkProxyMiddleware } from "./middlewares/clerkProxy
 import router from "./routes";
 import { matchRvMcpNodeHandler } from "./mcp";
 import { matchRvMcpV1NodeHandler } from "./mcp-v1";
+import { matchRvLuxuryMcpNodeHandler } from "./mcp-luxury";
 import { getMcpDocsHtml } from "./lib/mcp-docs";
 import opsLeadsPage from "./routes/ops-leads-page";
 import leadPages from "./routes/lead-pages";
@@ -18,7 +19,7 @@ import { getInventory } from "./services/agent-inventory";
 import { escapeHtml, injectListingIntoShell, isGoneListing } from "./lib/listing-seo";
 import { unitWithLeadPhotos } from "./lib/photo-look";
 import { unitMakeModel } from "@workspace/agent-core";
-import { isMotorhomeUnit } from "./services/swipe-deck";
+import { getLuxuryCatalogPool, isMotorhomeUnit } from "./services/swipe-deck";
 import { formatUpdated, homeFaq, homeJsonLd, renderFaqHtml } from "./lib/home-seo";
 import { appRoutePolicy, appUnitIdFromPath, renderAppRouteShell, renderAppUnitShell } from "./lib/app-shell-seo";
 import { decideListingRequest } from "./lib/listing-public-id";
@@ -26,7 +27,6 @@ import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import { renderLuxuryPage, renderLuxuryServicePage, LUXURY_SERVICE_PAGES } from "./lib/luxury-seo";
-import { isLuxuryCatalogBrand } from "./lib/luxury-scope";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -110,6 +110,8 @@ app.use(cors({
 app.all("/mcp", stampAnalyticsClientIp, matchRvMcpNodeHandler);
 // Keyed endpoint for third-party agents. A separate server: nothing here changes /mcp. 404 until AGENT_V1_ENABLED is set.
 app.all("/mcp/v1", matchRvMcpV1NodeHandler);
+// Dedicated Luxury Concierge MCP server (strictly isolated from frozen /mcp contract).
+app.all("/mcp/luxury", stampAnalyticsClientIp, matchRvLuxuryMcpNodeHandler);
 // Public MCP documentation (static, server-rendered HTML; no JS). Registered
 // before express.static and the SPA catch-all so crawlers get real content.
 app.get(["/mcp-docs", "/mcp-docs/"], async (_req: Request, res: Response) => {
@@ -831,9 +833,14 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       if (isTiffinHost(req) || luxury) {
         let brandedUnit = false;
         try {
-          const candidate = decision.unitId ? getInventory().byId.get(decision.unitId) : null;
-          const brand = candidate ? unitMakeModel(candidate).brand : null;
-          brandedUnit = Boolean(candidate && isMotorhomeUnit(candidate) && (luxury === "luxury" ? isLuxuryCatalogBrand(brand) : brand === (luxury === "newmar" ? "Newmar" : "Tiffin")));
+          if (luxury === "luxury") {
+            const targetId = decision.unitId ?? unitId;
+            brandedUnit = getLuxuryCatalogPool().byId.has(targetId);
+          } else {
+            const candidate = decision.unitId ? getInventory().byId.get(decision.unitId) : null;
+            const brand = candidate ? unitMakeModel(candidate).brand : null;
+            brandedUnit = Boolean(candidate && isMotorhomeUnit(candidate) && brand === (luxury === "newmar" ? "Newmar" : "Tiffin"));
+          }
         } catch (err) {
           console.warn("[tiffin] listing scope unavailable:", err);
         }
@@ -848,6 +855,13 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
           unit = getInventory().byId.get(decision.unitId) ?? null;
         } catch (err) {
           console.warn("[listing-seo] inventory unavailable:", err);
+        }
+      }
+      if (!unit && luxury === "luxury") {
+        try {
+          unit = getLuxuryCatalogPool().byId.get(decision.unitId ?? unitId)?.unit ?? null;
+        } catch {
+          /* ignore */
         }
       }
       const html = injectListingIntoShell(indexHtml, unit ? unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);

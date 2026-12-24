@@ -30,10 +30,23 @@ async function expect(path,status,options){
   if(r.status!==status)throw new Error(path.split("?")[0]+" HTTP "+r.status+" expected "+status);
   return r;
 }
-const test=(kind)=>({name:"TEST ONLY — DO NOT CONTACT",email:marker+"-"+kind+"@example.test",make:"Newmar",model:"King Aire",budget:700000,year:2016,region:"West",notes:marker,consent:true});
+const test=(kind)=>({
+  name:"TEST ONLY — DO NOT CONTACT",
+  email:marker+"-"+kind+"@example.test",
+  make:"Newmar",
+  model:"King Aire",
+  budget:700000,
+  year:2016,
+  region:"West",
+  notes:marker,
+  consent:true,
+  utm_source:"youtube",
+  utm_medium:"video",
+  utm_campaign:"luxury_andrew_steele",
+});
 let failed=false;
 try {
-  for(const path of ["/","/factory-order","/private-collection","/seller-application","/luxury-registry"]) await expect(path,200);
+  for(const path of ["/","/factory-order","/private-collection","/seller-application","/luxury-registry","/loki"]) await expect(path,200);
   await expect(base+"/ops/requests",401);
   await expect("/ops/leads-dashboard/luxury",401);
   const owner=await expect("/ops/leads-dashboard/luxury",200,{auth:true});
@@ -47,6 +60,9 @@ try {
     console.log("Recorded temporary "+kind+" test reference "+id);
     const got=await expect(base+"/ops/requests/"+id,200,{auth:true});
     assert(got.data?.item?.id===id && got.data.item.email===test(kind).email && got.data.item.kind===kind && typeof got.data.item.consentVersion==="string");
+    assert.equal(got.data.item.attribution?.source,"youtube");
+    assert.equal(got.data.item.attribution?.medium,"video");
+    assert.equal(got.data.item.attribution?.campaign,"luxury_andrew_steele");
     assert(!Object.hasOwn(got.data.item,"withdrawalHash"));
     assert.equal(got.data.item.ownerAlert,"suppressed");
     if(kind==="factory" && notifyOwner){
@@ -66,11 +82,17 @@ try {
       await expect(base+"/registry/withdraw",200,{method:"POST",body:{id,code:r.data.withdrawalCode}});
       const withdrawn=await expect(base+"/ops/requests/"+id,200,{auth:true});
       assert.equal(withdrawn.data.item.alertEligible,false);assert(withdrawn.data.item.withdrawnAt);
+      for(const pubPath of ["/",base+"/collection",base+"/catalog/summary"]){
+        const pub=await expect(pubPath,200);
+        for(const needle of [marker,test(kind).email,r.data.withdrawalCode]){
+          assert(!pub.raw.includes(needle),"Public endpoint leaked synthetic PII: "+pubPath);
+        }
+      }
     }
   }
   const dashboard=await expect("/ops/leads-dashboard/luxury",200,{auth:true});
   assert(ids.every(id=>dashboard.raw.includes(id)),"Owner queue missing a test reference");
-  console.log("PASS live HTTP writes, authenticated readback and owner queue; no public fake listing or registry activation.");
+  console.log("PASS live HTTP writes, attribution, authenticated readback, public non-leakage and owner queue; no public fake listing or registry activation.");
   console.log("Collection inquiry negative control only; no real listing used.");
 } catch(error){failed=true;console.error("FAIL "+String(error.message).slice(0,250));}
 finally{

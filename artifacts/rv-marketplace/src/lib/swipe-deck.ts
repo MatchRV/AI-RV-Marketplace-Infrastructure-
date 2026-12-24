@@ -14,8 +14,10 @@ export interface SwipeCard {
   model: string;
   rvType: RvType;
   priceUsd: number;
+  priceOnRequest?: boolean;
   lengthFt?: number;
   sleeps?: number;
+  slideouts?: number;
   condition?: "new" | "used";
   distanceMiles?: number;
   city: string;
@@ -23,6 +25,13 @@ export interface SwipeCard {
   photo: string;
   photos: string[];
   dealerKey: string;
+  conversionBuilder?: string;
+  chassisPlatform?: string;
+  modelFamily?: string;
+  tier?: "flagship" | "luxury";
+  hasCompleteGallery?: boolean;
+  sourceAttribution?: string;
+  originalListingUrl?: string;
 }
 
 export const DECK_LIMIT = 20;
@@ -57,7 +66,8 @@ export const RV_TYPE_LABELS: Record<RvType, string> = {
   popup_camper: "Pop-up camper", truck_camper: "Truck camper",
 };
 
-export function formatPrice(usd: number): string {
+export function formatPrice(usd: number, priceOnRequest?: boolean): string {
+  if (priceOnRequest || !usd || usd <= 0) return "Price on request";
   return `$${Math.round(usd).toLocaleString("en-US")}`;
 }
 
@@ -67,8 +77,11 @@ export function cardTitle(c: Pick<SwipeCard, "year" | "make" | "model">): string
 
 /** The small facts row. Only values we have; an unknown is left out, never guessed. */
 export function cardFacts(c: SwipeCard): string[] {
-  const out: string[] = [RV_TYPE_LABELS[c.rvType] ?? c.rvType.replace(/_/g, " ")];
+  const out: string[] = [c.chassisPlatform ? c.chassisPlatform : (RV_TYPE_LABELS[c.rvType] ?? c.rvType.replace(/_/g, " "))];
   if (c.condition) out.push(c.condition === "new" ? "New" : "Used");
+  if (typeof c.slideouts === "number" && c.slideouts > 0) {
+    out.push(c.slideouts === 4 ? "Quad slide" : c.slideouts === 3 ? "Triple slide" : c.slideouts === 2 ? "Double slide" : `${c.slideouts} slide`);
+  }
   if (typeof c.lengthFt === "number" && c.lengthFt > 0) out.push(`${Math.round(c.lengthFt)} ft`);
   if (typeof c.sleeps === "number" && c.sleeps > 0) out.push(`Sleeps ${c.sleeps}`);
   return out;

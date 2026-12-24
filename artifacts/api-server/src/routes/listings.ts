@@ -4,6 +4,8 @@ import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
 import { orderListingPhotos } from "@workspace/agent-core";
+import { classifyHost } from "../lib/site-host";
+import { getLuxuryCatalogPool } from "../services/swipe-deck";
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 
@@ -77,8 +79,65 @@ type Cond = ReturnType<typeof eq>;
 router.get("/listings", async (req, res) => {
   try {
     const q = req.query as Record<string, string>;
+    const luxuryOnly = classifyHost(req.hostname) === "luxury" || q.luxury === "1";
 
     if (DB_MODE === "none") {
+      if (luxuryOnly) {
+        const pool = getLuxuryCatalogPool();
+        const limit = Math.max(1, Math.min(Number(q.limit) || 24, 100));
+        const offset = Math.max(0, Number(q.offset) || 0);
+        const rawMake = (q.make ?? "").trim().toLowerCase();
+        const makeFilter = rawMake ? rawMake.split(",").map((m) => m.trim()).filter(Boolean) : [];
+        const entries = pool.entries.filter(({ unit, decision }) => {
+          if (q.type && unit.rvType !== q.type) return false;
+          if (q.condition && q.condition !== "all" && unit.condition !== q.condition) return false;
+          if (q.state && unit.dealer.state.toUpperCase() !== q.state.toUpperCase()) return false;
+          const p = unit.priceUsd.value;
+          if (q.minPrice && (p == null || p < Number(q.minPrice))) return false;
+          if (q.maxPrice && (p == null || p > Number(q.maxPrice))) return false;
+          if (makeFilter.length > 0) {
+            const hay = `${decision.displayMake ?? ""} ${decision.manufacturer ?? ""} ${decision.conversionBuilder ?? ""}`.toLowerCase();
+            if (!makeFilter.some((m) => hay.includes(m))) return false;
+          }
+          if (q.search) {
+            const s = q.search.toLowerCase();
+            if (!`${unit.year} ${decision.displayMake ?? ""} ${decision.displayModel ?? ""} ${unit.title}`.toLowerCase().includes(s)) return false;
+          }
+          return true;
+        });
+        const total = entries.length;
+        const listings = entries.slice(offset, offset + limit).map(({ unit, decision }) => {
+          const price = unit.priceUsd.value ?? 0;
+          return {
+            id: unit.id,
+            title: unit.title,
+            make: decision.displayMake ?? unit.make,
+            model: decision.displayModel ?? unit.model,
+            year: unit.year,
+            type: unit.rvType,
+            price,
+            marketValue: price,
+            dealScore: "fair_deal",
+            dealSavings: 0,
+            length: unit.lengthFt.value ?? undefined,
+            slides: unit.slideouts.value ?? 0,
+            sleeps: unit.sleeps.value ?? 0,
+            location: `${unit.dealer.city}, ${unit.dealer.state}`,
+            state: unit.dealer.state,
+            dealerName: unit.dealer.name,
+            dealerId: unit.dealer.id,
+            images: decision.photos.gallery,
+            daysOnMarket: 0,
+            condition: unit.condition,
+            isNew: unit.condition === "new",
+            isFeatured: decision.tier === "flagship",
+            priceOnRequest: decision.isPriceOnRequest || undefined,
+            conversionBuilder: decision.conversionBuilder ?? undefined,
+            chassisPlatform: decision.chassisPlatform ?? undefined,
+          };
+        });
+        return void res.json({ listings, total, offset, limit });
+      }
       const { rows, total, offset, limit } = querySnapshotListings(q);
       const listings = rows.map((row) => formatListing(row));
       return void res.json({
@@ -253,8 +312,51 @@ router.get("/listings", async (req, res) => {
 
 router.get("/listings/:id", async (req, res) => {
   try {
+    const luxuryOnly = classifyHost(req.hostname) === "luxury" || req.query.luxury === "1";
     if (DB_MODE === "none") {
-      const row = getSnapshotListingById(String(req.params.id));
+      const requestedId = String(req.params.id);
+      if (luxuryOnly) {
+        const entry = getLuxuryCatalogPool().byId.get(requestedId);
+        if (!entry) return void res.status(404).json({ message: "Listing not found" });
+        const row = getSnapshotListingById(requestedId);
+        if (!row) {
+          const { unit, decision } = entry;
+          const price = unit.priceUsd.value ?? 0;
+          return void res.json({
+            id: unit.id,
+            title: unit.title,
+            make: decision.displayMake ?? unit.make,
+            model: decision.displayModel ?? unit.model,
+            year: unit.year,
+            type: unit.rvType,
+            price,
+            marketValue: price,
+            dealScore: "fair_deal",
+            dealSavings: 0,
+            length: unit.lengthFt.value ?? undefined,
+            slides: unit.slideouts.value ?? 0,
+            sleeps: unit.sleeps.value ?? 0,
+            location: `${unit.dealer.city}, ${unit.dealer.state}`,
+            state: unit.dealer.state,
+            dealerName: unit.dealer.name,
+            dealerId: unit.dealer.id,
+            images: decision.photos.gallery,
+            daysOnMarket: 0,
+            condition: unit.condition,
+            isNew: unit.condition === "new",
+            isFeatured: decision.tier === "flagship",
+            priceOnRequest: decision.isPriceOnRequest || undefined,
+            conversionBuilder: decision.conversionBuilder ?? undefined,
+            chassisPlatform: decision.chassisPlatform ?? undefined,
+            originalListingUrl: unit.provenance.listingUrl,
+            description: unit.description,
+            features: unit.features,
+            dealer: { id: unit.dealer.id, name: unit.dealer.name, city: unit.dealer.city, state: unit.dealer.state },
+            similar: [],
+          });
+        }
+      }
+      const row = getSnapshotListingById(requestedId);
       if (!row) return void res.status(404).json({ message: "Listing not found" });
       const base = formatListing(row);
       const detail = {

@@ -46,6 +46,7 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
       lengthMinFt: 22,
       lengthMaxFt: 32,
       sleepsMin: 6,
+      slides: null,
       place: "",
       zip: "78701",
       radiusMiles: 100,

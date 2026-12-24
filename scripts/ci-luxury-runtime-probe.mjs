@@ -79,7 +79,8 @@ try {
     ["matchrv.com", "/api/pulse"], ["matchrv.com", "/api/market-pulse/health"],
     ["matchrv.com", "/sitemap.xml"], ["dealer.matchrv.com", "/"],
     ["tiffin.matchrv.com", "/"], ["tiffin.matchrv.com", "/compare/tiffin-vs-newmar"],
-    ["luxury.matchrv.com", "/"], ["luxury.matchrv.com", "/sitemap.xml"],
+    ["luxury.matchrv.com", "/"], ["luxury.matchrv.com", "/loki"], ["luxury.matchrv.com", "/sitemap.xml"],
+    ["luxury.matchrv.com", "/api/luxury/catalog/summary"],
     ["newmar.matchrv.com", "/"], ["newmar.matchrv.com", "/sitemap.xml"],
   ]) {
     const r = await check(host, path);
@@ -93,14 +94,17 @@ try {
       }
     }
     if (path === "/inventory-summary.json") assert(JSON.parse(r.body).count > 0);
+    if (path === "/api/luxury/catalog/summary") assert(JSON.parse(r.body).total > 0);
   }
   for (const make of ["Tiffin", "Newmar", "Foretravel", "Tiffin,Newmar", "Tiffin,Newmar,Foretravel"]) {
     const q = "/api/swipe/catalog?make=" + encodeURIComponent(make) + "&motorhomes=1&limit=25";
     const r = await check("luxury.matchrv.com", q);
     const j = JSON.parse(r.body);
     assert(j.total > 0 && j.items.length > 0);
-    assert(j.items.every(i => make.split(",").includes(i.make) && ["class_a","class_b","class_c"].includes(i.rvType)));
+    assert(j.items.every(i => make.split(",").includes(i.make) && i.rvType === "class_a"));
   }
+  const bypass = await check("luxury.matchrv.com", "/api/swipe/catalog?make=Winnebago&limit=5");
+  assert.equal(JSON.parse(bypass.body).total, 0);
   alive();
   console.log("CAPACITY_PASS " + limit + "m maxRssKiB=" + maxRssKiB + " cgroupPeakBytes=" + readNum("/sys/fs/cgroup/memory.peak"));
 } catch (err) {

@@ -18,7 +18,9 @@ import {
   type CatalogSort,
 } from "../services/swipe-deck";
 import { canonicalBrand } from "@workspace/agent-core";
-import { luxuryMakeScope, isLuxuryCatalogBrand } from "../lib/luxury-scope";
+import { luxuryMakeScope, isLuxuryCatalogBrand, canonicalLuxuryBrand } from "../lib/luxury-scope";
+import { LUXURY_MAX_PRICE_USD } from "../lib/luxury-eligibility";
+import { classifyHost } from "../lib/site-host";
 import { getScreenedInventory } from "../services/screened-inventory";
 import { nearestZip } from "../services/zip-centroids";
 import { outboundSessionHash, outboundSummary, recordOutboundClick } from "../services/outbound-clicks";
@@ -125,20 +127,23 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   const rawCond = str("condition").toLowerCase();
   const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
 
-  const rawMake = str("make").slice(0, 60);
+  const isLuxuryReq = classifyHost(req.hostname) === "luxury" || str("luxury") === "1";
+  const rawMake = str("make").slice(0, 160);
   const luxuryMakes = luxuryMakeScope(rawMake);
-  const make = rawMake ? (canonicalBrand(rawMake) ?? rawMake) : undefined;
+  const singleLuxuryBrand = rawMake ? canonicalLuxuryBrand(rawMake) : null;
+  const make = rawMake ? (singleLuxuryBrand ?? canonicalBrand(rawMake) ?? rawMake) : undefined;
   const rawModel = (str("model") || str("series")).slice(0, 60);
-  const yearMin = intParam(["year_min", "yearMin", "minYear"], 1981, 2035);
-  const yearMax = intParam(["year_max", "yearMax", "maxYear"], 1981, 2035);
+  const yearMin = intParam(["year_min", "yearMin", "minYear"], 1980, 2035);
+  const yearMax = intParam(["year_max", "yearMax", "maxYear"], 1980, 2035);
   if (yearMin != null && yearMax != null && yearMin > yearMax) {
     res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
     return;
   }
-  const motorhomesOnly = Boolean(luxuryMakes) || isLuxuryCatalogBrand(make) || str("motorhomes") === "1";
+  const motorhomesOnly = !isLuxuryReq && (Boolean(luxuryMakes) || isLuxuryCatalogBrand(make) || str("motorhomes") === "1");
+  const maxPriceCap = isLuxuryReq ? LUXURY_MAX_PRICE_USD : 2_000_000;
 
-  const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, 2_000_000);
-  const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, 2_000_000);
+  const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, maxPriceCap);
+  const priceMaxUsd = intParam(["price_max", "priceMaxUsd", "maxPrice"], 1000, maxPriceCap);
   if (priceMinUsd != null && priceMaxUsd != null && priceMinUsd > priceMaxUsd) {
     res.status(422).json({ error: "price_range", guidance: "The lowest price is higher than the highest price." });
     return;
@@ -152,6 +157,9 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   }
 
   const sleepsMin = intParam(["sleeps_min", "sleepsMin", "minSleeps"], 1, 12);
+  const slides = intParam(["slides"], 1, 6);
+  const converter = str("converter").slice(0, 60) || undefined;
+  const chassis = str("chassis").slice(0, 40) || undefined;
   const rawZip = str("zip");
   const zip = /^\d{5}$/.test(rawZip) ? rawZip : undefined;
   const rawPlace = str("place");
@@ -200,8 +208,12 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
       yearMin,
       yearMax,
       motorhomesOnly: motorhomesOnly || undefined,
+      luxuryOnly: isLuxuryReq || undefined,
+      slides: isLuxuryReq ? slides : undefined,
+      converter: isLuxuryReq ? converter : undefined,
+      chassis: isLuxuryReq ? chassis : undefined,
     });
-    result.items = await refineSwipeCards(result.items);
+    if (!isLuxuryReq) result.items = await refineSwipeCards(result.items);
     // Public catalog response contains zero personal state — safe for shared caching.
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json(result);
@@ -229,9 +241,10 @@ router.get("/swipe/tiffin", (_req: Request, res: Response) => {
 
 router.get("/swipe/units/:id", async (req: Request, res: Response) => {
   noindex(res);
-  const d = unitDetail(String(req.params.id));
+  const isLuxuryReq = classifyHost(req.hostname) === "luxury" || req.query.luxury === "1";
+  const d = unitDetail(String(req.params.id), undefined, { luxuryOnly: isLuxuryReq });
   if (!d) { res.status(404).json({ error: "unit_not_found" }); return; }
-  d.card = await refineSwipeCard(d.card);
+  if (!isLuxuryReq) d.card = await refineSwipeCard(d.card);
   res.json(d);
 });
 

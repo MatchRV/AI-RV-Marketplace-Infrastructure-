@@ -82,6 +82,7 @@ const UsedRvFinancing = lazy(() => import("@/pages/rv-financing/used-rv-financin
 const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe })));
 const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
 const LuxuryServices = lazy(() => import("@/pages/luxury-services").then(m => ({ default: m.LuxuryServices })));
+const LuxuryLoki = lazy(() => import("@/pages/luxury-loki").then(m => ({ default: m.LuxuryLoki })));
 const Luxury = lazy(() => import("@/pages/luxury").then(m => ({ default: m.Luxury })));
 const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
@@ -264,6 +265,7 @@ function AppRouter() {
       <Route path="/private-collection" component={LuxuryServices} />
       <Route path="/seller-application" component={LuxuryServices} />
       <Route path="/luxury-registry" component={LuxuryServices} />
+      <Route path="/loki" component={LuxuryLoki} />
       <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />

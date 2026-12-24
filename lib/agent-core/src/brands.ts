@@ -123,6 +123,19 @@ export const BRANDS: BrandDef[] = [
   { name: "Pacific Coachworks", aliases: ["pacific coachworks"] },
   { name: "Xtreme Outdoors", aliases: ["xtreme outdoors"] },
   { name: "Recreation by Design", aliases: ["recreation by design"] },
+  { name: "Newell Coach", aliases: ["newell coach", "newell"] },
+  { name: "Marathon Coach", aliases: ["marathon coach"] },
+  { name: "Liberty Coach", aliases: ["liberty coach"] },
+  { name: "Millennium Luxury Coaches", aliases: ["millennium luxury coaches", "millennium coach"] },
+  { name: "Featherlite Coaches", aliases: ["featherlite coaches", "featherlite coach"] },
+  { name: "Emerald Luxury Coaches", aliases: ["emerald luxury coaches", "emerald coach"] },
+  { name: "LOKI Coach", aliases: ["loki coach"] },
+  { name: "Royale Coach", aliases: ["royale coach"] },
+  { name: "Angola Coach", aliases: ["angola coach"] },
+  { name: "Parliament Coach", aliases: ["parliament coach"] },
+  { name: "Vantare", aliases: ["vantare"] },
+  { name: "Blue Bird Wanderlodge", aliases: ["blue bird wanderlodge", "bluebird wanderlodge", "wanderlodge"] },
+  { name: "Beaver", aliases: ["beaver", "beaver motor coaches", "beaver coach"] },
 ];
 
 /**

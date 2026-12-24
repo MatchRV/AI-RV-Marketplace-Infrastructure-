@@ -8,11 +8,21 @@ on:
       - 'artifacts/**/luxury*'
       - 'artifacts/**/luxury*/**'
       - 'artifacts/api-server/src/app.ts'
+      - 'artifacts/api-server/src/mcp-luxury.ts'
+      - 'artifacts/api-server/src/routes/swipe.ts'
+      - 'artifacts/api-server/src/routes/listings.ts'
+      - 'artifacts/api-server/src/services/swipe-deck.ts'
+      - 'artifacts/api-server/src/services/dealer-inquiries.ts'
       - 'artifacts/rv-marketplace/src/App.tsx'
+      - 'artifacts/rv-marketplace/src/components/shop-explorer.tsx'
       - 'artifacts/rv-marketplace/src/lib/posthog.ts'
       - 'artifacts/rv-marketplace/test/posthog-ssr.test.ts'
+      - 'lib/agent-core/src/brands.ts'
+      - 'lib/agent-core/src/normalize.ts'
+      - 'scripts/sync-luxury-converters.ts'
+      - 'scripts/ci-luxury-runtime-probe.mjs'
+      - 'scripts/src/luxury-browser-check.mjs'
       - 'deploy/gce/**'
-      - 'artifacts/api-server/src/services/dealer-inquiries.ts'
       - '.github/workflows/luxury-concierge-validation.yml'
 permissions:
   contents: read
@@ -39,12 +49,12 @@ jobs:
       - name: Build web and API
         run: pnpm build:web && pnpm build:api
       - name: Validate live-check script syntax (no execution)
-        run: node --check deploy/gce/verify-luxury-leads.mjs
-      - name: Synthetic consent and routing tests
+        run: node --check deploy/gce/verify-luxury-leads.mjs && bash -n deploy/gce/go-live.sh
+      - name: Synthetic consent, eligibility, LOKI adapter, and routing tests
         env:
           DISABLE_DB: "1"
           NODE_ENV: test
-        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts
+        run: pnpm --filter @workspace/api-server exec vitest run test/luxury-requests.test.ts test/luxury-experience.test.ts test/luxury-eligibility.test.ts test/loki-adapter.test.ts
       - name: Storefront unit tests
         run: pnpm --filter @workspace/rv-marketplace test
       - name: Isolated fictional inventory smoke

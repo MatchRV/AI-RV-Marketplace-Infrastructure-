@@ -95,7 +95,7 @@ verify() { # port
     fi
   done
   local luxury_page luxury_html
-  for luxury_page in /factory-order /private-collection /seller-application /luxury-registry; do
+  for luxury_page in /factory-order /private-collection /seller-application /luxury-registry /loki; do
     check "$p" luxury.matchrv.com "$luxury_page" 200 || bad=1
     luxury_html=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p$luxury_page") || true
     if [[ "$luxury_html" == *'rel="canonical" href="https://luxury.matchrv.com'"$luxury_page"'"'* ]]; then
@@ -105,23 +105,43 @@ verify() { # port
     fi
   done
   check "$p" luxury.matchrv.com /api/luxury/collection 200 || bad=1
+  local lux_sum
+  lux_sum=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p/api/luxury/catalog/summary") || true
+  if printf '%s' "$lux_sum" | node -e '
+    let body = ""; process.stdin.on("data", c => body += c); process.stdin.on("end", () => {
+      try { const d = JSON.parse(body); if (!(d.total > 0 && Array.isArray(d.brands) && d.brands.length > 0)) process.exit(1); } catch { process.exit(1); }
+    });'; then
+    echo "ok   luxury.matchrv.com/api/luxury/catalog/summary"
+  else
+    echo "FAIL luxury.matchrv.com/api/luxury/catalog/summary"; bad=1
+  fi
   check "$p" matchrv.com /luxury 200 || bad=1
   check "$p" tiffin.matchrv.com / 200 || bad=1
   check "$p" tiffin.matchrv.com /compare/tiffin-vs-newmar 200 || bad=1
   local make catalog
-  for make in Tiffin Newmar Tiffin%2CNewmar; do
+  for make in Tiffin Newmar Foretravel Tiffin%2CNewmar Tiffin%2CNewmar%2CForetravel; do
     catalog=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p/api/swipe/catalog?make=$make&motorhomes=1&limit=25") || true
     if printf '%s' "$catalog" | node -e '
       let body = ""; process.stdin.on("data", c => body += c); process.stdin.on("end", () => {
         try { const d = JSON.parse(body); const allowed = decodeURIComponent(process.argv[1]).toLowerCase().split(",");
-          if (!(d.total > 0 && Array.isArray(d.items) && d.items.length > 0 && d.items.every(i => allowed.some(b => String(i.make || "").toLowerCase().startsWith(b))))) process.exit(1);
+          if (!(d.total > 0 && Array.isArray(d.items) && d.items.length > 0 && d.items.every(i => i.rvType === "class_a" && allowed.some(b => String(i.make || "").toLowerCase().startsWith(b))))) process.exit(1);
         } catch { process.exit(1); }
       });' "$make"; then
-      echo "ok   catalog scope $make"
+      echo "ok   catalog scope $make (class_a only)"
     else
       echo "FAIL catalog scope $make"; bad=1
     fi
   done
+  local bypass
+  bypass=$(curl -fsS -m 60 -H 'Host: luxury.matchrv.com' "http://127.0.0.1:$p/api/swipe/catalog?make=Winnebago&limit=5") || true
+  if printf '%s' "$bypass" | node -e '
+    let body = ""; process.stdin.on("data", c => body += c); process.stdin.on("end", () => {
+      try { const d = JSON.parse(body); if (!(d.total === 0 && Array.isArray(d.items) && d.items.length === 0)) process.exit(1); } catch { process.exit(1); }
+    });'; then
+    echo "ok   luxury.matchrv.com bypass control (Winnebago -> 0)"
+  else
+    echo "FAIL luxury.matchrv.com bypass control (Winnebago)"; bad=1
+  fi
   # Lead forms must be live (400 for an empty form saves nothing; 503 means leads are being dropped).
   local lf code
   # (/api/leads has no required fields, so any probe would be saved as a lead; it is covered by tests instead.)
@@ -129,13 +149,18 @@ verify() { # port
     code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' -X POST -H 'Host: dealer.matchrv.com' -H 'Content-Type: application/json' -d '{"probe":true}' "http://127.0.0.1:$p$lf") || true
     if [ "$code" = "400" ]; then echo "ok   dealer.matchrv.com$lf empty form -> 400"; else echo "FAIL dealer.matchrv.com$lf empty form -> $code (want 400)"; bad=1; fi
   done
-  # MCP: initialize must answer on the apex, not redirect.
-  local mcp
+  # MCP: initialize must answer on the apex and /mcp/luxury, not redirect.
+  local mcp lux_mcp
   mcp=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'Host: matchrv.com' -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"go-live-check","version":"1"}}}' \
     "http://127.0.0.1:$p/mcp") || true
   if [ "$mcp" = "200" ]; then echo "ok   matchrv.com/mcp initialize -> 200"; else echo "FAIL matchrv.com/mcp initialize -> $mcp"; bad=1; fi
+  lux_mcp=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'Host: luxury.matchrv.com' -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"go-live-check","version":"1"}}}' \
+    "http://127.0.0.1:$p/mcp/luxury") || true
+  if [ "$lux_mcp" = "200" ]; then echo "ok   luxury.matchrv.com/mcp/luxury initialize -> 200"; else echo "FAIL luxury.matchrv.com/mcp/luxury initialize -> $lux_mcp"; bad=1; fi
   [ $bad = 0 ] && log "all checks passed on port $p" || die "checks failed on port $p"
 }
 
@@ -144,13 +169,49 @@ case "${1:-}" in
     SHA=${2:?sha}; TAR=$UPLOAD/matchrv-src-$SHA.tar.gz; REL=$ROOT/releases/$SHA
     [ -f "$TAR" ] || die "missing $TAR"
     [ -e "$REL" ] && die "$REL already exists"
-    mkdir -p "$REL"; tar -xzf "$TAR" -C "$REL"; chown -R matchrv:matchrv "$REL"
-    # Vite inlines the publishable key at build time. The secret key stays in the service env only.
-    vite_clerk=""
+    TMP=$(mktemp -d)
+    trap 'rm -rf "$TMP"' EXIT
+    tar -xzf "$TAR" -C "$TMP"
+    mkdir -p "$REL"
+    # Handle GitHub codeload tarballs containing a single nested top-level directory.
+    if [ ! -f "$TMP/package.json" ]; then
+      top_dirs=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d)
+      top_count=$(printf '%s\n' "$top_dirs" | grep -c . || true)
+      if [ "$top_count" = "1" ] && [ -f "$top_dirs/package.json" ]; then
+        shopt -s dotglob nullglob
+        mv "$top_dirs"/* "$REL"/
+        shopt -u dotglob nullglob
+      else
+        die "archive layout unrecognized (expected package.json at root or inside single top-level directory)"
+      fi
+    else
+      shopt -s dotglob nullglob
+      mv "$TMP"/* "$REL"/
+      shopt -u dotglob nullglob
+    fi
+    rm -rf "$TMP"; trap - EXIT
+    chown -R matchrv:matchrv "$REL"
+    # Vite inlines public publishable keys/hosts at build time. Never print values.
+    vite_clerk=""; vite_clerk_proxy=""; vite_ph_key=""; vite_ph_host=""
     if [ -f /etc/matchrv/matchrv.env ]; then
       vite_clerk=$(sed -n 's/^VITE_CLERK_PUBLISHABLE_KEY=//p' /etc/matchrv/matchrv.env | tail -1)
+      vite_clerk_proxy=$(sed -n 's/^VITE_CLERK_PROXY_URL=//p' /etc/matchrv/matchrv.env | tail -1)
+      vite_ph_key=$(sed -n 's/^VITE_POSTHOG_KEY=//p' /etc/matchrv/matchrv.env | tail -1)
+      vite_ph_host=$(sed -n 's/^VITE_POSTHOG_HOST=//p' /etc/matchrv/matchrv.env | tail -1)
     fi
-    sudo -u matchrv -H env VITE_CLERK_PUBLISHABLE_KEY="$vite_clerk" bash -lc "cd '$REL' && CI=1 pnpm install --frozen-lockfile && pnpm run build:web && pnpm run build:api"
+    sudo -u matchrv -H env \
+      VITE_CLERK_PUBLISHABLE_KEY="$vite_clerk" \
+      VITE_CLERK_PROXY_URL="$vite_clerk_proxy" \
+      VITE_POSTHOG_KEY="$vite_ph_key" \
+      VITE_POSTHOG_HOST="$vite_ph_host" \
+      bash -lc "cd '$REL' && CI=1 pnpm install --frozen-lockfile && pnpm run build:web && pnpm run build:api"
+    # Preserve the verified production buyer app bundle instead of substituting a CI preview.
+    if [ -d "$ROOT/current/artifacts/api-server/buyer-app" ]; then
+      rm -rf "$REL/artifacts/api-server/buyer-app"
+      cp -a "$ROOT/current/artifacts/api-server/buyer-app" "$REL/artifacts/api-server/buyer-app"
+      chown -R matchrv:matchrv "$REL/artifacts/api-server/buyer-app"
+      log "preserved production buyer-app bundle from current release"
+    fi
     F=$REL/lib/agent-core/data/inventory.snapshot.json.gz
     [ -f "$F" ] && [ ! -L "$F" ] && mv "$F" "$F.repo"
     ln -sfn "$SNAP" "$F"; chown -h matchrv:matchrv "$F"
@@ -188,13 +249,25 @@ case "${1:-}" in
   switch)
     SHA=${2:?sha}; REL=$ROOT/releases/$SHA
     [ -d "$REL/artifacts/api-server/dist" ] || die "stage $SHA first"
-    readlink -f $ROOT/current > "$PREV_FILE"
+    PREV=$(readlink -f "$ROOT/current")
+    echo "$PREV" > "$PREV_FILE"
+    BKDIR="$ROOT/backups/luxury-$(date +%Y%m%d-%H%M%S)"
+    install -d -m 700 "$BKDIR"
+    [ -f /etc/matchrv/matchrv.env ] && { cp -a /etc/matchrv/matchrv.env "$BKDIR/matchrv.env"; chmod 600 "$BKDIR/matchrv.env"; }
+    [ -f /etc/caddy/Caddyfile ] && { cp -a /etc/caddy/Caddyfile "$BKDIR/Caddyfile"; chmod 600 "$BKDIR/Caddyfile"; }
+    [ -f /var/data/luxury-requests.json ] && { cp -a /var/data/luxury-requests.json "$BKDIR/luxury-requests.json"; chmod 600 "$BKDIR/luxury-requests.json"; }
+    log "backed up configuration and luxury leads to $BKDIR"
     grep -q '^PULSE_HISTORY_PATH=' /etc/matchrv/matchrv.env || echo 'PULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz' >> /etc/matchrv/matchrv.env
     ln -sfn "$REL" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
     systemctl restart matchrv
-    wait_listings 10000 || die "new release not serving; run: $0 rollback"
-    log "now serving $REL (previous: $(cat "$PREV_FILE"))"
-    verify 10000
+    if ! wait_listings 10000 || ! (verify 10000); then
+      log "ERROR: new release failed health/verify; automatically rolling back to $PREV"
+      ln -sfn "$PREV" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
+      systemctl restart matchrv
+      wait_listings 10000 && log "auto-rollback healthy on $PREV" || log "WARNING: auto-rollback did not pass wait_listings; inspect journalctl -u matchrv"
+      die "deployment failed and rolled back to $PREV"
+    fi
+    log "now serving $REL (previous: $PREV)"
     ;;
   rollback)
     PREV=$(cat "$PREV_FILE" 2>/dev/null) || die "no previous release recorded"

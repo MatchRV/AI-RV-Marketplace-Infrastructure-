@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
 import { Heart, Info, MapPin, X } from "lucide-react";
 import { cardFacts, cardPlace, cardTitle, formatPrice, SWIPE_THRESHOLD_PX, type SwipeCard } from "@/lib/swipe-deck";
@@ -8,10 +9,25 @@ interface Props {
   onSwipe: (liked: boolean) => void;
   onDetails: () => void;
   onPhotoError: () => void;
+  onPhotoCandidateError?: (unitId: string, photoUrl: string) => void;
 }
 
 /** One RV card. Drag right (or tap the heart) = like, left (or X) = pass; 120px threshold as in the prototype. */
-export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError }: Props) {
+export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoCandidateError }: Props) {
+  const candidates = card.photos.length > 0 ? card.photos : [card.photo];
+  const [photoIdx, setPhotoIdx] = useState(0);
+  useEffect(() => { setPhotoIdx(0); }, [card.id]);
+  const currentPhoto = candidates[photoIdx] ?? card.photo;
+
+  const handleImgError = () => {
+    onPhotoCandidateError?.(card.id, currentPhoto);
+    if (photoIdx + 1 < candidates.length) {
+      setPhotoIdx((prev) => prev + 1);
+    } else {
+      onPhotoError();
+    }
+  };
+
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-240, 0, 240], [-12, 0, 12]);
   const likeOpacity = useTransform(x, [20, SWIPE_THRESHOLD_PX], [0, 1]);
@@ -39,13 +55,13 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError }: Props)
         onDragEnd={onDragEnd}
       >
         <div className="relative w-full bg-slate-100" style={{ aspectRatio: "4 / 3" }}>
-          <img src={card.photo} alt={title} draggable={false} className="w-full h-full object-cover pointer-events-none" onError={onPhotoError} />
+          <img src={currentPhoto} alt={title} draggable={false} className="w-full h-full object-cover pointer-events-none" referrerPolicy="no-referrer" onError={handleImgError} />
           <motion.span style={{ opacity: likeOpacity, color: TEAL, borderColor: TEAL }} className="absolute top-5 left-5 border-4 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 -rotate-12">LIKE</motion.span>
           <motion.span style={{ opacity: passOpacity }} className="absolute top-5 right-5 border-4 border-rose-600 text-rose-600 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 rotate-12">PASS</motion.span>
         </div>
         <div className="p-5 pb-4">
           <h2 className="text-[1.35rem] leading-tight font-extrabold" style={{ color: NAVY, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{title}</h2>
-          <p className="mt-1 text-[1.6rem] font-black" style={{ color: TEAL_DARK }} data-testid="card-price">{formatPrice(card.priceUsd)}</p>
+          <p className="mt-1 text-[1.6rem] font-black" style={{ color: TEAL_DARK }} data-testid="card-price">{formatPrice(card.priceUsd, card.priceOnRequest)}</p>
           <ul className="mt-3 flex flex-wrap gap-2" aria-label="Known facts">
             {cardFacts(card).map((f) => (
               <li key={f} className="text-[0.8rem] font-semibold rounded-full px-3 py-1" style={{ background: "#F2F6FA", color: NAVY, border: `1px solid ${LINE}` }}>{f}</li>

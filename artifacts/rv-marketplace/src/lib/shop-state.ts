@@ -44,6 +44,7 @@ export interface ShopFilters {
   yearMin: number | null;
   yearMax: number | null;
   slides?: number | null;
+  chassis?: string;
 }
 
 export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters {
@@ -67,6 +68,7 @@ export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters 
     yearMin: null,
     yearMax: null,
     slides: null,
+    chassis: "",
   };
 }
 
@@ -148,6 +150,8 @@ export function parseShopSearch(
 
   out.sleepsMin = parseSleeps(params.get("sleeps_min") ?? params.get("minSleeps"));
   out.slides = parseSlides(params.get("slides"));
+  const chassis = (params.get("chassis") ?? "").trim().slice(0, 40);
+  if (chassis) out.chassis = chassis;
 
   const zip = (params.get("zip") ?? "").trim();
   if (/^\d{5}$/.test(zip)) out.zip = zip;
@@ -194,6 +198,7 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
   if (state.slides != null) p.set("slides", String(state.slides));
+  if (state.chassis?.trim()) p.set("chassis", state.chassis.trim().slice(0, 40));
   if (state.zip) p.set("zip", state.zip);
   else if (state.place) p.set("place", state.place);
   if ((state.zip || state.place) && state.radiusMiles != null) {
@@ -227,6 +232,7 @@ export function catalogQueryString(
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
   if (state.slides != null) p.set("slides", String(state.slides));
+  if (state.chassis?.trim()) p.set("chassis", state.chassis.trim().slice(0, 40));
   if (state.zip) p.set("zip", state.zip);
   else if (state.place) p.set("place", state.place);
   if ((state.zip || state.place) && state.radiusMiles != null) {
@@ -254,6 +260,7 @@ export function filterSignature(state: ShopFilters): string {
     state.lengthMaxFt,
     state.sleepsMin,
     state.slides ?? null,
+    (state.chassis ?? "").trim().toLowerCase(),
     state.zip || state.place.toLowerCase(),
     state.zip || state.place ? state.radiusMiles : null,
     state.sort,
@@ -275,6 +282,7 @@ export function hasActiveFilters(state: ShopFilters): boolean {
       state.lengthMaxFt != null ||
       state.sleepsMin != null ||
       state.slides != null ||
+      state.chassis?.trim() ||
       state.zip ||
       state.place ||
       state.q.trim() ||

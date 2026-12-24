@@ -5,7 +5,7 @@
  * letting Luxury catalog queries seamlessly include active verified coaches,
  * drop sold builds automatically on recheck, and surface sync health to ops.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { CanonicalUnit } from "@workspace/agent-core";
@@ -39,14 +39,29 @@ function overlayPath(): string {
 }
 
 let inMemoryOverlay: ConverterOverlayState | null = null;
+let cachedDiskPath = "";
+let cachedDiskMtimeMs = -1;
+let cachedDiskOverlay: ConverterOverlayState | null = null;
 
 function readOverlay(): ConverterOverlayState {
   if (inMemoryOverlay) return inMemoryOverlay;
   const file = overlayPath();
-  if (!existsSync(file)) return { version: 1, updatedAt: "", sources: {} };
+  if (!existsSync(file)) {
+    cachedDiskPath = file;
+    cachedDiskMtimeMs = -1;
+    cachedDiskOverlay = null;
+    return { version: 1, updatedAt: "", sources: {} };
+  }
   try {
+    const mtimeMs = statSync(file).mtimeMs;
+    if (cachedDiskOverlay && cachedDiskPath === file && cachedDiskMtimeMs === mtimeMs) {
+      return cachedDiskOverlay;
+    }
     const parsed = JSON.parse(readFileSync(file, "utf8")) as ConverterOverlayState;
     if (parsed && parsed.version === 1 && parsed.sources && typeof parsed.sources === "object") {
+      cachedDiskPath = file;
+      cachedDiskMtimeMs = mtimeMs;
+      cachedDiskOverlay = parsed;
       return parsed;
     }
   } catch {
@@ -75,11 +90,22 @@ export function saveConverterSyncResult(result: ConverterSyncResult): void {
   const tmp = `${file}.${randomBytes(8).toString("hex")}.tmp`;
   writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600, flag: "wx" });
   renameSync(tmp, file);
+  try {
+    cachedDiskPath = file;
+    cachedDiskMtimeMs = statSync(file).mtimeMs;
+    cachedDiskOverlay = next;
+  } catch {
+    cachedDiskMtimeMs = -1;
+    cachedDiskOverlay = null;
+  }
 }
 
 /** Clear cached overlay (used by tests and after external file updates). */
 export function resetConverterOverlayCache(override?: ConverterOverlayState | null): void {
   inMemoryOverlay = override ?? null;
+  cachedDiskPath = "";
+  cachedDiskMtimeMs = -1;
+  cachedDiskOverlay = null;
 }
 
 /** Return active, non-quarantined verified converter coaches as CanonicalUnits. */
@@ -120,6 +146,7 @@ export function getConverterHealthReports(now = Date.now()): ConverterHealthRepo
     ["millennium", "Millennium Luxury Coaches"],
     ["featherlite", "Featherlite Coaches"],
     ["emerald", "Emerald Luxury Coaches"],
+    ["olympia", "Olympia Luxury Coaches"],
   ];
   return known.map(([sourceId, sourceName]) => {
     const sync = state.sources[sourceId];

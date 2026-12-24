@@ -95,6 +95,9 @@ const GAS_POWERTRAIN_RX =
 const BARE_OR_COMMERCIAL_BUS_RX =
   /\b(bare\s*shell|bare\s*chassis|shell\s*only|unfinished\s*conversion|commercial\s*bus|passenger\s*bus|shuttle\s*bus|charter\s*bus|tour\s*bus|band\s*bus|star\s*bus|star\s*coach|entertainer|executive\s*\/\s*vip\s*bus|vip\s*bus|seated\s*coach|bunk\s*bus|coach\s*bus|transit\s*bus|school\s*bus)\b/i;
 
+const SALE_PENDING_OR_SOLD_RX =
+  /\b(sale\s+pending|pending\s+sale|under\s+contract|deposit\s+taken|\bsold\b)\b/i;
+
 const DIESEL_EVIDENCE_RX =
   /\b(diesel|cummins|detroit\s*diesel|volvo\s*d13|cat\s*c\d{1,2}|caterpillar|spartan\s*(?:k\d|chassis)|freightliner\s*(?:sl|xc|xcm|xcr)|tag\s*axle|pusher)\b/i;
 
@@ -264,7 +267,10 @@ function classifyBrandAndModel(
   const mentionsPrevost =
     PREVOST_MENTION_RX.test(coreText) ||
     PREVOST_MENTION_RX.test(u.powertrain?.chassis?.value ?? "") ||
-    u.provenance?.harvestMethod === "luxury_converter_adapter:loki";
+    Boolean(
+      u.provenance?.harvestMethod?.startsWith("luxury_converter_adapter:") &&
+        PREVOST_MENTION_RX.test(u.powertrain?.chassis?.value ?? ""),
+    );
 
   if (mentionsPrevost) {
     for (const rule of CONVERTER_RULES) {
@@ -567,6 +573,9 @@ export function evaluateLuxuryEligibility(
 
   // 1. Availability & freshness
   if (u.status !== "available") reasons.push(`status_${u.status || "unknown"}`);
+  if (SALE_PENDING_OR_SOLD_RX.test(`${u.stockNumber ?? ""} ${u.title ?? ""}`)) {
+    reasons.push("sale_pending_or_sold_marker");
+  }
   const seenMs = u.provenance?.lastSeenAt ? Date.parse(u.provenance.lastSeenAt) : NaN;
   const maxAgeDays = Math.max(1, Number(process.env.STALE_LISTING_MAX_AGE_DAYS ?? 30) || 30);
   if (Number.isFinite(seenMs)) {
@@ -676,9 +685,32 @@ function normalizedUrlKey(raw: string | undefined): string | null {
   }
 }
 
-function extractBuildNumber(u: CanonicalUnit): string | null {
-  const m = /\b(LC\d{3,4})\b/i.exec(`${u.stockNumber ?? ""} ${u.model ?? ""} ${u.title ?? ""}`);
-  return m ? m[1].toUpperCase() : null;
+const BUILD_DEDUP_BUILDERS = new Set([
+  "loki coach",
+  "marathon coach",
+  "liberty coach",
+  "millennium luxury coaches",
+  "featherlite coaches",
+  "emerald luxury coaches",
+  "parliament coach",
+]);
+
+function extractBuildNumber(u: CanonicalUnit, decision: LuxuryEligibilityDecision): string | null {
+  const loki = /\b(LC\d{3,4})\b/i.exec(`${u.stockNumber ?? ""} ${u.model ?? ""} ${u.title ?? ""}`);
+  if (loki) return `loki coach:${loki[1].toUpperCase()}`;
+
+  const builder = (decision.conversionBuilder ?? "").trim().toLowerCase();
+  if (!builder || !BUILD_DEDUP_BUILDERS.has(builder)) return null;
+
+  const stock = (u.stockNumber ?? "").trim().toUpperCase();
+  if (stock && !/^ID-/i.test(stock) && /^[0-9]{3,5}(?:-[A-Z]|[A-Z])?$/.test(stock)) {
+    return `${builder}:${stock}`;
+  }
+  const titleMatch = /(?:build|coach)\s*#?\s*([0-9]{3,5}(?:-[A-Z]|[A-Z])?)|#\s*([0-9]{3,5}(?:-[A-Z]|[A-Z])?)/i.exec(
+    u.title ?? "",
+  );
+  const raw = (titleMatch?.[1] ?? titleMatch?.[2] ?? "").toUpperCase();
+  return raw ? `${builder}:${raw}` : null;
 }
 
 function isMarketCheckStub(u: CanonicalUnit): boolean {
@@ -709,7 +741,7 @@ function pickPreferred(a: LuxuryEvaluatedEntry, b: LuxuryEvaluatedEntry): Luxury
 
 /**
  * Deduplicate eligible Luxury entries by reliable identity keys:
- * VIN (17-char), normalized listing URL, converter build number,
+ * VIN (17-char), normalized listing URL, builder-scoped converter build number,
  * (dealerDomain, real stockNumber), and same-dealer MarketCheck stub collapse.
  */
 export function deduplicateLuxuryUnits(
@@ -728,10 +760,16 @@ export function deduplicateLuxuryUnits(
     const u = entry.unit;
     const vin = u.vin && /^[A-HJ-NPR-Z0-9]{17}$/i.test(u.vin.trim()) ? u.vin.trim().toUpperCase() : null;
     const urlKey = normalizedUrlKey(u.provenance?.listingUrl);
-    const buildNo = extractBuildNumber(u);
+    const buildNo = extractBuildNumber(u, entry.decision);
     const dealerDomain = (u.provenance?.dealerDomain ?? u.dealer?.id ?? "").toLowerCase().replace(/^www\./, "");
     const stock = u.stockNumber?.trim().toUpperCase();
-    const stockKey = dealerDomain && stock && !/^ID-/i.test(stock) ? `${dealerDomain}:${stock}` : null;
+    const builderScope = (entry.decision.conversionBuilder ?? "").trim().toLowerCase();
+    const stockKey =
+      dealerDomain && stock && !/^ID-/i.test(stock)
+        ? builderScope
+          ? `${dealerDomain}:${builderScope}:${stock}`
+          : `${dealerDomain}:${stock}`
+        : null;
     const price = publishedPriceUsd(u);
     const makeKey = (entry.decision.conversionBuilder ?? entry.decision.manufacturer ?? "").toLowerCase();
     const dypKey =

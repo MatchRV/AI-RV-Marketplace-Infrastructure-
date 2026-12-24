@@ -807,6 +807,17 @@ export function ShopExplorer({
                     : "Price, length & sleeps"}
               </button>
 
+              {filters.chassis && (
+                <button
+                  type="button"
+                  data-testid="clear-chassis-filter"
+                  onClick={() => updateFilterPatch({ chassis: "" })}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#2DE2D2]/40 bg-[#2DE2D2]/10 px-3 py-1.5 text-xs font-bold text-[#8FF5EA] hover:bg-[#2DE2D2]/20"
+                >
+                  Platform: {filters.chassis} <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               {hasActiveFilters(filters) && (
                 <button
                   type="button"

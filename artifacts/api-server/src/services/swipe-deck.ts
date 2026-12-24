@@ -492,7 +492,14 @@ function matchesLuxuryFilters(entry: LuxuryEvaluatedEntry, q: CatalogQuery): boo
   const sl = knownSpec(u.sleeps);
   if (q.sleepsMin && (sl == null || sl < q.sleepsMin)) return false;
   if (q.slides != null && knownSpec(u.slideouts) !== q.slides) return false;
-  if (q.converter && (d.conversionBuilder ?? "").toLowerCase() !== q.converter.trim().toLowerCase()) return false;
+  if (q.converter) {
+    const wanted = q.converter.trim().toLowerCase();
+    if (wanted === "prevost") {
+      if (!d.isPrevostConversion) return false;
+    } else if ((d.conversionBuilder ?? "").toLowerCase() !== wanted) {
+      return false;
+    }
+  }
   if (q.chassis && !(d.chassisPlatform ?? "").toLowerCase().includes(q.chassis.trim().toLowerCase())) return false;
   if (q.makes?.length && !q.makes.some((make) => luxuryEntryMatchesMake(d, make))) return false;
   if (q.models?.length) {
@@ -535,6 +542,8 @@ function sortLuxuryRows(rows: LuxuryCatalogRow[], sort: CatalogSort): LuxuryCata
   const lenOf = (r: LuxuryCatalogRow) => knownSpec(r.entry.unit.lengthFt) ?? null;
   const galleryOf = (r: LuxuryCatalogRow) => (r.entry.decision.photos.hasCompleteGallery ? 1 : 0);
   const flagshipOf = (r: LuxuryCatalogRow) => (r.entry.decision.tier === "flagship" ? 1 : 0);
+  const prevostFlagshipRank = (r: LuxuryCatalogRow) =>
+    r.entry.decision.isPrevostConversion ? 2 : r.entry.decision.tier === "flagship" ? 1 : 0;
 
   switch (sort) {
     case "price_asc":
@@ -572,11 +581,12 @@ function sortLuxuryRows(rows: LuxuryCatalogRow[], sort: CatalogSort): LuxuryCata
       });
       break;
     default:
-      // Complete-gallery flagships first — never surface cheapest/incomplete rows first on Luxury.
+      // Verified Prevost conversions & complete-gallery flagships first.
       out.sort(
         (a, b) =>
           b.score - a.score ||
           galleryOf(b) - galleryOf(a) ||
+          prevostFlagshipRank(b) - prevostFlagshipRank(a) ||
           flagshipOf(b) - flagshipOf(a) ||
           b.entry.unit.year - a.entry.unit.year ||
           priceOf(b) - priceOf(a) ||
@@ -654,13 +664,22 @@ export interface LuxuryBrandSummary {
   title?: string;
 }
 
+export interface LuxuryConverterSummary {
+  make: string;
+  total: number;
+  photo?: string;
+  photos?: string[];
+  title?: string;
+}
+
 export interface LuxuryCatalogSummary {
   total: number;
   flagshipTotal: number;
+  prevostTotal: number;
   completeGalleryTotal: number;
   duplicatesCollapsed: number;
   brands: LuxuryBrandSummary[];
-  converters: Array<{ make: string; total: number }>;
+  converters: LuxuryConverterSummary[];
   slideCounts: Record<string, number>;
   hero: { photo: string; photos: string[]; title: string } | null;
   snapshotVersion: string;
@@ -670,9 +689,10 @@ export interface LuxuryCatalogSummary {
 export function luxuryCatalogSummary(): LuxuryCatalogSummary {
   const pool = getLuxuryCatalogPool();
   const brandMap = new Map<string, { entries: LuxuryEvaluatedEntry[]; flagshipCount: number }>();
-  const converterMap = new Map<string, number>();
+  const converterMap = new Map<string, LuxuryEvaluatedEntry[]>();
   const slideCounts: Record<string, number> = { "2": 0, "3": 0, "4": 0 };
   let flagshipTotal = 0;
+  let prevostTotal = 0;
   let completeGalleryTotal = 0;
 
   for (const entry of pool.entries) {
@@ -683,14 +703,14 @@ export function luxuryCatalogSummary(): LuxuryCatalogSummary {
       row.flagshipCount++;
       flagshipTotal++;
     }
+    if (entry.decision.isPrevostConversion) prevostTotal++;
     if (entry.decision.photos.hasCompleteGallery) completeGalleryTotal++;
     brandMap.set(key, row);
 
     if (entry.decision.conversionBuilder) {
-      converterMap.set(
-        entry.decision.conversionBuilder,
-        (converterMap.get(entry.decision.conversionBuilder) ?? 0) + 1,
-      );
+      const list = converterMap.get(entry.decision.conversionBuilder) ?? [];
+      list.push(entry);
+      converterMap.set(entry.decision.conversionBuilder, list);
     }
     const sl = knownSpec(entry.unit.slideouts);
     if (sl === 2 || sl === 3 || sl === 4) slideCounts[String(sl)] = (slideCounts[String(sl)] ?? 0) + 1;
@@ -720,16 +740,25 @@ export function luxuryCatalogSummary(): LuxuryCatalogSummary {
     .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make));
 
   const heroCandidates = pool.entries.filter((e) => e.decision.tier === "flagship" && e.decision.photos.hasCompleteGallery);
-  const hero = pickShowcase(heroCandidates.length > 0 ? heroCandidates : pool.entries) ?? null;
+  const prevostHeroCandidates = heroCandidates.filter((e) => e.decision.isPrevostConversion);
+  const hero = pickShowcase(prevostHeroCandidates.length > 0 ? prevostHeroCandidates : heroCandidates.length > 0 ? heroCandidates : pool.entries) ?? null;
 
   return {
     total: pool.entries.length,
     flagshipTotal,
+    prevostTotal,
     completeGalleryTotal,
     duplicatesCollapsed: pool.duplicateCount,
     brands,
     converters: [...converterMap.entries()]
-      .map(([make, total]) => ({ make, total }))
+      .map(([make, list]) => {
+        const showcase = pickShowcase(list);
+        return {
+          make,
+          total: list.length,
+          ...(showcase ? { photo: showcase.photo, photos: showcase.photos, title: showcase.title } : {}),
+        };
+      })
       .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make)),
     slideCounts,
     hero,

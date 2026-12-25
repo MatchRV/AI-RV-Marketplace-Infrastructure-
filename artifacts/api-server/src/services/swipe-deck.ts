@@ -27,7 +27,7 @@ export const DECK_POOL_SIZE = 60;
 export const DECK_PER_DEALER_CAP = 6;
 export const CATALOG_DEFAULT_LIMIT = 24;
 export const CATALOG_MAX_LIMIT = 60;
-export const CATALOG_SORTS = ["best_match", "price_asc", "price_desc", "newest", "length_asc", "length_desc"] as const;
+export const CATALOG_SORTS = ["best_match", "priced_first", "price_asc", "price_desc", "newest", "length_asc", "length_desc"] as const;
 export type CatalogSort = (typeof CATALOG_SORTS)[number];
 export const DEFAULT_DECK_ZIP = "98444";
 export const DEFAULT_DECK_RADIUS_MILES = 150;
@@ -52,6 +52,13 @@ export function unitMatchesMake(u: CanonicalUnit, make: string): boolean {
   return brandMatches(unitMakeModel(u).brand, wanted);
 }
 
+export interface PriceRangeHint {
+  minUsd: number;
+  maxUsd: number;
+  count: number;
+  label: string;
+}
+
 export interface SwipeCard {
   id: string;
   year: number;
@@ -61,6 +68,8 @@ export interface SwipeCard {
   priceUsd: number;
   /** True when the verified converter listing does not publish an asking price. priceUsd is 0 in that case. */
   priceOnRequest?: boolean;
+  /** Verified current price range for other priced coaches from this same builder (never an invented quote for this unit). */
+  priceRangeHint?: PriceRangeHint;
   /** Present only when the dealer listing (or a sourced manufacturer spec) states it. */
   lengthFt?: number;
   sleeps?: number;
@@ -152,13 +161,50 @@ export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: s
   return card;
 }
 
+function formatRangeHint(range: { minUsd: number; maxUsd: number; count: number } | undefined): PriceRangeHint | undefined {
+  if (!range || range.count <= 0) return undefined;
+  const min = Math.round(range.minUsd);
+  const max = Math.round(range.maxUsd);
+  const label =
+    min === max
+      ? `Starting at $${min.toLocaleString("en-US")}`
+      : `$${min.toLocaleString("en-US")}–$${max.toLocaleString("en-US")}`;
+  return { minUsd: min, maxUsd: max, count: range.count, label };
+}
+
+function brandPriceKey(decision: LuxuryEligibilityDecision): string {
+  return (decision.conversionBuilder ?? decision.displayMake ?? decision.manufacturer ?? "").trim().toLowerCase();
+}
+
+function computeBrandPriceRanges(entries: LuxuryEvaluatedEntry[]): Map<string, { minUsd: number; maxUsd: number; count: number }> {
+  const ranges = new Map<string, { minUsd: number; maxUsd: number; count: number }>();
+  for (const e of entries) {
+    if (e.decision.isPriceOnRequest) continue;
+    const p = publishedPrice(e.unit);
+    if (p == null || p <= 0) continue;
+    const key = brandPriceKey(e.decision);
+    if (!key) continue;
+    const cur = ranges.get(key);
+    if (!cur) {
+      ranges.set(key, { minUsd: p, maxUsd: p, count: 1 });
+    } else {
+      if (p < cur.minUsd) cur.minUsd = p;
+      if (p > cur.maxUsd) cur.maxUsd = p;
+      cur.count += 1;
+    }
+  }
+  return ranges;
+}
+
 export function toLuxuryCard(
   u: CanonicalUnit,
   decision: LuxuryEligibilityDecision,
   distanceMiles: number | null,
+  brandPriceRange?: { minUsd: number; maxUsd: number; count: number },
 ): SwipeCard {
   const lead = decision.photos.leadExterior ?? decision.photos.gallery[0];
   const gallery = decision.photos.gallery.slice(0, 8);
+  const priceRangeHint = decision.isPriceOnRequest ? formatRangeHint(brandPriceRange) : undefined;
   const card: SwipeCard = {
     id: u.id,
     year: u.year,
@@ -167,6 +213,7 @@ export function toLuxuryCard(
     rvType: u.rvType,
     priceUsd: decision.isPriceOnRequest ? 0 : (publishedPrice(u) ?? 0),
     ...(decision.isPriceOnRequest ? { priceOnRequest: true } : {}),
+    ...(priceRangeHint ? { priceRangeHint } : {}),
     city: u.dealer.city,
     state: u.dealer.state,
     photo: lead,
@@ -207,6 +254,7 @@ export interface DeckQuery {
   yearMax?: number;
   motorhomesOnly?: boolean;
   luxuryOnly?: boolean;
+  priceDisclosed?: boolean;
   slides?: number;
   converter?: string;
   chassis?: string;
@@ -468,10 +516,12 @@ export function getLuxuryCatalogPool() {
     duplicateCount = deduped.duplicateCount;
   }
   const byId = new Map<string, LuxuryEvaluatedEntry>(entries.map((e) => [e.unit.id, e]));
+  const brandPriceRanges = computeBrandPriceRanges(entries);
   return {
     snapshotVersion: base.snapshotVersion,
     entries,
     byId,
+    brandPriceRanges,
     duplicateCount,
   };
 }
@@ -484,6 +534,7 @@ function matchesLuxuryFilters(entry: LuxuryEvaluatedEntry, q: CatalogQuery): boo
   if (q.yearMin && u.year < q.yearMin) return false;
   if (q.yearMax && u.year > q.yearMax) return false;
   const p = publishedPrice(u);
+  if (q.priceDisclosed && (d.isPriceOnRequest || p == null || p <= 0)) return false;
   if (q.priceMinUsd != null && (p == null || p < q.priceMinUsd)) return false;
   if (q.priceMaxUsd != null && (p == null || p > q.priceMaxUsd)) return false;
   const len = knownSpec(u.lengthFt);
@@ -539,6 +590,8 @@ function sortLuxuryRows(rows: LuxuryCatalogRow[], sort: CatalogSort): LuxuryCata
   const out = rows.slice();
   const cmpId = (a: LuxuryCatalogRow, b: LuxuryCatalogRow) => a.entry.unit.id.localeCompare(b.entry.unit.id);
   const priceOf = (r: LuxuryCatalogRow) => publishedPrice(r.entry.unit) ?? 0;
+  const hasDisclosedPrice = (r: LuxuryCatalogRow) =>
+    !r.entry.decision.isPriceOnRequest && (publishedPrice(r.entry.unit) ?? 0) > 0 ? 1 : 0;
   const lenOf = (r: LuxuryCatalogRow) => knownSpec(r.entry.unit.lengthFt) ?? null;
   const galleryOf = (r: LuxuryCatalogRow) => (r.entry.decision.photos.hasCompleteGallery ? 1 : 0);
   const flagshipOf = (r: LuxuryCatalogRow) => (r.entry.decision.tier === "flagship" ? 1 : 0);
@@ -546,6 +599,17 @@ function sortLuxuryRows(rows: LuxuryCatalogRow[], sort: CatalogSort): LuxuryCata
     r.entry.decision.isPrevostConversion ? 2 : r.entry.decision.tier === "flagship" ? 1 : 0;
 
   switch (sort) {
+    case "priced_first":
+      out.sort(
+        (a, b) =>
+          hasDisclosedPrice(b) - hasDisclosedPrice(a) ||
+          galleryOf(b) - galleryOf(a) ||
+          prevostFlagshipRank(b) - prevostFlagshipRank(a) ||
+          b.entry.unit.year - a.entry.unit.year ||
+          priceOf(b) - priceOf(a) ||
+          cmpId(a, b),
+      );
+      break;
     case "price_asc":
       out.sort((a, b) => {
         const pa = publishedPrice(a.entry.unit);
@@ -603,6 +667,7 @@ function queryLuxuryCatalog(normalizedQ: CatalogQuery, opts: { corpus?: Canonica
   const offset = Math.max(0, Number.isInteger(normalizedQ.offset) ? (normalizedQ.offset as number) : 0);
 
   let poolEntries: LuxuryEvaluatedEntry[];
+  let brandPriceRanges: Map<string, { minUsd: number; maxUsd: number; count: number }>;
   let snapshotVersion: string;
   if (opts.corpus) {
     const failedUrls = getFailedLuxuryPhotoUrls();
@@ -613,10 +678,12 @@ function queryLuxuryCatalog(normalizedQ: CatalogQuery, opts: { corpus?: Canonica
       if (decision.eligible) evaluated.push({ unit, decision });
     }
     poolEntries = deduplicateLuxuryUnits(evaluated).kept;
+    brandPriceRanges = computeBrandPriceRanges(poolEntries);
     snapshotVersion = "custom";
   } else {
     const pool = getLuxuryCatalogPool();
     poolEntries = pool.entries;
+    brandPriceRanges = pool.brandPriceRanges;
     snapshotVersion = pool.snapshotVersion;
   }
 
@@ -642,7 +709,9 @@ function queryLuxuryCatalog(normalizedQ: CatalogQuery, opts: { corpus?: Canonica
   const sorted = sortLuxuryRows(matched, sort);
   const total = sorted.length;
   const slice = sorted.slice(offset, offset + limit);
-  const items = slice.map((r) => toLuxuryCard(r.entry.unit, r.entry.decision, r.distanceMiles));
+  const items = slice.map((r) =>
+    toLuxuryCard(r.entry.unit, r.entry.decision, r.distanceMiles, brandPriceRanges.get(brandPriceKey(r.entry.decision))),
+  );
   const hasMore = offset + items.length < total;
   return {
     items,
@@ -662,6 +731,7 @@ export interface LuxuryBrandSummary {
   photo?: string;
   photos?: string[];
   title?: string;
+  priceRange?: PriceRangeHint;
 }
 
 export interface LuxuryConverterSummary {
@@ -670,6 +740,7 @@ export interface LuxuryConverterSummary {
   photo?: string;
   photos?: string[];
   title?: string;
+  priceRange?: PriceRangeHint;
 }
 
 export interface LuxuryCatalogSummary {
@@ -723,18 +794,20 @@ export function luxuryCatalogSummary(): LuxuryCatalogSummary {
     );
     const top = ranked[0]?.entry;
     if (!top) return undefined;
-    const card = toLuxuryCard(top.unit, top.decision, null);
+    const card = toLuxuryCard(top.unit, top.decision, null, pool.brandPriceRanges.get(brandPriceKey(top.decision)));
     return { photo: card.photo, photos: card.photos, title: `${card.year} ${card.make} ${card.model}` };
   };
 
   const brands: LuxuryBrandSummary[] = [...brandMap.entries()]
     .map(([make, info]) => {
       const showcase = pickShowcase(info.entries);
+      const priceRange = formatRangeHint(pool.brandPriceRanges.get(make.trim().toLowerCase()));
       return {
         make,
         total: info.entries.length,
         flagshipCount: info.flagshipCount,
         ...(showcase ? { photo: showcase.photo, photos: showcase.photos, title: showcase.title } : {}),
+        ...(priceRange ? { priceRange } : {}),
       };
     })
     .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make));
@@ -753,10 +826,12 @@ export function luxuryCatalogSummary(): LuxuryCatalogSummary {
     converters: [...converterMap.entries()]
       .map(([make, list]) => {
         const showcase = pickShowcase(list);
+        const priceRange = formatRangeHint(pool.brandPriceRanges.get(make.trim().toLowerCase()));
         return {
           make,
           total: list.length,
           ...(showcase ? { photo: showcase.photo, photos: showcase.photos, title: showcase.title } : {}),
+          ...(priceRange ? { priceRange } : {}),
         };
       })
       .sort((a, b) => b.total - a.total || a.make.localeCompare(b.make)),
@@ -947,12 +1022,13 @@ export function unitDetail(
   opts: { luxuryOnly?: boolean } = {},
 ): UnitDetail | null {
   if (opts.luxuryOnly) {
-    const entry = getLuxuryCatalogPool().byId.get(id);
+    const pool = getLuxuryCatalogPool();
+    const entry = pool.byId.get(id);
     if (!entry) return null;
     const u = entry.unit;
     const description = cleanDescriptionText(u.description);
     return {
-      card: toLuxuryCard(u, entry.decision, null),
+      card: toLuxuryCard(u, entry.decision, null, pool.brandPriceRanges.get(brandPriceKey(entry.decision))),
       dealer: { name: u.dealer.name, city: u.dealer.city, state: u.dealer.state },
       hasDealerPage: outboundTarget(u) !== null,
       description,

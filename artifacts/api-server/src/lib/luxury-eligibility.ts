@@ -539,6 +539,28 @@ function classifyBrandAndModel(
   return empty("manufacturer_not_in_luxury_allowlist");
 }
 
+const RAW_SLUG_TOKEN_RX =
+  /\b(?:19|20)\d{2}-[A-Z0-9]+(?:-[A-Z0-9]+)+\b/gi;
+const TRAILING_SLUG_SUFFIX_RX =
+  /\s+\b(?:PREVOST|FORETRAVEL|MARATHON|LIBERTY|MILLENNIUM|FEATHERLITE|EMERA|FEATH|REALM-PR)[A-Z0-9-]{2,}\b$/i;
+
+/**
+ * Remove legacy raw truncated URL slug IDs (e.g. "2024-PREVOST-H3-45-EMERA",
+ * "2010-PREVOST-H3-45-FEATH", "2024-FORETRAVEL-REALM-PR") while preserving
+ * genuine platform/floorplan codes (H3-45, X3-45, XLII-45, IH-45, 36LA).
+ */
+export function sanitizeLuxuryDisplayModel(rawModel: string | null | undefined, fallback: string): string {
+  const cleaned = (rawModel ?? "")
+    .replace(RAW_SLUG_TOKEN_RX, " ")
+    .replace(TRAILING_SLUG_SUFFIX_RX, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[-–·\s]+|[-–·\s]+$/g, "")
+    .trim();
+  if (!cleaned) return fallback;
+  if (/^(?:19|20)\d{2}-/.test(cleaned)) return fallback;
+  return cleaned;
+}
+
 /**
  * Evaluate whether a canonical unit may appear anywhere on MatchRV Luxury.
  * Fails closed whenever evidence conflicts or is insufficient.
@@ -600,6 +622,12 @@ export function evaluateLuxuryEligibility(
   // 4. Manufacturer / converter + model-year-aware allowlist
   const cls = classifyBrandAndModel(u, coreText, broadText);
   if (cls.rejectionReason) reasons.push(cls.rejectionReason);
+  const cleanDisplayModel = cls.displayModel
+    ? sanitizeLuxuryDisplayModel(
+        cls.displayModel,
+        cls.chassisPlatform ?? cls.modelFamily ?? "Motorcoach",
+      )
+    : cls.chassisPlatform ?? cls.modelFamily ?? null;
 
   // 5. Price & sentinel checks
   const por = opts.allowPriceOnRequest !== false && isVerifiedPriceOnRequest(u);
@@ -639,7 +667,7 @@ export function evaluateLuxuryEligibility(
       isPrevostConversion: cls.isPrevostConversion,
       isPriceOnRequest: por,
       displayMake: cls.displayMake,
-      displayModel: cls.displayModel,
+      displayModel: cleanDisplayModel,
     });
   }
 
@@ -654,7 +682,7 @@ export function evaluateLuxuryEligibility(
     isPrevostConversion: cls.isPrevostConversion,
     isPriceOnRequest: por,
     displayMake: cls.displayMake,
-    displayModel: cls.displayModel,
+    displayModel: cleanDisplayModel,
     photos,
   };
 }

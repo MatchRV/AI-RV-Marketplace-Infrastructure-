@@ -14,7 +14,22 @@ export const CONSUMER_ORIGIN = "https://matchrv.com";
 export const DEALER_ORIGIN = "https://dealer.matchrv.com";
 export const TIFFIN_ORIGIN = "https://tiffin.matchrv.com";
 export const LUXURY_ORIGIN = "https://luxury.matchrv.com";
-export const LUXURY_SERVICE_PATHS = ["/factory-order", "/private-collection", "/seller-application", "/luxury-registry", "/loki"] as const;
+export const LUXURY_SERVICE_PATHS = [
+  "/factory-order",
+  "/private-collection",
+  "/seller-application",
+  "/luxury-registry",
+  "/loki",
+  "/prevost",
+  "/tiffin-diesel",
+  "/marathon",
+  "/newell",
+  "/luxury-guides",
+  "/luxury-guides/prevost-conversion-comparison",
+  "/luxury-guides/marathon-vs-liberty-vs-millennium",
+  "/luxury-guides/luxury-motorcoach-ownership-costs",
+  "/luxury-guides/how-to-buy-pre-owned-luxury-coach",
+] as const;
 export const NEWMAR_ORIGIN = "https://newmar.matchrv.com";
 
 export type HostKind = "consumer" | "dealer" | "tiffin" | "luxury" | "newmar" | "local";
@@ -117,6 +132,7 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   // Keep the branded search and guest comparison cart on the same origin.
   if (kind === "luxury" || kind === "newmar") {
     if (normalized === "/luxury" || normalized === "/shop") return `/${q}`;
+    if (kind === "luxury" && normalized === "/guides") return `/luxury-guides${q}`;
     if (normalized === "/swipe") {
       const params = new URLSearchParams(q);
       params.set("view", "swipe");

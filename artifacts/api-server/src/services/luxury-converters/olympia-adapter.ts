@@ -68,15 +68,21 @@ function classifyOlympiaBuilder(title: string, slug: string): { builder: string 
     if (/\broyale\b/i.test(hay)) return { builder: "Royale Coach", isPrevost: true };
     return { builder: null, isPrevost: true }; // unrecognized Prevost converter -> fail closed
   }
-  if (/\bforetravel\b/i.test(hay)) return { builder: "Foretravel", isPrevost: false, model: title.replace(/^.*?\bforetravel\b\s*/i, "").trim() || "REALM" };
-  if (/\bnewell\b/i.test(hay)) return { builder: "Newell Coach", isPrevost: false, model: title.replace(/^.*?\bnewell(?:\s+coach)?\b\s*/i, "").trim() || "Custom Coach" };
-  if (/\bcountry\s+coach\b/i.test(hay)) return { builder: "Country Coach", isPrevost: false, model: title.replace(/^.*?\bcountry\s+coach\b\s*/i, "").trim() || "Magna" };
+  const cleanModel = (raw: string, fallback: string) =>
+    raw
+      .replace(/\b(?:19|20)\d{2}-[A-Z0-9]+(?:-[A-Z0-9]+)+\b/gi, "")
+      .replace(/\s*\|\s*.*$/, "")
+      .replace(/\s{2,}/g, " ")
+      .trim() || fallback;
+  if (/\bforetravel\b/i.test(hay)) return { builder: "Foretravel", isPrevost: false, model: cleanModel(title.replace(/^.*?\bforetravel\b\s*/i, ""), "REALM") };
+  if (/\bnewell\b/i.test(hay)) return { builder: "Newell Coach", isPrevost: false, model: cleanModel(title.replace(/^.*?\bnewell(?:\s+coach)?\b\s*/i, ""), "Custom Coach") };
+  if (/\bcountry\s+coach\b/i.test(hay)) return { builder: "Country Coach", isPrevost: false, model: cleanModel(title.replace(/^.*?\bcountry\s+coach\b\s*/i, ""), "Magna") };
   if (/\bamerican\s+(?:eagle|dream|heritage|tradition|coach)\b/i.test(hay)) {
-    return { builder: "American Coach", isPrevost: false, model: title.replace(/^.*?\b(?:19|20)\d{2}\s*/i, "").trim() || "American Coach" };
+    return { builder: "American Coach", isPrevost: false, model: cleanModel(title.replace(/^.*?\b(?:19|20)\d{2}\s*/i, "").replace(/^american\s+coach\s+/i, ""), "American Coach") };
   }
-  if (/\bnewmar\b/i.test(hay)) return { builder: "Newmar", isPrevost: false, model: title.replace(/^.*?\bnewmar\b\s*/i, "").trim() };
-  if (/\btiffin\b/i.test(hay)) return { builder: "Tiffin", isPrevost: false, model: title.replace(/^.*?\btiffin\b\s*/i, "").trim() };
-  if (/\bentegra\b/i.test(hay)) return { builder: "Entegra Coach", isPrevost: false, model: title.replace(/^.*?\bentegra(?:\s+coach)?\b\s*/i, "").trim() };
+  if (/\bnewmar\b/i.test(hay)) return { builder: "Newmar", isPrevost: false, model: cleanModel(title.replace(/^.*?\bnewmar\b\s*/i, ""), "Motorcoach") };
+  if (/\btiffin\b/i.test(hay)) return { builder: "Tiffin", isPrevost: false, model: cleanModel(title.replace(/^.*?\btiffin\b\s*/i, ""), "Motorcoach") };
+  if (/\bentegra\b/i.test(hay)) return { builder: "Entegra Coach", isPrevost: false, model: cleanModel(title.replace(/^.*?\bentegra(?:\s+coach)?\b\s*/i, ""), "Motorcoach") };
   return { builder: null, isPrevost: false };
 }
 
@@ -96,7 +102,7 @@ function extractOlympiaBuildNumber(title: string, slug: string): string {
     const tail = slugNum[1].toUpperCase();
     if (!isLikelyModelYear(tail)) return tail;
   }
-  return slug.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24);
+  return "";
 }
 
 /** Parse Olympia Luxury Coaches Webflow `.listing-item.w-dyn-item` index cards. */

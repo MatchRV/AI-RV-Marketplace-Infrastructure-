@@ -6,6 +6,13 @@ import type { PaymentEstimatePayload } from "./payment-calc";
 
 export type RvType = "travel_trailer" | "fifth_wheel" | "toy_hauler" | "class_a" | "class_b" | "class_c" | "popup_camper" | "truck_camper";
 
+export interface PriceRangeHint {
+  minUsd: number;
+  maxUsd: number;
+  count: number;
+  label: string;
+}
+
 /** Mirrors the server's SwipeCard (api-server/src/services/swipe-deck.ts). Optional = unknown, omitted. */
 export interface SwipeCard {
   id: string;
@@ -15,6 +22,7 @@ export interface SwipeCard {
   rvType: RvType;
   priceUsd: number;
   priceOnRequest?: boolean;
+  priceRangeHint?: PriceRangeHint;
   lengthFt?: number;
   sleeps?: number;
   slideouts?: number;
@@ -71,14 +79,42 @@ export function formatPrice(usd: number, priceOnRequest?: boolean): string {
   return `$${Math.round(usd).toLocaleString("en-US")}`;
 }
 
+/**
+ * Honest Luxury price presentation:
+ * - Disclosed asking price -> exact figure.
+ * - Undisclosed with verified builder range -> current catalog range + clear undisclosed cue.
+ * - Undisclosed without builder range -> "Request price" + one-line reason + 1-business-day promise.
+ */
+export function formatLuxuryPriceMeta(card: Pick<SwipeCard, "priceUsd" | "priceOnRequest" | "priceRangeHint" | "make">): {
+  primary: string;
+  caption: string | null;
+  isRequestPrice: boolean;
+} {
+  if (!card.priceOnRequest && card.priceUsd > 0) {
+    return { primary: formatPrice(card.priceUsd, false), caption: null, isRequestPrice: false };
+  }
+  if (card.priceRangeHint?.label) {
+    return {
+      primary: card.priceRangeHint.label,
+      caption: `Current ${card.make} range (${card.priceRangeHint.count} priced) · exact price on request`,
+      isRequestPrice: true,
+    };
+  }
+  return {
+    primary: "Request price",
+    caption: "Builder lists pricing privately · response within 1 business day",
+    isRequestPrice: true,
+  };
+}
+
 export function cardTitle(c: Pick<SwipeCard, "year" | "make" | "model">): string {
   return `${c.year} ${c.make} ${c.model}`.replace(/\s+/g, " ").trim();
 }
 
 /** The small facts row. Only values we have; an unknown is left out, never guessed. */
-export function cardFacts(c: SwipeCard): string[] {
+export function cardFacts(c: SwipeCard, opts: { luxuryMode?: boolean } = {}): string[] {
   const out: string[] = [c.chassisPlatform ? c.chassisPlatform : (RV_TYPE_LABELS[c.rvType] ?? c.rvType.replace(/_/g, " "))];
-  if (c.condition) out.push(c.condition === "new" ? "New" : "Used");
+  if (c.condition) out.push(c.condition === "new" ? "New" : opts.luxuryMode ? "Pre-owned" : "Used");
   if (typeof c.slideouts === "number" && c.slideouts > 0) {
     out.push(c.slideouts === 4 ? "Quad slide" : c.slideouts === 3 ? "Triple slide" : c.slideouts === 2 ? "Double slide" : `${c.slideouts} slide`);
   }
@@ -87,9 +123,12 @@ export function cardFacts(c: SwipeCard): string[] {
   return out;
 }
 
-/** "23 mi · Fife, WA" — distance only when we could compute it. */
+/** "23 mi · Fife, WA" — distance only when we could compute it; empty string when city and state are missing. */
 export function cardPlace(c: SwipeCard): string {
-  const place = `${c.city}, ${c.state}`;
+  const city = (c.city ?? "").trim();
+  const state = (c.state ?? "").trim();
+  const place = city && state ? `${city}, ${state}` : city || state;
+  if (!place) return "";
   return typeof c.distanceMiles === "number" ? `${c.distanceMiles} mi · ${place}` : place;
 }
 

@@ -54,6 +54,7 @@ const origin = "http://luxury.localhost:" + server.address().port;
 const browser = await chromium.launch({ headless: true, args: ["--disable-background-networking"] });
 const received = [];
 const photoFailures = [];
+const catalogRequests = [];
 const listing = {
   id: "lx_fictional",
   make: "Newmar",
@@ -79,6 +80,7 @@ const mockCatalogItems = [
     model: "King Aire 4595",
     rvType: "class_a",
     priceUsd: 1150000,
+    lengthFt: 45,
     city: "Bradenton",
     state: "FL",
     photo: BROKEN_IMG_URL,
@@ -86,6 +88,26 @@ const mockCatalogItems = [
     dealerKey: "mock-dealer",
     condition: "new",
     slideouts: 3,
+  },
+  {
+    id: "card-por",
+    year: 2025,
+    make: "Emerald Luxury Coaches",
+    model: "Prevost H3-45",
+    rvType: "class_a",
+    priceUsd: 0,
+    priceOnRequest: true,
+    priceRangeHint: { minUsd: 1449000, maxUsd: 2199000, count: 2, label: "$1,449,000–$2,199,000" },
+    lengthFt: 45,
+    city: "Murfreesboro",
+    state: "TN",
+    photo: origin + VALID_IMG_DATA,
+    photos: [origin + VALID_IMG_DATA],
+    dealerKey: "mock-emerald",
+    condition: "used",
+    slideouts: 4,
+    conversionBuilder: "Emerald Luxury Coaches",
+    chassisPlatform: "Prevost H3-45",
   },
   {
     id: "card-all-broken",
@@ -118,23 +140,46 @@ try {
     if (u.pathname === "/api/luxury/catalog/summary") {
       return route.fulfill({
         json: {
-          total: 2,
-          flagshipTotal: 2,
-          completeGalleryTotal: 1,
-          duplicatesCollapsed: 0,
-          brands: [{ make: "Newmar", total: 1, flagshipCount: 1, photo: origin + VALID_IMG_DATA, photos: [origin + VALID_IMG_DATA], title: "2024 Newmar King Aire" }],
-          converters: [],
-          slideCounts: { "2": 0, "3": 1, "4": 1 },
+          total: 3,
+          flagshipTotal: 3,
+          prevostTotal: 1,
+          completeGalleryTotal: 2,
+          duplicatesCollapsed: 1,
+          brands: [
+            {
+              make: "Newmar",
+              total: 1,
+              flagshipCount: 1,
+              photo: origin + VALID_IMG_DATA,
+              photos: [origin + VALID_IMG_DATA],
+              title: "2024 Newmar King Aire",
+              priceRange: { minUsd: 1150000, maxUsd: 1150000, count: 1, label: "Starting at $1,150,000" },
+            },
+          ],
+          converters: [
+            {
+              make: "Emerald Luxury Coaches",
+              total: 1,
+              photo: origin + VALID_IMG_DATA,
+              photos: [origin + VALID_IMG_DATA],
+              title: "2025 Emerald Prevost H3-45",
+              priceRange: { minUsd: 1449000, maxUsd: 2199000, count: 2, label: "$1,449,000–$2,199,000" },
+            },
+          ],
+          slideCounts: { "2": 0, "3": 1, "4": 2 },
           hero: { photo: origin + VALID_IMG_DATA, photos: [origin + VALID_IMG_DATA], title: "2024 Newmar King Aire" },
           snapshotVersion: "fictional",
         },
       });
     }
     if (u.pathname === "/api/swipe/catalog") {
+      catalogRequests.push(u.search);
       if (u.searchParams.get("make") === "LOKI Coach") {
         return route.fulfill({ json: { items: [], total: 0, offset: 0, limit: 24, hasMore: false, nextOffset: null, snapshotVersion: "fictional" } });
       }
-      return route.fulfill({ json: { items: mockCatalogItems, total: mockCatalogItems.length, offset: 0, limit: 24, hasMore: false, nextOffset: null, snapshotVersion: "fictional" } });
+      const disclosedOnly = u.searchParams.get("price_disclosed") === "1";
+      const items = disclosedOnly ? mockCatalogItems.filter((c) => !c.priceOnRequest) : mockCatalogItems;
+      return route.fulfill({ json: { items, total: items.length, offset: 0, limit: 24, hasMore: false, nextOffset: null, snapshotVersion: "fictional" } });
     }
     if (u.pathname === "/api/luxury/photo-failure") {
       photoFailures.push(req.postDataJSON());
@@ -153,6 +198,10 @@ try {
         },
       });
     }
+    if (u.pathname === "/api/contact" && req.method() === "POST") {
+      received.push({ path: u.pathname, body: req.postDataJSON() });
+      return route.fulfill({ json: { ok: true } });
+    }
     if (u.pathname === "/api/luxury/collection") return route.fulfill({ json: { items: [listing] } });
     if (req.method() === "POST" && u.pathname.startsWith("/api/luxury/")) {
       const body = req.postDataJSON();
@@ -165,6 +214,7 @@ try {
     }
     return route.fulfill({ json: {} });
   });
+
   const page = await context.newPage();
   const fatal = [];
   page.on("pageerror", (error) => fatal.push(String(error)));
@@ -174,12 +224,82 @@ try {
   await waitVisible(page.getByRole("heading", { name: "A more personal way to buy or sell." }));
   assert.match(await page.getByRole("link", { name: "Plan a build" }).getAttribute("href"), /utm_campaign=luxury_andrew_steele/);
 
-  // Verify broken-first-photo falls back and all-broken card disappears cleanly.
+  // Priority 2: Grouped nav (Buy / Build / Sell / Tools + single primary CTA)
+  await waitVisible(page.getByTestId("luxury-nav-buy"));
+  await waitVisible(page.getByTestId("luxury-nav-sell"));
+  await waitVisible(page.getByTestId("luxury-nav-tools"));
+  await waitVisible(page.getByTestId("luxury-primary-cta"));
+  await page.getByTestId("luxury-nav-buy").click();
+  await waitVisible(page.getByRole("menuitem", { name: /Prevost Conversions/i }));
+  await page.keyboard.press("Escape");
+
+  // Priority 4: Unified condition labels across hero finder and catalog filters
+  const heroCondText = await page.getByTestId("hero-filter-condition").innerText();
+  const catCondText = await page.getByTestId("filter-condition").innerText();
+  assert.match(heroCondText, /New & pre-owned/i);
+  assert.match(catCondText, /New & pre-owned/i);
+  assert.doesNotMatch(catCondText, /New & Used/i);
+
+  // Verify broken-first-photo falls back and all-broken card disappears cleanly once scrolled into view (loading="lazy").
+  await page.locator("#luxury-explorer").scrollIntoViewIfNeeded();
   await page.waitForSelector('[data-unit-id="card-fallback"]', { state: "visible", timeout: 15000 });
+  await page.locator('[data-unit-id="card-fallback"]').scrollIntoViewIfNeeded();
   await page.waitForSelector('[data-unit-id="card-all-broken"]', { state: "detached", timeout: 15000 });
   assert(photoFailures.some((p) => p.unitId === "card-all-broken"), "Expected photo failure telemetry for broken card");
   const fallbackSrc = await page.locator('[data-unit-id="card-fallback"] img').getAttribute("src");
   assert.equal(fallbackSrc, origin + VALID_IMG_DATA, "Expected fallback to second valid exterior photo");
+
+  // Priority 1 & 5: Clean titles, priceRangeHint, Request price modal, Price disclosed filter & priced_first sort
+  const porCard = page.locator('[data-unit-id="card-por"]');
+  await waitVisible(porCard);
+  const porText = await porCard.innerText();
+  assert.match(porText, /\$1,449,000–\$2,199,000/);
+  assert.doesNotMatch(porText, /2024-PREVOST-H3-45-EMERA/);
+  await porCard.getByTestId("card-request-price").click();
+  const modal = page.getByTestId("price-request-modal");
+  await waitVisible(modal);
+  assert.equal(await modal.locator('[aria-invalid="true"]').count(), 0, "No premature aria-invalid in modal");
+  await modal.locator("#pr-email").fill("price@example.test");
+  await modal.locator('input[type="checkbox"]').check();
+  await modal.getByRole("button", { name: /Request verified price/i }).click();
+  await waitVisible(modal.getByText("Price request received"));
+  await modal.getByRole("button", { name: "Return to catalog" }).click();
+
+  await page.getByTestId("filter-sort").selectOption("priced_first");
+  await page.getByTestId("filter-price-disclosed").click();
+  await page.waitForFunction(() => !document.querySelector('[data-unit-id="card-por"]'), { timeout: 10000 });
+  assert(catalogRequests.some((qs) => qs.includes("price_disclosed=1") && qs.includes("sort=priced_first")));
+
+  // Priority 6: Trust signals ("What 'verified' means", Jonathan Kitchel, phone/SMS)
+  await waitVisible(page.getByRole("heading", { name: /What “verified” means|What "verified" means/i }));
+  await waitVisible(page.getByTestId("luxury-advisor-strip"));
+  assert.match(await page.getByTestId("luxury-call-link").getAttribute("href"), /^tel:\+12533308317$/);
+  assert.match(await page.getByTestId("luxury-text-link").getAttribute("href"), /^sms:\+12533308317$/);
+
+  // Priority 7: 2-step Find My Coach form (zero premature aria-invalid, inline validation, optional ideal coach)
+  const fmc = page.getByTestId("find-my-coach-form");
+  await fmc.scrollIntoViewIfNeeded();
+  assert.equal(await fmc.locator('[aria-invalid="true"]').count(), 0, "Must have zero aria-invalid before user input");
+  await fmc.getByRole("button", { name: "Start my coach search" }).click();
+  assert((await fmc.locator('[aria-invalid="true"]').count()) >= 2, "Expected inline validation errors on empty submit");
+  await fmc.locator("#fmc-budget").selectOption("$600,000–$1 million");
+  await fmc.locator("#fmc-email").fill("fmc@example.test");
+  await fmc.locator('input[name="consent"]').check();
+  await fmc.getByRole("button", { name: "Start my coach search" }).click();
+  await waitVisible(page.getByRole("heading", { name: "Your coach search is underway." }));
+
+  // Priority 8: JSON-LD FAQPage & ItemList on home
+  const jsonLdTypes = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('script[type="application/ld+json"]')).map((el) => {
+      try {
+        return JSON.parse(el.textContent || "{}")["@type"];
+      } catch {
+        return null;
+      }
+    }),
+  );
+  assert(jsonLdTypes.includes("FAQPage"), "Expected FAQPage JSON-LD on Luxury home");
+  assert(jsonLdTypes.includes("ItemList"), "Expected ItemList JSON-LD on Luxury home");
 
   await page.screenshot({ path: resolve(out, "home-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -193,6 +313,11 @@ try {
   await page.screenshot({ path: resolve(out, "home-mobile.png"), fullPage: true });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "Mobile home horizontal overflow");
 
+  // Verify mobile drawer works
+  await page.getByTestId("luxury-mobile-menu-btn").click();
+  await waitVisible(page.getByTestId("luxury-mobile-drawer"));
+  await page.keyboard.press("Escape");
+
   // Test /loki dedicated storefront on mobile & desktop with slide filter tabs and empty state.
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto(origin + "/loki" + campaign);
@@ -204,6 +329,18 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "Mobile /loki horizontal overflow");
   await page.screenshot({ path: resolve(out, "loki-mobile.png"), fullPage: true });
+
+  // Test new buyer guides & campaign landing pages
+  for (const [routePath, headingRe] of [
+    ["/luxury-guides", /Luxury Motorcoach Buyer Guides/i],
+    ["/luxury-guides/prevost-conversion-comparison", /Prevost Conversion Comparison/i],
+    ["/prevost", /Verified Prevost Conversions for Sale/i],
+    ["/tiffin-diesel", /Tiffin Class A Diesel Pushers for Sale/i],
+  ]) {
+    await page.goto(origin + routePath + campaign);
+    await waitVisible(page.getByRole("heading", { name: headingRe }).first());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "Mobile overflow: " + routePath);
+  }
 
   async function open(path, title) {
     await page.goto(origin + path + campaign);
@@ -255,7 +392,7 @@ try {
   await waitVisible(page.getByText("Enrollment withdrawn.", { exact: true }));
   assert.equal(received.at(-1).path, "/api/luxury/registry/withdraw");
   assert.deepEqual(fatal, [], "Unexpected browser runtime error");
-  console.log("PASS compiled desktop/mobile layout, image fallback/removal, /loki slide tabs & empty state, and four consent-gated fictional forms");
+  console.log("PASS compiled desktop/mobile layout, grouped nav, unified filters, pricing transparency, trust strip, 2-step form, guides/campaigns, JSON-LD, /loki, and 4 consent-gated forms");
   await context.close();
 } finally {
   await browser.close();

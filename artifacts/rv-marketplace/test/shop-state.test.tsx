@@ -43,6 +43,7 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
       condition: "used",
       priceMinUsd: 20000,
       priceMaxUsd: 55000,
+      priceDisclosed: false,
       lengthMinFt: 22,
       lengthMaxFt: 32,
       sleepsMin: 6,
@@ -63,11 +64,16 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
     // Default view on /discover is "swipe", so view=swipe is omitted cleanly there
     expect(serializeShopSearch(parsed, "swipe")).not.toContain("view=swipe");
 
-    const prevost = parseShopSearch("?chassis=Prevost&slides=4", "grid", { luxuryMode: true });
+    const prevost = parseShopSearch("?chassis=Prevost&slides=4&price_disclosed=1&sort=priced_first", "grid", { luxuryMode: true });
     expect(prevost.chassis).toBe("Prevost");
     expect(prevost.slides).toBe(4);
-    expect(serializeShopSearch(prevost, "grid")).toBe("?slides=4&chassis=Prevost");
-    expect(catalogQueryString(prevost, 0, 24, { luxuryMode: true })).toContain("chassis=Prevost");
+    expect(prevost.priceDisclosed).toBe(true);
+    expect(prevost.sort).toBe("priced_first");
+    expect(serializeShopSearch(prevost, "grid")).toBe("?price_disclosed=1&slides=4&chassis=Prevost&sort=priced_first");
+    const luxApi = catalogQueryString(prevost, 0, 24, { luxuryMode: true });
+    expect(luxApi).toContain("chassis=Prevost");
+    expect(luxApi).toContain("price_disclosed=1");
+    expect(luxApi).toContain("sort=priced_first");
   });
 
   it("keeps grid and swipe scroll positions independent per filter signature", () => {

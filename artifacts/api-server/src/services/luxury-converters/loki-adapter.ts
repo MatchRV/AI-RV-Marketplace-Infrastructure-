@@ -270,6 +270,7 @@ export function parseLokiDetailHtml(
   }
 
   const exteriorImages: string[] = [];
+  const headerImages: string[] = [];
   const interiorImages: string[] = [];
   const floorplanImages: string[] = [];
   const unlabeledImages: string[] = [];
@@ -281,14 +282,24 @@ export function parseLokiDetailHtml(
       continue;
     }
     if (isRejectedLuxuryPhotoUrl(imgUrl)) continue;
+    if (/loki-coach-lc039-header\.(?:jpe?g|png|webp)/i.test(imgUrl)) {
+      interiorImages.push(imgUrl);
+      continue;
+    }
     const role = listingPhotoRole(imgUrl);
-    if (role === "exterior") exteriorImages.push(imgUrl);
-    else if (role === "interior") interiorImages.push(imgUrl);
-    else unlabeledImages.push(imgUrl);
+    if (role === "interior") {
+      interiorImages.push(imgUrl);
+    } else if (/-header\.(?:jpe?g|png|webp)(?:\?|$)/i.test(imgUrl)) {
+      headerImages.push(imgUrl);
+    } else if (role === "exterior") {
+      exteriorImages.push(imgUrl);
+    } else {
+      unlabeledImages.push(imgUrl);
+    }
   }
 
-  // Only treat verified non-floorplan, non-interior photos as exterior candidates.
-  const combinedExterior = [...exteriorImages, ...unlabeledImages];
+  // Only treat verified non-floorplan, non-interior photos as exterior candidates; demote -header images last.
+  const combinedExterior = [...exteriorImages, ...unlabeledImages, ...headerImages];
   if (combinedExterior.length === 0) {
     quarantineReasons.push(
       floorplanImages.length > 0 && interiorImages.length === 0

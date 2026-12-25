@@ -4,6 +4,7 @@ export type ShopView = "grid" | "swipe";
 export type ShopCondition = "" | "new" | "used";
 export type ShopSort =
   | "best_match"
+  | "priced_first"
   | "price_asc"
   | "price_desc"
   | "newest"
@@ -14,6 +15,7 @@ export const SHOP_PAGE_SIZE = 24;
 
 export const SHOP_SORT_OPTIONS: ReadonlyArray<{ value: ShopSort; label: string }> = [
   { value: "best_match", label: "Best match" },
+  { value: "priced_first", label: "Price disclosed first" },
   { value: "price_asc", label: "Price: low to high" },
   { value: "price_desc", label: "Price: high to low" },
   { value: "newest", label: "Newest year" },
@@ -30,6 +32,7 @@ export interface ShopFilters {
   condition: ShopCondition;
   priceMinUsd: number | null;
   priceMaxUsd: number | null;
+  priceDisclosed: boolean;
   lengthMinFt: number | null;
   lengthMaxFt: number | null;
   sleepsMin: number | null;
@@ -54,6 +57,7 @@ export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters 
     condition: "",
     priceMinUsd: null,
     priceMaxUsd: null,
+    priceDisclosed: false,
     lengthMinFt: null,
     lengthMaxFt: null,
     sleepsMin: null,
@@ -141,6 +145,9 @@ export function parseShopSearch(
     out.priceMaxUsd = null;
   }
 
+  const pd = (params.get("price_disclosed") ?? params.get("priceDisclosed") ?? "").trim().toLowerCase();
+  out.priceDisclosed = pd === "1" || pd === "true";
+
   out.lengthMinFt = parseFeet(params.get("length_min") ?? params.get("minLength"));
   out.lengthMaxFt = parseFeet(params.get("length_max") ?? params.get("maxLength"));
   if (out.lengthMinFt != null && out.lengthMaxFt != null && out.lengthMinFt > out.lengthMaxFt) {
@@ -194,6 +201,7 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   if (state.condition) p.set("condition", state.condition);
   if (state.priceMinUsd != null) p.set("price_min", String(state.priceMinUsd));
   if (state.priceMaxUsd != null) p.set("price_max", String(state.priceMaxUsd));
+  if (state.priceDisclosed) p.set("price_disclosed", "1");
   if (state.lengthMinFt != null) p.set("length_min", String(state.lengthMinFt));
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
@@ -228,6 +236,7 @@ export function catalogQueryString(
   if (state.condition) p.set("condition", state.condition);
   if (state.priceMinUsd != null) p.set("price_min", String(state.priceMinUsd));
   if (state.priceMaxUsd != null) p.set("price_max", String(state.priceMaxUsd));
+  if (opts.luxuryMode && state.priceDisclosed) p.set("price_disclosed", "1");
   if (state.lengthMinFt != null) p.set("length_min", String(state.lengthMinFt));
   if (state.lengthMaxFt != null) p.set("length_max", String(state.lengthMaxFt));
   if (state.sleepsMin != null) p.set("sleeps_min", String(state.sleepsMin));
@@ -256,6 +265,7 @@ export function filterSignature(state: ShopFilters): string {
     state.condition,
     state.priceMinUsd,
     state.priceMaxUsd,
+    state.priceDisclosed ? 1 : 0,
     state.lengthMinFt,
     state.lengthMaxFt,
     state.sleepsMin,
@@ -278,6 +288,7 @@ export function hasActiveFilters(state: ShopFilters): boolean {
       state.condition ||
       state.priceMinUsd != null ||
       state.priceMaxUsd != null ||
+      state.priceDisclosed ||
       state.lengthMinFt != null ||
       state.lengthMaxFt != null ||
       state.sleepsMin != null ||

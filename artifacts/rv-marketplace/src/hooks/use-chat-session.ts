@@ -9,6 +9,8 @@ import type {
 } from "@workspace/api-client-react";
 import { recordBuyerIntent } from "@/lib/buyer-intent";
 import { captureAiGeneration, createAiTraceId } from "@/lib/ai-observability";
+import { scrollChatContainerToEnd, shouldAutoScrollChat } from "@/lib/chat-scroll";
+import { messagesWithListingContext } from "@/lib/listing-chat-context";
 
 export type { NoMatchFilters, ExpansionSuggestion };
 
@@ -44,15 +46,16 @@ export function useChatSession() {
   const [expansionSuggestions, setExpansionSuggestions] = useState<ExpansionSuggestion[]>([]);
   
   const chatMutation = useOutfitterChat();
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const trackedStage = useRef<string | null>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const chatMounted = useRef(false);
 
   useEffect(() => {
-    scrollToBottom();
+    if (!shouldAutoScrollChat(chatMounted.current)) {
+      chatMounted.current = true;
+      return;
+    }
+    scrollChatContainerToEnd(messagesContainerRef.current);
   }, [messages, chatMutation.isPending]);
 
   const sendMessage = useCallback(async (rawContent: string) => {
@@ -72,7 +75,7 @@ export function useChatSession() {
       try {
         const response = await chatMutation.mutateAsync({
           data: {
-            messages: newMessages,
+            messages: messagesWithListingContext(newMessages),
             sessionId,
             buyerProfile: profile,
           }
@@ -172,6 +175,6 @@ export function useChatSession() {
     noMatch,
     noMatchFilters,
     expansionSuggestions,
-    messagesEndRef
+    messagesContainerRef
   };
 }

@@ -8,6 +8,7 @@ import { ClerkProvider, SignIn, SignUp, useClerk } from "@clerk/react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { AuthProvider } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { clerkLocalizationForHost } from "@/lib/clerk-localization";
 import { Home } from "@/pages/home";
 import { DealerHome } from "@/pages/dealer-home";
 import { classifyHost, migrationTarget, normalizePath, LUXURY_SERVICE_PATHS } from "@/lib/site-host";
@@ -365,12 +366,14 @@ function AppRouter() {
 
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
+  const localization = clerkLocalizationForHost(typeof window !== "undefined" ? window.location.hostname : "");
 
   return (
     <ClerkProvider
       publishableKey={clerkPubKey}
       proxyUrl={clerkProxyUrl}
       appearance={clerkAppearance}
+      {...(localization ? { localization } : {})}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >

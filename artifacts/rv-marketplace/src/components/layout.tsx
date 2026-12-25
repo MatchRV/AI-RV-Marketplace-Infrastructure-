@@ -465,7 +465,7 @@ function OutfitterFAB() {
   const [input, setInput] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(true);
 
-  const { messages, sendMessage, isTyping, recommendations, noMatch, expansionSuggestions, messagesEndRef } = useChatSession();
+  const { messages, sendMessage, isTyping, recommendations, noMatch, expansionSuggestions, messagesContainerRef } = useChatSession();
   const { isAuthenticated, login } = useAppAuth();
   const { status: micStatus, toggle: toggleMic } = useSpeechToText({
     onResult: (transcript) => setInput((prev) => prev ? `${prev} ${transcript}` : transcript),
@@ -538,7 +538,7 @@ function OutfitterFAB() {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto bg-[#f4fbfa] px-4 py-4 flex flex-col gap-3">
+            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto bg-[#f4fbfa] px-4 py-4 flex flex-col gap-3">
               {messages.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                   {msg.role === "assistant" && (
@@ -664,7 +664,6 @@ function OutfitterFAB() {
                 </div>
               )}
 
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Input bar */}

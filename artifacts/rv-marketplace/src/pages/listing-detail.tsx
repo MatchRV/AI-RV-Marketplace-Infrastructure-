@@ -26,6 +26,7 @@ import { buildLeadBuyerProfile, recordBuyerIntent } from "@/lib/buyer-intent";
 import { cleanListingImages } from "@/lib/listing-images";
 import { useAppAuth } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
+import { setListingChatContext } from "@/lib/listing-chat-context";
 import { stashPendingListing } from "@/lib/pending-search";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 import { fetchShopperInquiryStatus, sendDealerInquiry, SHOPPER_STATUS_POLL_MS, shopperInquiryStatusCopy } from "@/lib/dealer-inquiry";
@@ -172,6 +173,15 @@ export function ListingDetail() {
   const [emailInput, setEmailInput] = useState("");
   const [emailSubmitted, setEmailSubmitted] = useState(false);
   const emailDrawerShownRef = useRef(false);
+
+  useEffect(() => {
+    if (!listing) {
+      setListingChatContext(null);
+      return;
+    }
+    setListingChatContext({ id: String(listing.id), title: listing.title || `${listing.year ?? ""} ${listing.make ?? ""} ${listing.model ?? ""}`.trim() });
+    return () => setListingChatContext(null);
+  }, [listing]);
 
   useEffect(() => {
     if (!listing) return;

@@ -73,7 +73,7 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export function Outfitter() {
-  const { messages, sendMessage, isTyping, profile, recommendations, stage, noMatch, noMatchFilters, expansionSuggestions, messagesEndRef } = useChatSession();
+  const { messages, sendMessage, isTyping, profile, recommendations, stage, noMatch, noMatchFilters, expansionSuggestions, messagesContainerRef } = useChatSession();
   const { isAuthenticated, login, isSaved, toggleSave } = useAppAuth();
   const [input, setInput] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(true);
@@ -151,7 +151,7 @@ export function Outfitter() {
 
         {/* Chat area */}
         <div className="flex-1 bg-background flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto">
+          <div ref={messagesContainerRef} className="flex-1 overflow-y-auto">
             <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col gap-3">
 
               {/* Messages */}
@@ -351,7 +351,6 @@ export function Outfitter() {
                 </div>
               )}
 
-              <div ref={messagesEndRef} />
             </div>
           </div>
 

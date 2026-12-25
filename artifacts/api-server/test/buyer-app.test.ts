@@ -28,10 +28,7 @@ describe("buyer app at /app", () => {
       ["/app/", null, "https://matchrv.com/app"],
       ["/app/pulse", null, "https://matchrv.com/app/pulse"],
       ["/app/ask", null, "https://matchrv.com/app/ask"],
-      ["/app/inquiries", "noindex, nofollow", null],
       ["/app/inquiry/vin%3AABC123", "noindex, nofollow", null],
-      ["/app/account", "noindex, nofollow", null],
-      ["/app/saved", "noindex, nofollow", null],
       ["/app/compare", "noindex, nofollow", null],
     ];
     for (const [path, robots, canonical] of cases) {
@@ -92,13 +89,16 @@ function hit(path: string, host: string): Promise<{ status: number; location?: s
 }
 
 describe("matchrv.com/ home", () => {
-  it("serves the gateway landing page by default, with Enter and Sign in leading into the app", async () => {
+  it("serves the gateway landing page by default, with Enter and Sign in leading into the main site", async () => {
     const res = await hit("/", "matchrv.com");
     expect(res.status).toBe(200);
     expect(res.body).toContain("Unlock the New Way");
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
-    expect(res.body).toContain('href="/app/"');
-    expect(res.body).toContain('href="/app/account" data-cta="sign_in">Sign in</a>');
+    expect(res.body).toContain('href="/shop" data-cta="enter_site">Enter Site</a>');
+    expect(res.body).toContain('href="/sign-in" data-cta="sign_in">Sign in</a>');
+    expect(res.body).toContain('href="/shop" data-cta="start_search"');
+    expect(res.body).not.toContain('href="/app/"');
+    expect(res.body).not.toContain('href="/app/account"');
     // View -> click tracking: named buttons only, skipped with GPC or an opt-out.
     expect(res.body).toContain('data-cta="enter_site"');
     expect(res.body).toContain("globalPrivacyControl");
@@ -194,5 +194,32 @@ describe("matchrv.com/ home", () => {
     expect(consumerHomeMode({ CONSUMER_HOME: "site" })).toBe("site");
     expect(consumerHomeIsApp({})).toBe(true);
     expect(consumerHomeIsApp({ CONSUMER_HOME: "site" })).toBe(false);
+  });
+});
+
+describe("legacy buyer-app account routes", () => {
+  it("302s /app/account, /app/saved and /app/inquiries to the main-site Clerk pages", async () => {
+    const cases: Array<[string, string]> = [
+      ["/app/account", "/sign-in"],
+      ["/app/account/", "/sign-in"],
+      ["/app/saved", "/saved"],
+      ["/app/saved/", "/saved"],
+      ["/app/inquiries", "/messages"],
+      ["/app/inquiries/", "/messages"],
+      ["/app/saved?utm_source=bookmark", "/saved?utm_source=bookmark"],
+    ];
+    for (const [path, location] of cases) {
+      const res = await hit(path, "matchrv.com");
+      expect(res.status, path).toBe(302);
+      expect(res.location, path).toBe(location);
+    }
+  });
+
+  it("leaves other /app routes on the buyer app", async () => {
+    for (const path of ["/app/", "/app/ask", "/app/pulse", "/app/compare"]) {
+      const res = await hit(path, "matchrv.com");
+      expect(res.status, path).toBe(200);
+      expect(res.body, path).toContain('src="/app/_expo/static/js/web/');
+    }
   });
 });

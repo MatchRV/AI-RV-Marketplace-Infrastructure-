@@ -409,7 +409,7 @@ const buyerAppIndex = resolvePath(buyerAppDir, "index.html");
 
 /**
  * What matchrv.com/ shows. The dealer host's "/" is never touched.
- *   gateway (default) — the "Unlock the New Way" landing page in ../home, whose buttons enter /app/ (Jonathan, 2026-12-07)
+ *   gateway (default) — the "Unlock the New Way" landing page in ../home, whose shopper buttons enter /shop and /sign-in
  *   app               — 302 straight into the shopper app at /app/ (2026-12-06 launch)
  *   site              — the old consumer homepage
  * Switching is one env change (CONSUMER_HOME) and a restart.
@@ -482,6 +482,19 @@ function buyerAppShell(): string {
   buyerAppShellHtml ??= readFileSync(buyerAppIndex, "utf8");
   return buyerAppShellHtml;
 }
+
+/** Old buyer-app account URLs now land on the Clerk-backed main site. Other /app routes stay. */
+const BUYER_APP_MAIN_SITE_REDIRECTS: Record<string, string> = {
+  "/app/account": "/sign-in",
+  "/app/saved": "/saved",
+  "/app/inquiries": "/messages",
+};
+
+app.get(["/app/account", "/app/account/", "/app/saved", "/app/saved/", "/app/inquiries", "/app/inquiries/"], (req: Request, res: Response) => {
+  const path = req.path.length > 1 && req.path.endsWith("/") ? req.path.slice(0, -1) : req.path;
+  const dest = BUYER_APP_MAIN_SITE_REDIRECTS[path];
+  res.redirect(302, `${dest}${requestSearch(req)}`);
+});
 
 if (existsSync(buyerAppIndex)) {
   app.get("/", (req: Request, res: Response, next: NextFunction) => {

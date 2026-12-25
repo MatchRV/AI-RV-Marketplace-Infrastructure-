@@ -1,0 +1,62 @@
+# inventory-pipeline: mode "pipeline" (Cloud Scheduler 6am/11am/4pm/9pm PT): discovery-harvest job -> enrichment (placeholder) -> export
+#                     mode "freshness" (Cloud Scheduler 2am PT): freshness-enqueue job -> export job
+# The freshness crawl itself runs asynchronously through Cloud Tasks -> freshness-checker over the following hours;
+# each later 4x-daily export MERGEs whatever results have landed since.
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - project: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: "us-west1"
+          - mode: "pipeline"
+    - read_mode:
+        switch:
+          - condition: ${args != null and "mode" in args}
+            assign:
+              - mode: ${args.mode}
+    - route:
+        switch:
+          - condition: ${mode == "freshness"}
+            next: freshness_enqueue
+        next: discovery
+    - discovery:
+        try:
+          call: googleapis.run.v1.namespaces.jobs.run
+          args:
+            name: ${"namespaces/" + project + "/jobs/discovery-harvest"}
+            location: ${region}
+            connector_params:
+              timeout: 6000
+          result: discovery_exec
+        except:
+          as: e
+          steps:
+            - log_discovery_error:
+                call: sys.log
+                args:
+                  text: '${"discovery-harvest failed, continuing to export " + json.encode_to_string(e)}'
+                  severity: WARNING
+    - enrichment:
+        call: sys.log
+        args:
+          text: "enrichment: placeholder step (no-op). Future: fill missing specs by year/make/model with provenance in unit_facts."
+          severity: INFO
+        next: export
+    - freshness_enqueue:
+        call: googleapis.run.v1.namespaces.jobs.run
+        args:
+          name: ${"namespaces/" + project + "/jobs/freshness-enqueue"}
+          location: ${region}
+        result: enqueue_exec
+    - export:
+        call: googleapis.run.v1.namespaces.jobs.run
+        args:
+          name: ${"namespaces/" + project + "/jobs/inventory-export"}
+          location: ${region}
+        result: export_exec
+    - finish:
+        return:
+          mode: ${mode}
+          export: ${export_exec.metadata.name}
+

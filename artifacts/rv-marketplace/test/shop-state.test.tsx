@@ -12,6 +12,7 @@ import {
   loadShopScroll,
   loadSwipeCursor,
   parseShopSearch,
+  preserveAttributionParams,
   saveShopScroll,
   saveSwipeCursor,
   serializeShopSearch,
@@ -119,6 +120,30 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
   it("ignores inverted price/length ranges and invalid values safely", () => {
     const bad = parseShopSearch("?price_min=90000&price_max=20000&length_min=40&length_max=15&page=-2&view=bogus", "grid");
     expect(bad).toEqual(defaultShopFilters("grid"));
+  });
+
+  it("preserves campaign UTM parameters across filter updates and resets without duplication", () => {
+    const current = "?utm_source=youtube&utm_medium=video&utm_campaign=luxury_andrew_steele&utm_content=hero&utm_term=prevost&make=Tiffin";
+    const updated = preserveAttributionParams("?make=Newmar&condition=new&sort=priced_first", current);
+    const params = new URLSearchParams(updated);
+    expect(params.get("make")).toBe("Newmar");
+    expect(params.get("condition")).toBe("new");
+    expect(params.get("sort")).toBe("priced_first");
+    expect(params.get("utm_source")).toBe("youtube");
+    expect(params.get("utm_medium")).toBe("video");
+    expect(params.get("utm_campaign")).toBe("luxury_andrew_steele");
+    expect(params.get("utm_content")).toBe("hero");
+    expect(params.get("utm_term")).toBe("prevost");
+    expect(params.getAll("utm_campaign")).toHaveLength(1);
+
+    // Empty reset still keeps attribution params intact
+    const reset = preserveAttributionParams("", current);
+    expect(new URLSearchParams(reset).get("utm_campaign")).toBe("luxury_andrew_steele");
+    expect(new URLSearchParams(reset).get("make")).toBeNull();
+
+    // Explicit next UTM overrides old value without duplicating
+    const overridden = preserveAttributionParams("?utm_campaign=new_camp", current);
+    expect(new URLSearchParams(overridden).getAll("utm_campaign")).toEqual(["new_camp"]);
   });
 
   it("renders Shop and Discover cleanly in SSR with unified grid/swipe switches", () => {

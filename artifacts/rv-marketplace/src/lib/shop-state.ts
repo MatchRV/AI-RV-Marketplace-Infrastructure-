@@ -223,6 +223,21 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   return str ? `?${str}` : "";
 }
 
+const ATTRIBUTION_PARAM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
+
+/** Preserve campaign UTM parameters from currentSearch into nextSearch when not already set. */
+export function preserveAttributionParams(nextSearch: string, currentSearch: string): string {
+  const next = new URLSearchParams(nextSearch.startsWith("?") ? nextSearch.slice(1) : nextSearch);
+  const current = new URLSearchParams(currentSearch.startsWith("?") ? currentSearch.slice(1) : currentSearch);
+  for (const key of ATTRIBUTION_PARAM_KEYS) {
+    if (next.has(key)) continue;
+    const raw = current.get(key)?.trim();
+    if (raw) next.set(key, raw.slice(0, 80));
+  }
+  const str = next.toString();
+  return str ? `?${str}` : "";
+}
+
 /** Build the public, anonymous query string for GET /api/swipe/catalog. Never includes personal state. */
 export function catalogQueryString(
   state: ShopFilters,

@@ -5,12 +5,12 @@ import { formLeadsPath, isEmail } from "./form-leads";
 import { dataDirAcceptsWrites } from "./data-dir-freeze";
 import { forceDryRun, sendLuxuryOwnerEmail } from "./dealer-inquiries";
 
-export const BRANDS = ["Tiffin", "Newmar", "Foretravel", "Newell", "Entegra Coach", "American Coach", "Marathon Coach", "Liberty Coach", "Millennium Luxury Coaches", "LOKI Coach", "Featherlite Coaches", "Emerald Luxury Coaches", "Country Coach", "Blue Bird Wanderlodge", "Monaco", "Beaver", "Other Prevost conversion"] as const;
+export const BRANDS = ["Any qualifying luxury brand", "Tiffin", "Newmar", "Foretravel", "Newell", "Entegra Coach", "American Coach", "Marathon Coach", "Liberty Coach", "Millennium Luxury Coaches", "LOKI Coach", "Featherlite Coaches", "Emerald Luxury Coaches", "Country Coach", "Blue Bird Wanderlodge", "Monaco", "Beaver", "Other Prevost conversion"] as const;
 export type Kind = "factory" | "seller" | "registry" | "collection-interest";
 const kinds: Kind[] = ["factory", "seller", "registry", "collection-interest"];
 const sources = ["google","bing","youtube","instagram","facebook","chatgpt","newsletter","andrew-steele","direct","organic"];
 const media = ["cpc","organic","video","social","referral","email"];
-const campaigns = ["luxury_factory_order","luxury_private_collection","luxury_registry","luxury_inventory","luxury_andrew_steele"];
+const campaigns = ["luxury_factory_order","luxury_private_collection","luxury_registry","luxury_inventory","luxury_andrew_steele","luxury_campaign_loki","luxury_campaign_prevost","luxury_campaign_tiffin","luxury_campaign_marathon","luxury_campaign_newell","luxury_price_request","luxury_guides"];
 const DAY = 86400000;
 export const CONSENT_VERSION = "luxury-2026-12-23-v1";
 const text = (v: unknown, max: number) => typeof v === "string" && v.trim().length <= max ? v.trim() : "";

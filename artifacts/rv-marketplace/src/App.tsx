@@ -84,6 +84,8 @@ const Swipe = lazy(() => import("@/pages/swipe").then(m => ({ default: m.Swipe }
 const Tiffin = lazy(() => import("@/pages/tiffin").then(m => ({ default: m.Tiffin })));
 const LuxuryServices = lazy(() => import("@/pages/luxury-services").then(m => ({ default: m.LuxuryServices })));
 const LuxuryLoki = lazy(() => import("@/pages/luxury-loki").then(m => ({ default: m.LuxuryLoki })));
+const LuxuryGuides = lazy(() => import("@/pages/luxury-guides").then(m => ({ default: m.LuxuryGuides })));
+const LuxuryCampaignLanding = lazy(() => import("@/pages/luxury-campaign-landing").then(m => ({ default: m.LuxuryCampaignLanding })));
 const Luxury = lazy(() => import("@/pages/luxury").then(m => ({ default: m.Luxury })));
 const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
@@ -267,6 +269,15 @@ function AppRouter() {
       <Route path="/seller-application" component={LuxuryServices} />
       <Route path="/luxury-registry" component={LuxuryServices} />
       <Route path="/loki" component={LuxuryLoki} />
+      <Route path="/prevost" component={LuxuryCampaignLanding} />
+      <Route path="/tiffin-diesel" component={LuxuryCampaignLanding} />
+      <Route path="/marathon" component={LuxuryCampaignLanding} />
+      <Route path="/newell" component={LuxuryCampaignLanding} />
+      <Route path="/luxury-guides" component={LuxuryGuides} />
+      <Route path="/luxury-guides/prevost-conversion-comparison" component={LuxuryGuides} />
+      <Route path="/luxury-guides/marathon-vs-liberty-vs-millennium" component={LuxuryGuides} />
+      <Route path="/luxury-guides/luxury-motorcoach-ownership-costs" component={LuxuryGuides} />
+      <Route path="/luxury-guides/how-to-buy-pre-owned-luxury-coach" component={LuxuryGuides} />
       <Route path="/compare" component={ComparePage} />
       <Route path="/visibility-solution" component={VisibilitySolution} />
       <Route path="/lotai" component={LotAI} />

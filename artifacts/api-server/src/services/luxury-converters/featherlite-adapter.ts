@@ -158,7 +158,7 @@ export function parseFeatherliteDetailHtml(
   }
   const { exteriorImages, interiorImages, floorplanImages } = classifyAndDedupeImages(
     rawImgs,
-    /newlogo\.png|design[-_ ]guide/i,
+    /newlogo\.png|design[-_ ]guide|\/2872\.png$|(?:^|\/)(?:render|rendering|graphic)[-_]/i,
   );
   if (exteriorImages.length === 0) {
     quarantineReasons.push(

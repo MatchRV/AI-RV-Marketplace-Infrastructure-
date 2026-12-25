@@ -16,6 +16,14 @@ import {
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
+import { LuxuryPriceRequestModal } from "@/components/luxury-chrome";
+import { trackLuxuryEvent } from "@/lib/luxury-analytics";
+import {
+  LUXURY_CONDITION_OPTIONS,
+  LUXURY_SLIDE_OPTIONS,
+  LUXURY_SORT_OPTIONS,
+  formatLuxuryBrandLabel,
+} from "@/lib/luxury-catalog-options";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 import { saveSearchNow, stashPendingSearch } from "@/lib/pending-search";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
@@ -29,6 +37,7 @@ import {
   cardTitle,
   continueDeck,
   deckTargetLimit,
+  formatLuxuryPriceMeta,
   formatPrice,
   isComplete,
   skipBroken,
@@ -82,7 +91,7 @@ export interface ShopExplorerProps {
   /** When supplied, allow this list of brands as well as the locked default. */
   brandChoices?: readonly string[];
   brandScopeLabel?: string;
-  seriesOptions?: string[];
+  seriesOptions?: readonly string[];
   hideTypeFilter?: boolean;
   /** Enforce strict Luxury eligibility mode, $10M ceiling, POR display, and broken-photo reporting. */
   luxuryMode?: boolean;
@@ -181,6 +190,7 @@ export function ShopExplorer({
   const { isAuthenticated, login } = useAppAuth();
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [priceRequestCard, setPriceRequestCard] = useState<SwipeCard | null>(null);
 
   useEffect(() => {
     setCompareIds(loadCompare().map((item) => item.id));
@@ -194,12 +204,29 @@ export function ShopExplorer({
 
   const onCompare = (card: SwipeCard) => {
     const result = toggleCompare(compareItemFromCard(card));
+    const added = result.items.some((item) => item.id === card.id);
     setCompareIds(result.items.map((item) => item.id));
+    if (luxuryMode) {
+      trackLuxuryEvent("luxury_compare_toggle", {
+        surface: "shop_explorer",
+        action: added ? "add" : "remove",
+        unit_id: card.id,
+        make: card.make,
+      });
+    }
     if (result.full) setSaveNote("Compare holds 4 RVs. Remove one to add another.");
   };
 
   const onSaveSearch = () => {
     const pending = { name: lockedMake ? `${filters.make.replace(",", " & ")} search` : "Saved search", filters: { ...filters } };
+    if (luxuryMode) {
+      trackLuxuryEvent("luxury_save_search", {
+        surface: "shop_explorer",
+        make: filters.make || "all",
+        condition: filters.condition || "all",
+        price_disclosed: filters.priceDisclosed,
+      });
+    }
     if (!isAuthenticated) {
       stashPendingSearch(pending);
       login();
@@ -506,7 +533,18 @@ export function ShopExplorer({
   };
 
   const updateFilterPatch = (patch: Partial<ShopFilters>) => {
-    commitFilters({ ...filters, ...patch, page: 1 }, { resetScroll: true });
+    const next = { ...filters, ...patch, page: 1 };
+    if (luxuryMode) {
+      trackLuxuryEvent("luxury_filter_change", {
+        surface: "shop_explorer",
+        make: next.make || "all",
+        condition: next.condition || "all",
+        sort: next.sort,
+        price_disclosed: next.priceDisclosed,
+        slides: next.slides ?? undefined,
+      });
+    }
+    commitFilters(next, { resetScroll: true });
   };
 
   const applyDraftFilters = (e: FormEvent) => {
@@ -657,7 +695,7 @@ export function ShopExplorer({
                 <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
                 <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
                   <option value={lockedMake ?? ""}>{brandScopeLabel}</option>
-                  {brandChoices.map(name => <option key={name} value={name}>{name === "Tiffin,Newmar" ? "Tiffin & Newmar" : name === "Tiffin,Newmar,Foretravel" ? "Tiffin, Newmar & Foretravel" : name}</option>)}
+                  {brandChoices.map(name => <option key={name} value={name}>{formatLuxuryBrandLabel(name)}</option>)}
                 </select>
               </div>
             )}
@@ -665,10 +703,9 @@ export function ShopExplorer({
               <div>
                 <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
                 <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
-                  <option value="">Any slides</option>
-                  <option value="2">Double slide (2)</option>
-                  <option value="3">Triple slide (3)</option>
-                  <option value="4">Quad slide (4)</option>
+                  {LUXURY_SLIDE_OPTIONS.map((opt) => (
+                    <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
+                  ))}
                 </select>
               </div>
             )}
@@ -725,9 +762,19 @@ export function ShopExplorer({
                 onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
                 className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
-                <option value="">New &amp; Used</option>
-                <option value="new">New only</option>
-                <option value="used">Used only</option>
+                {luxuryMode || basePath === "/" ? (
+                  LUXURY_CONDITION_OPTIONS.map((opt) => (
+                    <option key={opt.value || "all"} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="">New &amp; Used</option>
+                    <option value="new">New only</option>
+                    <option value="used">Used only</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -742,7 +789,7 @@ export function ShopExplorer({
                 onChange={(e) => updateFilterPatch({ sort: e.target.value as ShopSort })}
                 className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
-                {SHOP_SORT_OPTIONS.map((opt) => (
+                {(luxuryMode ? LUXURY_SORT_OPTIONS : SHOP_SORT_OPTIONS.filter((o) => o.value !== "priced_first")).map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -806,6 +853,22 @@ export function ShopExplorer({
                     ? "Hide price & size"
                     : "Price, length & sleeps"}
               </button>
+
+              {luxuryMode && (
+                <button
+                  type="button"
+                  data-testid="filter-price-disclosed"
+                  aria-pressed={filters.priceDisclosed}
+                  onClick={() => updateFilterPatch({ priceDisclosed: !filters.priceDisclosed })}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                    filters.priceDisclosed
+                      ? "border-[#D9BD86] bg-[#D9BD86] text-[#141413]"
+                      : "border-white/15 bg-[#040B12] text-[#EAF2F5] hover:border-[#D9BD86]/60"
+                  }`}
+                >
+                  Price disclosed only
+                </button>
+              )}
 
               {filters.chassis && (
                 <button
@@ -1041,6 +1104,8 @@ export function ShopExplorer({
                 >
                   {visibleGridItems.map((card) => {
                     const title = cardTitle(card);
+                    const place = cardPlace(card);
+                    const luxuryPrice = luxuryMode ? formatLuxuryPriceMeta(card) : null;
                     const listingHref = `/listing/${encodeURI(publicListingId(card.id))}`;
                     const candidates = card.photos?.length ? card.photos : [card.photo];
                     const photoIdx = photoIdxById[card.id] ?? 0;
@@ -1070,6 +1135,7 @@ export function ShopExplorer({
                               src={activeSrc}
                               alt={title}
                               loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               onError={handlePhotoFail}
                               onLoad={(e) => {
@@ -1079,7 +1145,7 @@ export function ShopExplorer({
                             />
                             {card.condition && (
                               <span className="absolute top-3 left-3 rounded-full bg-[#040B12]/80 border border-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#EAF2F5]">
-                                {card.condition === "new" ? "New" : "Used"}
+                                {card.condition === "new" ? "New" : luxuryMode || basePath === "/" ? "Pre-owned" : "Used"}
                               </span>
                             )}
                             {(card.conversionBuilder || card.chassisPlatform) && (
@@ -1093,10 +1159,15 @@ export function ShopExplorer({
                               {title}
                             </h3>
                             <p className="font-app-mono font-extrabold text-xl text-[#2DE2D2] mt-1.5">
-                              {formatPrice(card.priceUsd, card.priceOnRequest)}
+                              {luxuryPrice ? luxuryPrice.primary : formatPrice(card.priceUsd, card.priceOnRequest)}
                             </p>
+                            {luxuryPrice?.caption && (
+                              <p className="text-[11px] text-[#A3B5C1] mt-0.5 leading-snug">
+                                {luxuryPrice.caption}
+                              </p>
+                            )}
                             <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Known facts">
-                              {cardFacts(card).map((fact) => (
+                              {cardFacts(card, { luxuryMode }).map((fact) => (
                                 <li
                                   key={fact}
                                   className="rounded-full bg-[#0A1A27] border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#CBD5E1]"
@@ -1105,12 +1176,37 @@ export function ShopExplorer({
                                 </li>
                               ))}
                             </ul>
-                            <p className="mt-auto pt-3 flex items-center gap-1.5 text-xs text-[#A3B5C1]">
-                              <MapPin className="w-3.5 h-3.5 text-[#2DE2D2] shrink-0" />
-                              <span className="truncate">{cardPlace(card)}</span>
-                            </p>
+                            {place && (
+                              <p className="mt-auto pt-3 flex items-center gap-1.5 text-xs text-[#A3B5C1]">
+                                <MapPin className="w-3.5 h-3.5 text-[#2DE2D2] shrink-0" />
+                                <span className="truncate">{place}</span>
+                              </p>
+                            )}
                           </div>
                         </button>
+                        {luxuryMode && card.priceOnRequest && (
+                          <div className="px-4 py-2.5 border-t border-[#D9BD86]/20 bg-[#141413] flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#CFC9BC] leading-tight">
+                              Private pricing · reply in 1 business day
+                            </span>
+                            <button
+                              type="button"
+                              data-testid="card-request-price"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                trackLuxuryEvent("luxury_price_request_open", {
+                                  surface: "shop_explorer",
+                                  unit_id: card.id,
+                                  make: card.make,
+                                });
+                                setPriceRequestCard(card);
+                              }}
+                              className="shrink-0 rounded-md bg-[#D9BD86] px-3 py-1.5 text-xs font-bold text-[#141413] hover:bg-[#E8D1A5] transition-colors"
+                            >
+                              Request price
+                            </button>
+                          </div>
+                        )}
                         <div className="px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 bg-[#061019]">
                           <button
                             type="button"
@@ -1161,10 +1257,44 @@ export function ShopExplorer({
                       <ChevronLeft className="w-4 h-4" /> Previous
                     </button>
 
-                    <span className="font-app-mono text-xs text-[#A3B5C1]" data-testid="page-indicator">
-                      Page <strong className="text-[#EAF2F5]">{filters.page.toLocaleString("en-US")}</strong> of{" "}
-                      {totalPages.toLocaleString("en-US")}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {(() => {
+                        const pages: Array<number | "ellipsis"> = [];
+                        const add = (p: number) => {
+                          if (p >= 1 && p <= totalPages && !pages.includes(p)) pages.push(p);
+                        };
+                        add(1);
+                        if (filters.page > 3) pages.push("ellipsis");
+                        for (let p = filters.page - 1; p <= filters.page + 1; p++) add(p);
+                        if (filters.page < totalPages - 2) {
+                          if (pages[pages.length - 1] !== "ellipsis") pages.push("ellipsis");
+                        }
+                        add(totalPages);
+                        return pages.map((entry, idx) =>
+                          entry === "ellipsis" ? (
+                            <span key={`e-${idx}`} className="px-1.5 text-xs text-[#A3B5C1]" aria-hidden="true">…</span>
+                          ) : (
+                            <button
+                              key={entry}
+                              type="button"
+                              aria-current={entry === filters.page ? "page" : undefined}
+                              onClick={() => goToPage(entry)}
+                              className={`min-w-[2.25rem] h-9 rounded-lg px-2 text-xs font-bold transition-colors ${
+                                entry === filters.page
+                                  ? "bg-[#2DE2D2] text-[#040B12]"
+                                  : "border border-white/10 text-[#CBD5E1] hover:border-[#2DE2D2]/60"
+                              }`}
+                            >
+                              {entry}
+                            </button>
+                          ),
+                        );
+                      })()}
+                      <span className="ml-2 font-app-mono text-xs text-[#A3B5C1] sr-only sm:not-sr-only" data-testid="page-indicator">
+                        Page <strong className="text-[#EAF2F5]">{filters.page.toLocaleString("en-US")}</strong> of{" "}
+                        {totalPages.toLocaleString("en-US")}
+                      </span>
+                    </div>
 
                     <button
                       type="button"
@@ -1211,11 +1341,12 @@ export function ShopExplorer({
                 <SwipeCardView
                   key={deck.current.id}
                   card={deck.current}
+                  luxuryMode={luxuryMode}
                   onSwipe={handleSwipe}
                   onDetails={() => handleOpenDetailSheet(deck.current!)}
                   onPhotoCandidateError={
                     luxuryMode
-                      ? (url) => reportLuxuryPhotoFailure(deck.current!.id, url)
+                      ? (unitId, url) => reportLuxuryPhotoFailure(unitId, url)
                       : undefined
                   }
                   onPhotoError={() => {
@@ -1272,22 +1403,25 @@ export function ShopExplorer({
 
                 {deck.liked.length > 0 && (
                   <ul className="mt-5 space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                    {deck.liked.slice(0, 12).map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetailSheet(c)}
-                          className="w-full flex gap-3 text-left rounded-2xl bg-[#0A1A27] border border-white/10 p-2.5 hover:border-[#2DE2D2]/60"
-                        >
-                          <img src={c.photo} alt={cardTitle(c)} referrerPolicy="no-referrer" className="w-24 h-16 rounded-xl object-cover shrink-0" />
-                          <span className="flex flex-col justify-center min-w-0">
-                            <span className="font-bold text-sm text-[#EAF2F5] truncate">{cardTitle(c)}</span>
-                            <span className="font-app-mono text-sm font-bold text-[#2DE2D2]">{formatPrice(c.priceUsd, c.priceOnRequest)}</span>
-                            <span className="text-xs text-[#A3B5C1] truncate">{cardPlace(c)}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                    {deck.liked.slice(0, 12).map((c) => {
+                      const lp = luxuryMode ? formatLuxuryPriceMeta(c) : null;
+                      return (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetailSheet(c)}
+                            className="w-full flex gap-3 text-left rounded-2xl bg-[#0A1A27] border border-white/10 p-2.5 hover:border-[#2DE2D2]/60"
+                          >
+                            <img src={c.photo} alt={cardTitle(c)} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-24 h-16 rounded-xl object-cover shrink-0" />
+                            <span className="flex flex-col justify-center min-w-0">
+                              <span className="font-bold text-sm text-[#EAF2F5] truncate">{cardTitle(c)}</span>
+                              <span className="font-app-mono text-sm font-bold text-[#2DE2D2]">{lp ? lp.primary : formatPrice(c.priceUsd, c.priceOnRequest)}</span>
+                              {cardPlace(c) && <span className="text-xs text-[#A3B5C1] truncate">{cardPlace(c)}</span>}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
 
@@ -1328,6 +1462,7 @@ export function ShopExplorer({
       </div>
 
       {detail && <DetailSheet card={detail} onClose={() => setDetail(null)} luxuryMode={luxuryMode} />}
+      {luxuryMode && <LuxuryPriceRequestModal card={priceRequestCard} onClose={() => setPriceRequestCard(null)} />}
     </section>
   );
 }

@@ -6,7 +6,7 @@ import { fetchShopperInquiryStatus, sendDealerInquiry, SHOPPER_STATUS_POLL_MS, s
 import { getAnalyticsSessionId, trackLead } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { trackSwipe } from "@/lib/swipe-analytics";
-import { cardFacts, cardPlace, cardTitle, defaultInquiryMessage, formatPrice, inquiryFormValid, inquiryPayload, type InquiryForm, type SwipeCard } from "@/lib/swipe-deck";
+import { cardFacts, cardTitle, defaultInquiryMessage, formatLuxuryPriceMeta, formatPrice, inquiryFormValid, inquiryPayload, type InquiryForm, type SwipeCard } from "@/lib/swipe-deck";
 import { NAVY, TEAL, TEAL_DARK, LINE } from "./tokens";
 import { DealerSiteLink } from "@/components/dealer-handoff";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
@@ -86,7 +86,7 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ status: string; inquiryId?: string; statusToken?: string } | null>(null);
   const [payPrefs, setPayPrefs] = useState<PaymentPrefs>(() => loadPaymentPrefs());
-  const [calcPrice, setCalcPrice] = useState<number | null>(card.priceUsd);
+  const [calcPrice, setCalcPrice] = useState<number | null>(card.priceUsd > 0 ? card.priceUsd : null);
   // Off by default: the shopper's numbers are only shared if they tick the box.
   const [sharePayment, setSharePayment] = useState(false);
   const [inCompare, setInCompare] = useState(() => loadCompare().some((item) => item.id === card.id));
@@ -126,6 +126,8 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
   const openForm = () => { setShowForm(true); window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
   const lot = detail ? `${detail.dealer.city}, ${detail.dealer.state}` : null;
   const title = cardTitle(card);
+  const luxuryPrice = luxuryMode ? formatLuxuryPriceMeta(card) : null;
+  const showCalculator = !(luxuryMode && (card.priceOnRequest || card.priceUsd <= 0));
 
   const submit = async () => {
     if (!inquiryFormValid(form) || sending) return;
@@ -145,15 +147,18 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
       <div className="mt-auto w-full max-w-md mx-auto bg-white rounded-t-3xl overflow-y-auto" style={{ maxHeight: "100%" }}>
         <div className="relative">
           <div className="flex overflow-x-auto snap-x snap-mandatory" style={{ aspectRatio: "16 / 10" }}>
-            {card.photos.map((p, i) => <img key={p} src={p} alt={`${title} photo ${i + 1}`} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} className="w-full h-full object-cover shrink-0 snap-center" />)}
+            {card.photos.map((p, i) => <img key={p} src={p} alt={`${title} photo ${i + 1}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} className="w-full h-full object-cover shrink-0 snap-center" />)}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 flex items-center justify-center shadow"><X size={20} color={NAVY} /></button>
         </div>
         <div className="p-5">
           <h2 className="text-xl font-extrabold leading-tight" style={{ color: NAVY }}>{title}</h2>
-          <p className="mt-1 text-2xl font-black" style={{ color: TEAL_DARK }}>{formatPrice(card.priceUsd, card.priceOnRequest)}</p>
+          <p className="mt-1 text-2xl font-black" style={{ color: TEAL_DARK }}>
+            {luxuryPrice ? luxuryPrice.primary : formatPrice(card.priceUsd, card.priceOnRequest)}
+          </p>
+          {luxuryPrice?.caption && <p className="text-xs text-slate-600 mt-0.5">{luxuryPrice.caption}</p>}
           <ul className="mt-3 flex flex-wrap gap-2">
-            {cardFacts(card).map((f) => <li key={f} className="text-[0.8rem] font-semibold rounded-full px-3 py-1" style={{ background: "#F2F6FA", color: NAVY, border: `1px solid ${LINE}` }}>{f}</li>)}
+            {cardFacts(card, { luxuryMode }).map((f) => <li key={f} className="text-[0.8rem] font-semibold rounded-full px-3 py-1" style={{ background: "#F2F6FA", color: NAVY, border: `1px solid ${LINE}` }}>{f}</li>)}
           </ul>
 
           <section className="mt-4 rounded-2xl p-4" style={{ background: "#F2F6FA", border: `1px solid ${LINE}` }} aria-label="Dealer">
@@ -191,7 +196,7 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
           </section>
 
           {detail && <ListingDetails d={detail} unitId={card.id} priceUsd={card.priceUsd} onCheckAvailability={openForm} />}
-          <PaymentCalculator listedPriceUsd={card.priceUsd} prefs={payPrefs} onPrefs={setPayPrefs} onPrice={setCalcPrice} />
+          {showCalculator && <PaymentCalculator listedPriceUsd={card.priceUsd} prefs={payPrefs} onPrefs={setPayPrefs} onPrice={setCalcPrice} />}
 
           {showForm && !sent && detail && (
             <form ref={formRef} className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-label="Check availability">

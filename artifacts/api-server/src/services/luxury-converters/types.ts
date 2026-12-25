@@ -6,6 +6,7 @@
  * same `ConverterInventoryAdapter` contract without duplicating ingestion,
  * deduplication, robots.txt enforcement, quarantine, or monitoring code.
  */
+import { createHash } from "node:crypto";
 import type { CanonicalUnit, Fact } from "@workspace/agent-core";
 
 export type ConverterSourceId =
@@ -17,6 +18,47 @@ export type ConverterSourceId =
   | "featherlite"
   | "emerald"
   | "olympia";
+
+const BUILDER_SLUGS: Record<string, string> = {
+  "emerald luxury coaches": "emerald",
+  "marathon coach": "marathon",
+  "liberty coach": "liberty",
+  "millennium luxury coaches": "millennium",
+  "featherlite coaches": "featherlite",
+  "loki coach": "loki",
+  "foretravel": "foretravel",
+  "newell coach": "newell",
+  "country coach": "country-coach",
+  "american coach": "american-coach",
+  "parliament coach": "parliament",
+  "vantare": "vantare",
+  "royale coach": "royale",
+  "angola coach": "angola",
+  "newmar": "newmar",
+  "tiffin": "tiffin",
+  "entegra coach": "entegra",
+};
+
+const FAKE_SLUG_TOKEN_RX =
+  /-(?:PREVOST|FORETRAVEL|MARATHON|LIBERTY|MILLENNIUM|FEATHERLITE|EMERA|FEATH|COUNTRY|AMERICAN|NEWELL|ENTEGRA|TIFFIN|NEWMAR|H3-45|X3-45|REALM)\b/i;
+
+/** Returns true only for genuine coach/build/stock numbers (never truncated URL slugs). */
+export function isRealBuildNumber(raw: string | null | undefined): boolean {
+  const s = (raw ?? "").trim().toUpperCase();
+  if (!s || s === "UNKNOWN" || s.length > 12) return false;
+  if (/^(?:19|20)\d{2}-/.test(s)) return false;
+  if (FAKE_SLUG_TOKEN_RX.test(s)) return false;
+  if (/^[A-Z]+-[A-Z]+-[A-Z]+/.test(s)) return false;
+  return /^[A-Z0-9]{1,10}(?:[-/][A-Z0-9]{1,4})?$/.test(s);
+}
+
+/** Stable URL/ID slug matching the actual coachbuilder/manufacturer brand name. */
+export function builderSlug(conversionBuilder: string, fallback: ConverterSourceId): string {
+  const key = conversionBuilder.trim().toLowerCase();
+  if (BUILDER_SLUGS[key]) return BUILDER_SLUGS[key];
+  const cleaned = key.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return cleaned || fallback;
+}
 
 export type ConverterAvailabilityStatus =
   | "available"
@@ -112,9 +154,16 @@ const listFact = <T>(value: T, note?: string): Fact<T> => ({
 
 /** Convert a verified normalized converter coach record into a standard CanonicalUnit. */
 export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): CanonicalUnit {
+  const realBuild = isRealBuildNumber(coach.buildNumber) ? coach.buildNumber.trim().toUpperCase() : "";
+  const slug = builderSlug(coach.conversionBuilder, coach.sourceId);
+  const urlHash = createHash("sha256")
+    .update(`${coach.dealerDomain}|${coach.originalListingUrl}|${coach.conversionYear}|${coach.title}`)
+    .digest("hex")
+    .slice(0, 10)
+    .toUpperCase();
   const id = coach.vin
     ? `vin:${coach.vin.toUpperCase()}`
-    : `conv:${coach.sourceId}:${coach.buildNumber.toUpperCase()}`;
+    : `conv:${slug}:${realBuild || `${coach.conversionYear}-${urlHash}`}`;
   const slideLabel =
     coach.slideouts === 4
       ? "Quad Slide"
@@ -140,20 +189,28 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
   if (coach.chassisYear !== null) {
     features.push(`Chassis year: ${coach.chassisYear}`);
   }
-  if (coach.buildNumber) {
-    features.push(`Build number: ${coach.buildNumber}`);
+  if (realBuild) {
+    features.push(`Build number: ${realBuild}`);
   }
+  const cleanModel =
+    coach.model?.trim() ||
+    [coach.chassisPlatform, realBuild].filter(Boolean).join(" ").trim() ||
+    "Motorcoach";
 
   return {
     id,
     vin: coach.vin ? coach.vin.toUpperCase() : null,
-    stockNumber: coach.buildNumber.toUpperCase(),
-    title: coach.title || `${coach.conversionYear} ${coach.conversionBuilder} ${coach.chassisPlatform} ${coach.buildNumber} ${slideLabel}`.replace(/\s+/g, " ").trim(),
+    stockNumber: realBuild || null,
+    title:
+      coach.title ||
+      `${coach.conversionYear} ${coach.conversionBuilder} ${coach.chassisPlatform ?? ""} ${realBuild} ${slideLabel}`
+        .replace(/\s+/g, " ")
+        .trim(),
     year: coach.conversionYear,
     make: coach.conversionBuilder,
-    model: coach.model?.trim() || [coach.chassisPlatform, coach.buildNumber].filter(Boolean).join(" ").trim(),
+    model: cleanModel,
     trim: slideLabel || null,
-    floorplanCode: coach.buildNumber.toUpperCase(),
+    floorplanCode: realBuild || null,
     rvType: "class_a",
     condition: coach.condition,
     status: coach.availability === "available" ? "available" : coach.availability === "sold" ? "sold" : "unknown",

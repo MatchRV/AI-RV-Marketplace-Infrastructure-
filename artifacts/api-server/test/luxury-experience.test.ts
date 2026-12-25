@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { luxuryMakeScope, isLuxuryCatalogBrand } from "../src/lib/luxury-scope";
-import { renderLuxuryPage } from "../src/lib/luxury-seo";
+import { renderLuxuryPage, renderLuxuryServicePage } from "../src/lib/luxury-seo";
 import { coreUrlsFor } from "../src/lib/sitemap-core-urls";
-import { classifyHost, migrationTarget } from "../src/lib/site-host";
+import { classifyHost, migrationTarget, LUXURY_SERVICE_PATHS } from "../src/lib/site-host";
 
 const shell = '<html><head><title>Old</title><link rel="canonical" href="https://matchrv.com/"></head><body><div id="root"></div></body></html>';
 describe("Tiffin & Newmar shopping experience", () => {
@@ -35,9 +35,18 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(newmar).not.toContain("Marathon Coach");
     expect(newmar).toContain('href="/?make=Newmar"');
     expect(renderLuxuryPage(shell)).toContain('href="/luxury?make=Tiffin"');
-    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", "https://luxury.matchrv.com/factory-order", "https://luxury.matchrv.com/private-collection", "https://luxury.matchrv.com/seller-application", "https://luxury.matchrv.com/luxury-registry", "https://luxury.matchrv.com/loki"]);
+    expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", ...LUXURY_SERVICE_PATHS.map((p) => `https://luxury.matchrv.com${p}`)]);
+    expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/prevost");
+    expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/tiffin-diesel");
+    expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/luxury-guides");
     expect(coreUrlsFor("newmar")).toEqual(["https://newmar.matchrv.com/"]);
     expect(coreUrlsFor("consumer")).not.toContain("https://matchrv.com/luxury");
+
+    const prevostHtml = renderLuxuryServicePage(shell, "/prevost");
+    expect(prevostHtml).toContain("https://luxury.matchrv.com/prevost");
+    expect(prevostHtml).toContain('property="og:title"');
+    const guideHtml = renderLuxuryServicePage(shell, "/luxury-guides/prevost-conversion-comparison");
+    expect(guideHtml).toContain("Prevost Conversion Comparison Guide");
   });
   it("keeps native search, unit details, compare and API on their own host", () => {
     for (const brand of ["luxury", "newmar"] as const) {
@@ -49,6 +58,8 @@ describe("Tiffin & Newmar shopping experience", () => {
       expect(migrationTarget(host, "/swipe", "?make=Newmar")).toBe("/?make=Newmar&view=swipe");
       expect(migrationTarget(host, "/lotai")).toBe("https://dealer.matchrv.com/lotai");
     }
+    expect(migrationTarget("luxury.matchrv.com", "/guides")).toBe("/luxury-guides");
+    expect(migrationTarget("matchrv.com", "/guides")).toBeNull();
     expect(migrationTarget("tiffin.matchrv.com", "/")).toBeNull();
     expect(migrationTarget("matchrv.com", "/luxury")).toBeNull();
   });

@@ -8,6 +8,7 @@ import {
   evaluateLuxuryEligibility,
   isSentinelPrice,
   LUXURY_MAX_PRICE_USD,
+  sanitizeLuxuryDisplayModel,
 } from "../src/lib/luxury-eligibility";
 import {
   clearLuxuryPhotoValidatorCaches,
@@ -263,6 +264,15 @@ describe("Strict Luxury eligibility policy", () => {
     expect(res.duplicateCount).toBe(1);
     expect(res.kept.some((e) => e.unit.id === full.id)).toBe(true);
     expect(res.kept.some((e) => e.unit.id === distinct.id)).toBe(true);
+  });
+
+  it("strips legacy truncated URL slugs while preserving genuine platform and floorplan codes", () => {
+    expect(sanitizeLuxuryDisplayModel("Prevost H3-45 2024-PREVOST-H3-45-EMERA", "Prevost H3-45")).toBe("Prevost H3-45");
+    expect(sanitizeLuxuryDisplayModel("2010-PREVOST-H3-45-FEATH", "Prevost H3-45")).toBe("Prevost H3-45");
+    expect(sanitizeLuxuryDisplayModel("2024-FORETRAVEL-REALM-PR", "REALM")).toBe("REALM");
+    expect(sanitizeLuxuryDisplayModel("Prevost X3-45 1273", "Prevost X3-45")).toBe("Prevost X3-45 1273");
+    expect(sanitizeLuxuryDisplayModel("IH-45", "IH-45")).toBe("IH-45");
+    expect(sanitizeLuxuryDisplayModel("Allegro Bus 36LA", "Allegro Bus")).toBe("Allegro Bus 36LA");
   });
 });
 

@@ -503,4 +503,106 @@ describe("Converter store hot-reload & Prevost summary/filters", () => {
     const summary = luxuryCatalogSummary();
     expect(typeof summary.prevostTotal).toBe("number");
   });
+
+  it("emits brand-matched converter IDs, excludes raw slug IDs, and supports pricing transparency filters/hints", () => {
+    const emeraldPriced = converterCoachToCanonicalUnit({
+      sourceId: "olympia",
+      sourceName: "Olympia Luxury Coaches",
+      conversionBuilder: "Emerald Luxury Coaches",
+      buildNumber: "",
+      title: "2024 Prevost H3-45 Emerald",
+      condition: "used",
+      conversionYear: 2024,
+      chassisYear: null,
+      chassisPlatform: "Prevost H3-45",
+      slideouts: 4,
+      priceUsd: 2_199_000,
+      priceOnRequest: false,
+      mileage: 12_000,
+      availability: "available",
+      locationCity: "Murfreesboro",
+      locationState: "TN",
+      dealerName: "Olympia Luxury Coaches",
+      dealerDomain: "olympialuxurycoaches.com",
+      originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/2024-prevost-h3-45-emerald",
+      exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em-1.jpg"],
+      interiorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em-int-1.jpg"],
+      floorplanImages: [],
+      allImages: [],
+      vin: null,
+      features: [],
+      description: null,
+      lastVerifiedAt: new Date().toISOString(),
+      quarantineReasons: [],
+    });
+    expect(emeraldPriced.id.startsWith("conv:emerald:")).toBe(true);
+    expect(emeraldPriced.id).not.toContain("olympia");
+    expect(emeraldPriced.model).toBe("Prevost H3-45");
+    expect(emeraldPriced.stockNumber).toBeNull();
+
+    const emeraldPor = converterCoachToCanonicalUnit({
+      sourceId: "olympia",
+      sourceName: "Olympia Luxury Coaches",
+      conversionBuilder: "Emerald Luxury Coaches",
+      buildNumber: "2024-PREVOST-H3-45-EMERA",
+      title: "2025 Prevost H3-45 Emerald",
+      condition: "used",
+      conversionYear: 2025,
+      chassisYear: null,
+      chassisPlatform: "Prevost H3-45",
+      slideouts: 4,
+      priceUsd: null,
+      priceOnRequest: true,
+      mileage: 4_000,
+      availability: "available",
+      locationCity: "Murfreesboro",
+      locationState: "TN",
+      dealerName: "Olympia Luxury Coaches",
+      dealerDomain: "olympialuxurycoaches.com",
+      originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/2025-prevost-h3-45-emerald-build",
+      exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em-2.jpg"],
+      interiorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em-int-2.jpg"],
+      floorplanImages: [],
+      allImages: [],
+      vin: null,
+      features: [],
+      description: null,
+      lastVerifiedAt: new Date().toISOString(),
+      quarantineReasons: [],
+    });
+    expect(emeraldPor.model).not.toContain("EMERA");
+
+    const pricedOnly = queryEligibleCatalog(
+      { luxuryOnly: true, priceDisclosed: true },
+      { corpus: [emeraldPor, emeraldPriced] },
+    );
+    expect(pricedOnly.total).toBe(1);
+    expect(pricedOnly.items[0]?.id).toBe(emeraldPriced.id);
+
+    const pricedFirst = queryEligibleCatalog(
+      { luxuryOnly: true, sort: "priced_first" },
+      { corpus: [emeraldPor, emeraldPriced] },
+    );
+    expect(pricedFirst.items[0]?.id).toBe(emeraldPriced.id);
+    expect(pricedFirst.items[1]?.priceOnRequest).toBe(true);
+    expect(pricedFirst.items[1]?.priceRangeHint?.label).toBe("Starting at $2,199,000");
+
+    const featherHtml = `
+      <h1>2026 Featherlite Prevost H3-45 #2872</h1>
+      <img src="https://featherlitecoaches.com/wp-content/uploads/2026/04/2872.png" />
+    `;
+    const parsedFeather = parseFeatherliteDetailHtml(
+      featherHtml,
+      {
+        url: "https://featherlitecoaches.com/inventory/2026-prevost-h3-45-2872/",
+        label: "NEW",
+        availability: "available",
+        condition: "new",
+        buildNumber: "2872",
+      },
+      "2026-12-25T00:00:00.000Z",
+    );
+    expect(parsedFeather.exteriorImages).toHaveLength(0);
+    expect(parsedFeather.quarantineReasons).toContain("no_usable_exterior_photo");
+  });
 });

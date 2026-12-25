@@ -1,71 +1,68 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, CheckCircle2, ChevronDown, Layers, Scale, Search, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Layers,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { SEO } from "@/components/seo";
 import { ShopExplorer } from "@/components/shop-explorer";
+import {
+  LuxuryAdvisorContactStrip,
+  LuxuryFooter,
+  LuxuryHeader,
+  luxuryServiceLink,
+} from "@/components/luxury-chrome";
+import { LuxuryHeroFinder } from "@/components/luxury-hero-finder";
+import { trackLuxuryConversion, trackLuxuryEvent } from "@/lib/luxury-analytics";
+import {
+  LUXURY_BRAND_CHOICES,
+  LUXURY_SERIES,
+  LUXURY_TRUST_CONTACT,
+  NEWMAR_SERIES,
+} from "@/lib/luxury-catalog-options";
 import { classifyHost } from "@/lib/site-host";
-import { cardTitle, formatPrice, type SwipeCard } from "@/lib/swipe-deck";
+import { cardTitle, formatLuxuryPriceMeta, type SwipeCard } from "@/lib/swipe-deck";
 import "./luxury.css";
 
-function luxuryServiceLink(path: string) {
-  if (typeof window === "undefined") return path;
-  const params = new URLSearchParams(window.location.search);
-  const utm = new URLSearchParams();
-  for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
-    const v = params.get(key);
-    if (v) utm.set(key, v.slice(0, 80));
-  }
-  const next = new URL(path, window.location.origin);
-  for (const [key, value] of utm) next.searchParams.set(key, value);
-  return next.pathname + next.search + next.hash;
-}
-
 const BASE = import.meta.env.BASE_URL || "/";
+const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const CORE_BRANDS = ["Tiffin", "Newmar", "Foretravel"] as const;
-const LUXURY_BRAND_CHOICES = [
-  "Tiffin",
-  "Newmar",
-  "Foretravel",
-  "Entegra Coach",
-  "American Coach",
-  "Newell Coach",
-  "Marathon Coach",
-  "Liberty Coach",
-  "Millennium Luxury Coaches",
-  "Featherlite Coaches",
-  "Emerald Luxury Coaches",
-  "LOKI Coach",
-  "Country Coach",
-  "Monaco",
-  "Tiffin,Newmar",
-  "Tiffin,Newmar,Foretravel",
-] as const;
 
 const SPECIALTY = [
   {
     make: "Newell Coach",
     copy: "Commissioned and pre-owned custom motorcoaches. Compare layout, build documentation, service history and installed equipment.",
     models: ["P50"],
+    href: "/newell",
   },
   {
     make: "Prevost conversion",
     copy: "Find a finished motorcoach, not a passenger bus or bare shell. Specify your preferred platform, conversion year and layout.",
     models: ["H3-45", "X3-45", "Legacy Prevost"],
+    href: "/prevost",
   },
   {
     make: "Entegra Coach",
     copy: "Explore flagship and premium diesel coaches by model year, including pre-owned lines.",
     models: ["Cornerstone Reserve", "Cornerstone", "Anthem", "Aspire", "Reatta XL", "Reatta"],
+    href: undefined,
   },
   {
     make: "American Coach",
     copy: "Search for the floorplan and equipment you want in a premium American Coach diesel pusher.",
     models: ["American Eagle", "American Dream", "American Heritage"],
+    href: undefined,
   },
 ] as const;
 
 // Names from Prevost's converter-partner directory. Chassis and converter are distinct.
 const CONVERTERS = [
-  { make: "Marathon Coach", copy: "Request a Marathon conversion and specify the build number or desired floorplan.", href: undefined },
+  { make: "Marathon Coach", copy: "Explore Marathon Prevost conversions and distinguish build number from chassis year.", href: "/marathon" },
   { make: "Liberty Coach", copy: "Explore an Elegant Lady or a pre-owned Liberty conversion by build year.", href: undefined },
   { make: "Millennium Luxury Coaches", copy: "Specify your preferred Millennium conversion, layout and installed systems.", href: undefined },
   { make: "LOKI Coach", copy: "Explore verified H3-45 VIP motorcoach conversions by double-, triple- or quad-slide layout.", href: "/loki" },
@@ -74,70 +71,25 @@ const CONVERTERS = [
 ] as const;
 
 type RequestBrand =
-  | "Any brand"
+  | "Any qualifying luxury brand"
   | (typeof CORE_BRANDS)[number]
-  | (typeof SPECIALTY)[number]["make"]
+  | "Newell"
+  | "Entegra Coach"
+  | "American Coach"
   | (typeof CONVERTERS)[number]["make"]
   | "Country Coach"
   | "Blue Bird Wanderlodge"
   | "Monaco"
-  | "Beaver";
+  | "Beaver"
+  | "Other Prevost conversion";
 
-const NEWMAR_SERIES = [
-  "Bay Star",
-  "Bay Star Sport",
-  "Canyon Star",
-  "Kountry Star",
-  "Northern Star",
-  "Ventana",
-  "Dutch Star",
-  "New Aire",
-  "Mountain Aire",
-  "London Aire",
-  "Essex",
-  "King Aire",
-  "Super Star",
-  "Supreme Aire",
-  "Grand Star",
-];
-
-// Strictly verified Luxury Class A diesel & completed conversion families ONLY.
-// Excludes Class B, Class B+, Class C, Super C, and gas models (Wayfarer, Allegro Bay,
-// Allegro Open Road, Bay Star, Bay Star Sport, Canyon Star, Super Star, Supreme Aire, Grand Star).
-const LUXURY_SERIES = [
-  "Zephyr",
-  "Allegro Bus",
-  "Phaeton",
-  "Allegro RED",
-  "Allegro Breeze",
-  "Byway",
-  "King Aire",
-  "Essex",
-  "London Aire",
-  "Mountain Aire",
-  "New Aire",
-  "Dutch Star",
-  "Ventana",
-  "Kountry Star",
-  "REALM",
-  "Presidential",
-  "IH-45",
-  "Phenix",
-  "Nimbus",
-  "Cornerstone Reserve",
-  "Cornerstone",
-  "Anthem",
-  "Aspire",
-  "Reatta XL",
-  "Reatta",
-  "American Eagle",
-  "American Dream",
-  "American Heritage",
-  "American Tradition",
-  "P50",
-  "H3-45",
-  "X3-45",
-];
+const REGISTRY_BRAND_MAP: Record<string, RequestBrand> = {
+  "Any brand": "Any qualifying luxury brand",
+  "Any qualifying luxury brand": "Any qualifying luxury brand",
+  "Newell Coach": "Newell",
+  Newell: "Newell",
+  "Prevost conversion": "Other Prevost conversion",
+};
 
 const FLAGSHIP_SERIES: Record<string, readonly string[]> = {
   Tiffin: ["Zephyr", "Allegro Bus", "Phaeton", "Allegro RED"],
@@ -167,27 +119,91 @@ const BRAND_COPY: Record<string, string> = {
   Beaver: "Marquis, Contessa and qualifying historical luxury diesel pushers.",
 };
 
-const GUIDE = "https://tiffin.matchrv.com/compare/tiffin-vs-newmar";
-const GOLD = "bg-[#D9BD86] text-[#0D0D0C] hover:bg-[#E8D1A5] transition-colors";
-const INPUT = "mt-1.5 w-full bg-[#141413] text-[#F8F5ED] rounded-md border border-[#3B362C] px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9BD86]";
-const DARK_INPUT = "mt-1.5 w-full rounded-md border border-white/25 bg-[#1B1A17] p-3 text-[#F8F5ED] text-sm focus-visible:outline-2 focus-visible:outline-[#D9BD86]";
+const VERIFIED_CHECKS = [
+  {
+    title: "Class A diesel & completed conversions only",
+    detail: "Cross-checked by manufacturer, model family, powertrain, chassis, and title — strictly excluding Class B, B+, C, Super C, gas models, towables, bare shells, and expedition trucks.",
+  },
+  {
+    title: "Usable exterior photograph required",
+    detail: "Listings without real exterior imagery, floorplan-only cards, dealer logos, placeholders, or coming-soon graphics are quarantined. Broken images fail over or drop automatically.",
+  },
+  {
+    title: "Chassis vs. conversion builder separated",
+    detail: "Prevost supplies the coach shell; Marathon, Liberty, Millennium, LOKI, Featherlite, and Emerald convert the interior and systems. Each coach clearly distinguishes both.",
+  },
+  {
+    title: "Active availability & freshness checks",
+    detail: "Sold, reserved, sale-pending, delivered, and stale listings are automatically filtered out. Specialist converter feeds re-sync every 6 hours.",
+  },
+  {
+    title: "Cross-dealer duplicate suppression",
+    detail: "Coaches are deduplicated by VIN, builder-scoped build/stock number, and normalized listing URL so buyers see accurate counts instead of padded results.",
+  },
+  {
+    title: "Honest pricing — zero fabricated quotes",
+    detail: "When a builder lists pricing privately, we show a verified range from current priced listings of that builder or offer a direct price request with a 1-business-day reply.",
+  },
+] as const;
 
-const BUDGETS = [
-  ["", "Any budget"],
-  ["250000", "Up to $250,000"],
-  ["400000", "Up to $400,000"],
-  ["600000", "Up to $600,000"],
-  ["1000000", "Up to $1 million"],
-  ["1500000", "Up to $1.5 million"],
-  ["2000000", "Up to $2 million"],
-  ["3000000", "Up to $3 million"],
-  ["5000000", "Up to $5 million"],
+const GOAL_OPTIONS = [
+  {
+    id: "browse_buy",
+    label: "Find an available coach",
+    recommendation: "Use Find My Coach to search live verified inventory or register for consent-based alerts on rare builds.",
+    actionLabel: "Start my coach search",
+    href: "#find-my-coach",
+  },
+  {
+    id: "build_new",
+    label: "Commission a new build",
+    recommendation: "Factory Order Concierge helps clarify your floorplan, systems, budget, and the right dealer or direct ordering path.",
+    actionLabel: "Plan a build",
+    href: "/factory-order",
+  },
+  {
+    id: "sell_coach",
+    label: "Sell my luxury coach",
+    recommendation: "Submit your coach for independent review in our Private Collection — nothing publishes without manual approval.",
+    actionLabel: "Apply to sell",
+    href: "/seller-application",
+  },
+  {
+    id: "private_buy",
+    label: "View Private Collection",
+    recommendation: "Browse owner-submitted coaches that passed ownership, condition, and permission review before publication.",
+    actionLabel: "View collection",
+    href: "/private-collection",
+  },
+] as const;
+
+const GUIDE_TIFFIN_NEWMAR = "https://tiffin.matchrv.com/compare/tiffin-vs-newmar";
+const GOLD = "bg-[#D9BD86] text-[#0D0D0C] hover:bg-[#E8D1A5] transition-colors";
+const DARK_INPUT =
+  "mt-1.5 w-full rounded-md border border-white/25 bg-[#1B1A17] p-3 text-[#F8F5ED] text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9BD86]";
+
+const FIND_BUDGETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: "$150,000–$250,000", value: 250_000 },
+  { label: "$250,000–$400,000", value: 400_000 },
+  { label: "$400,000–$600,000", value: 600_000 },
+  { label: "$600,000–$1 million", value: 1_000_000 },
+  { label: "$1–2 million", value: 2_000_000 },
+  { label: "$2–3 million", value: 3_000_000 },
+  { label: "$3 million+", value: 5_000_000 },
+  { label: "Still deciding (up to $10M)", value: 10_000_000 },
 ];
 
 const DESCRIPTION =
   "Shop verified Class A diesel pushers and completed luxury bus conversions: Tiffin, Newmar, Foretravel, Entegra Coach, American Coach, Newell Coach, and Prevost conversions including Marathon, Liberty, Millennium, Featherlite, Emerald and LOKI Coach.";
 const NEWMAR_DESCRIPTION =
   "Explore new and pre-owned Newmar motorhomes from live dealer listings. Compare floorplans, model years and request a personal coach search on independent MatchRV.";
+
+interface PriceRangeSummary {
+  minUsd: number;
+  maxUsd: number;
+  count: number;
+  label: string;
+}
 
 interface BrandCardSummary {
   make: string;
@@ -196,6 +212,7 @@ interface BrandCardSummary {
   photo?: string;
   photos?: string[];
   title?: string;
+  priceRange?: PriceRangeSummary;
 }
 
 interface LuxuryCatalogSummaryPayload {
@@ -205,7 +222,14 @@ interface LuxuryCatalogSummaryPayload {
   completeGalleryTotal: number;
   duplicatesCollapsed: number;
   brands: BrandCardSummary[];
-  converters: Array<{ make: string; total: number; photo?: string; photos?: string[]; title?: string }>;
+  converters: Array<{
+    make: string;
+    total: number;
+    photo?: string;
+    photos?: string[];
+    title?: string;
+    priceRange?: PriceRangeSummary;
+  }>;
   slideCounts: Record<string, number>;
   hero: { photo: string; photos: string[]; title: string } | null;
   snapshotVersion: string;
@@ -249,6 +273,7 @@ function FallbackImage({
       src={src}
       alt={alt}
       loading={loading}
+      decoding="async"
       fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       className={className}
@@ -267,20 +292,20 @@ function FallbackImage({
 export function Luxury() {
   const host = typeof window === "undefined" ? "local" : classifyHost(window.location.hostname);
   const isNewmar = host === "newmar";
-  const basePath = host === "luxury" || isNewmar ? "/" : "/luxury";
+  const basePath: "/" | "/luxury" = host === "luxury" || isNewmar ? "/" : "/luxury";
 
-  const [preferredBrand, setPreferredBrand] = useState<RequestBrand>("Any brand");
+  const [preferredBrand, setPreferredBrand] = useState<RequestBrand>("Any qualifying luxury brand");
   const [preferredModel, setPreferredModel] = useState("");
+  const [selectedGoal, setSelectedGoal] = useState<string>(GOAL_OPTIONS[0].id);
   const [heroCoach, setHeroCoach] = useState<{ photos: string[]; title: string } | null>(null);
   const [luxurySummary, setLuxurySummary] = useState<LuxuryCatalogSummaryPayload | null>(null);
   const [newmarSummary, setNewmarSummary] = useState<BrandCardSummary | null>(null);
 
-  const requestSearch = (brand: RequestBrand, model = "") => {
-    setPreferredBrand(brand);
+  const requestSearch = (brand: string, model = "") => {
+    setPreferredBrand(REGISTRY_BRAND_MAP[brand] ?? (brand as RequestBrand));
     setPreferredModel(model);
   };
 
-  // Luxury: single-source verified summary endpoint (strict eligibility, deduplicated, exterior photos only).
   useEffect(() => {
     if (isNewmar) return;
     const controller = new AbortController();
@@ -305,7 +330,6 @@ export function Luxury() {
     return () => controller.abort();
   }, [isNewmar]);
 
-  // Newmar dedicated host keeps its own unaltered single-brand catalog scope.
   useEffect(() => {
     if (!isNewmar) return;
     const controller = new AbortController();
@@ -325,9 +349,7 @@ export function Luxury() {
           });
         }
       })
-      .catch(() => {
-        /* Never display invented counts. */
-      });
+      .catch(() => {});
     fetch(`${BASE}api/swipe/catalog?make=Newmar&series=King%20Aire&motorhomes=1&limit=1`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
@@ -356,6 +378,78 @@ export function Luxury() {
       `${basePath}?make=${encodeURIComponent(make)}${series ? "&series=" + encodeURIComponent(series) : ""}#luxury-explorer`,
     );
 
+  const faqItems = [
+    {
+      question: "Is MatchRV affiliated with these manufacturers?",
+      answer:
+        "No. MatchRV is an independent RV marketplace, not a manufacturer or authorized representative. Listings come from dealers and verified public converter catalogs; confirm specifications, price and availability with the seller.",
+    },
+    {
+      question: "What does 'Price on request' mean?",
+      answer:
+        "Several Prevost conversion builders publish pricing privately rather than listing an asking figure online. Where other coaches from that builder have disclosed pricing, MatchRV displays that verified live range; otherwise you can request verified pricing and receive a reply within 1 business day.",
+    },
+    {
+      question: "Can I compare without creating an account?",
+      answer:
+        "Yes. Add coaches to the comparison list as you browse. An account is only needed to save searches across devices.",
+    },
+    {
+      question: "Why are Class B, Class C, Super C and gas motorhomes excluded here?",
+      answer:
+        "MatchRV Luxury is curated exclusively for approved Class A diesel pushers and verified completed luxury bus conversions with usable exterior photography. All other RV categories remain available on matchrv.com.",
+    },
+    {
+      question: "Who receives my inquiry?",
+      answer:
+        "A listing inquiry goes through MatchRV’s dealer-inquiry process for that specific coach. A Find My Coach request goes to MatchRV first — never automatically to a dealer or manufacturer.",
+    },
+    ...(!isNewmar
+      ? [
+          {
+            question: "Is a Prevost the same as Marathon or LOKI Coach?",
+            answer:
+              "No. Prevost builds the coach shell and chassis. Marathon, Liberty, Millennium, LOKI, Featherlite and Emerald convert the living space and systems. Always confirm both chassis year and conversion build year.",
+          },
+        ]
+      : []),
+  ];
+
+  const jsonLd = !isNewmar
+    ? [
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: "MatchRV Luxury",
+          url: "https://luxury.matchrv.com/",
+          telephone: "+1-253-330-8317",
+          email: LUXURY_TRUST_CONTACT.email,
+          founder: {
+            "@type": "Person",
+            name: LUXURY_TRUST_CONTACT.advisorName,
+          },
+        },
+        ...(luxurySummary?.brands?.length
+          ? [
+              {
+                "@context": "https://schema.org",
+                "@type": "ItemList",
+                name: "Verified Luxury Motorcoach Collections",
+                numberOfItems: luxurySummary.brands.length,
+                itemListElement: luxurySummary.brands.slice(0, 10).map((brand, idx) => ({
+                  "@type": "ListItem",
+                  position: idx + 1,
+                  name: `${brand.make} (${brand.total} verified coaches)`,
+                  url: `https://luxury.matchrv.com/?make=${encodeURIComponent(brand.make)}`,
+                })),
+              },
+            ]
+          : []),
+      ]
+    : undefined;
+
+  const activeGoal = GOAL_OPTIONS.find((g) => g.id === selectedGoal) ?? GOAL_OPTIONS[0];
+
   return (
     <div className="luxury-experience min-h-screen bg-[#0D0D0C] text-[#F8F5ED]">
       <SEO
@@ -363,44 +457,16 @@ export function Luxury() {
         description={isNewmar ? NEWMAR_DESCRIPTION : DESCRIPTION}
         canonical={isNewmar ? "https://newmar.matchrv.com/" : "https://luxury.matchrv.com/"}
         ogImage="/home-assets/hero-night.webp"
+        faqs={faqItems}
+        jsonLd={jsonLd}
       />
-      <header className="bg-[#0D0D0C] text-[#F8F5ED] border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-5 lg:px-10 py-5 flex flex-wrap gap-x-7 gap-y-4 items-center justify-between">
-          <a href={luxuryServiceLink(basePath)} aria-label="MatchRV Luxury home" className="flex items-center gap-3">
-            <span className="font-app-display text-xl font-bold tracking-tight">
-              Match<span className="text-[#D9BD86]">RV</span>
-            </span>
-            <span className="w-px h-7 bg-white/25" aria-hidden="true" />
-            <span className="text-sm tracking-[.22em] uppercase font-semibold text-[#D9BD86]">
-              {isNewmar ? "Newmar" : "Luxury"}
-            </span>
-          </a>
-          <nav aria-label="Luxury navigation" className="flex flex-wrap gap-4 sm:gap-6 text-sm items-center">
-            <a href="#luxury-explorer" className="hover:text-[#D9BD86]">Inventory</a>
-            {!isNewmar && <a href="#prevost-conversions" className="hover:text-[#D9BD86]">Prevost Conversions</a>}
-            {!isNewmar && <a href="#collections" className="hover:text-[#D9BD86]">Collections</a>}
-            {!isNewmar && <a href={luxuryServiceLink("/loki")} className="hover:text-[#D9BD86]">LOKI Coach</a>}
-            {!isNewmar && <a href="#concierge-agent" className="hover:text-[#D9BD86]">Concierge</a>}
-            {!isNewmar && (
-              <>
-                <a href={luxuryServiceLink("/factory-order")} className="hover:text-[#D9BD86]">Factory order</a>
-                <a href={luxuryServiceLink("/private-collection")} className="hover:text-[#D9BD86]">Private Collection</a>
-                <a href={luxuryServiceLink("/seller-application")} className="hover:text-[#D9BD86]">Sell</a>
-                <a href={luxuryServiceLink("/luxury-registry")} className="hover:text-[#D9BD86]">Registry</a>
-              </>
-            )}
-            <a href={GUIDE} className="hover:text-[#D9BD86]">Guide</a>
-            <a href="/compare" className="hover:text-[#D9BD86]">Compare</a>
-            <a href="#wanted" className={`rounded-md px-4 py-2 font-semibold ${GOLD}`}>Personal search</a>
-          </nav>
-        </div>
-      </header>
+      <LuxuryHeader basePath={basePath} isNewmar={isNewmar} />
 
       <main>
         <section className="luxury-hero bg-[#0D0D0C] text-[#F8F5ED]" aria-labelledby="luxury-hero-heading">
           <div className="max-w-[1500px] mx-auto grid lg:grid-cols-[.88fr_1.12fr]">
-            <div className="px-6 lg:px-14 py-16 sm:py-24 lg:py-28 flex flex-col justify-center">
-              <p className="uppercase tracking-[.22em] text-[#D9BD86] text-xs font-semibold mb-6">
+            <div className="px-6 lg:px-14 py-14 sm:py-20 lg:py-24 flex flex-col justify-center">
+              <p className="uppercase tracking-[.22em] text-[#D9BD86] text-xs font-semibold mb-5">
                 {isNewmar ? "The Newmar collection" : "Curated Class A diesel & luxury conversions"}
               </p>
               <h1 id="luxury-hero-heading" className="font-serif tracking-[-.04em] text-5xl sm:text-6xl xl:text-7xl leading-[1.03]">
@@ -416,36 +482,35 @@ export function Luxury() {
                   : "Verified Class A diesel pushers and completed luxury bus conversions — strictly excluding Class B, C, Super C, gas models, bare shells, and photoless listings."}
               </p>
               <div className="flex gap-3 flex-wrap mt-8">
-                <a href="#finder" className={`inline-flex items-center gap-3 px-6 py-3.5 rounded-md font-semibold ${GOLD}`}>
+                <a
+                  href="#luxury-explorer"
+                  className={`inline-flex items-center gap-3 px-6 py-3.5 rounded-md font-semibold ${GOLD}`}
+                >
                   Explore inventory <ArrowRight size={18} />
                 </a>
                 {!isNewmar ? (
-                  <>
-                    <a
-                      href={luxuryServiceLink(`${basePath}?chassis=Prevost#luxury-explorer`)}
-                      className="inline-flex items-center gap-2 border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10"
-                    >
-                      Prevost Conversions
-                      {typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0 ? (
-                        <span className="text-xs font-semibold text-[#D9BD86]">({luxurySummary.prevostTotal})</span>
-                      ) : null}
-                    </a>
-                    <a href={luxuryServiceLink("/loki")} className="inline-flex items-center border border-white/25 rounded-md px-5 py-3.5 font-semibold text-[#E7D6B5] hover:bg-white/10">
-                      LOKI Coach
-                    </a>
-                  </>
+                  <a
+                    href="#find-my-coach"
+                    onClick={() => trackLuxuryEvent("luxury_cta_click", { placement: "hero_secondary" })}
+                    className="inline-flex items-center gap-2 border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10"
+                  >
+                    Start my coach search
+                  </a>
                 ) : (
                   <a href="#wanted" className="inline-flex items-center border border-[#D9BD86]/60 rounded-md px-6 py-3.5 font-semibold hover:bg-white/10">
-                    Personal coach search
+                    Start my coach search
                   </a>
                 )}
               </div>
-              <p className="text-sm text-[#BDB6A8] mt-7">
-                {typeof total === "number" ? `${total.toLocaleString("en-US")} verified coaches in the current catalog · ` : ""}
-                Browse and compare without signing in.
+              <p className="text-sm text-[#BDB6A8] mt-6">
+                {typeof total === "number" ? `${total.toLocaleString("en-US")} verified coaches live · ` : ""}
+                {!isNewmar && typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0
+                  ? `${luxurySummary.prevostTotal} Prevost conversions · `
+                  : ""}
+                Independent, no sign-in required to browse.
               </p>
             </div>
-            <div className="luxury-hero-visual min-h-[260px] sm:min-h-[380px] lg:min-h-[560px] relative overflow-hidden bg-[#141413]">
+            <div className="luxury-hero-visual min-h-[260px] sm:min-h-[380px] lg:min-h-[540px] relative overflow-hidden bg-[#141413]">
               {heroCoach ? (
                 <>
                   <FallbackImage
@@ -468,72 +533,7 @@ export function Luxury() {
           </div>
         </section>
 
-        <section id="finder" className="relative max-w-7xl mx-auto px-5 lg:px-10 mt-9">
-          <form className="bg-[#141413] border border-[#2C2822] p-5 sm:p-7 rounded-lg" action={basePath + "#luxury-explorer"} method="get">
-            {typeof window !== "undefined" &&
-              ["utm_source", "utm_medium", "utm_campaign"].map((key) => {
-                const value = new URLSearchParams(window.location.search).get(key);
-                return value ? <input key={key} type="hidden" name={key} value={value.slice(0, 80)} /> : null;
-              })}
-            <div className="flex flex-wrap justify-between gap-2 items-baseline mb-5">
-              <h2 className="font-serif text-2xl text-[#F8F5ED]">Find your next motorcoach</h2>
-              <span className="text-sm text-[#BDB6A8]">Verified exterior photography required</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 items-end">
-              {!isNewmar ? (
-                <label className="text-sm font-semibold text-[#E6E1D6]">
-                  Brand or converter
-                  <select name="make" className={INPUT}>
-                    <option value="">All verified luxury brands</option>
-                    {LUXURY_BRAND_CHOICES.map((make) => (
-                      <option key={make} value={make}>
-                        {make === "Tiffin,Newmar" ? "Tiffin & Newmar" : make === "Tiffin,Newmar,Foretravel" ? "Tiffin, Newmar & Foretravel" : make}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <>
-                  <input type="hidden" name="make" value="Newmar" />
-                  <label className="text-sm font-semibold text-[#E6E1D6]">
-                    Model
-                    <select name="series" className={INPUT}>
-                      <option value="">Any Newmar</option>
-                      {NEWMAR_SERIES.map((series) => (
-                        <option key={series}>{series}</option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
-              <label className="text-sm font-semibold text-[#E6E1D6]">
-                Condition
-                <select name="condition" className={INPUT}>
-                  <option value="">New &amp; pre-owned</option>
-                  <option value="new">New</option>
-                  <option value="used">Pre-owned</option>
-                </select>
-              </label>
-              <label className="text-sm font-semibold text-[#E6E1D6]">
-                Budget
-                <select name="price_max" className={INPUT}>
-                  {BUDGETS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm font-semibold text-[#E6E1D6]">
-                ZIP code
-                <input name="zip" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} className={INPUT} placeholder="Nationwide" />
-              </label>
-              <button className={`flex items-center gap-2 justify-center rounded-md p-3 font-semibold ${GOLD}`}>
-                <Search size={18} /> View coaches
-              </button>
-            </div>
-          </form>
-        </section>
+        <LuxuryHeroFinder basePath={basePath} isNewmar={isNewmar} />
 
         {!isNewmar && (
           <section aria-labelledby="luxury-services-heading" className="max-w-7xl mx-auto px-5 lg:px-10 pt-14 sm:pt-20">
@@ -542,24 +542,99 @@ export function Luxury() {
                 A more personal way to buy or sell.
               </h2>
               <p className="mt-3 text-[#BDB6A8] max-w-2xl">
-                Whether you are planning a new build or waiting for a particular pre-owned coach, begin with the service that fits your plans.
+                Choose your goal below to go straight to the right path — no overlapping forms or dead ends.
               </p>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                ["/factory-order", "Factory Order", "Design your next coach and request guidance on the appropriate factory or dealer ordering process.", "Plan a build"],
-                ["/private-collection", "Private Collection", "Discover reviewed private-owner offerings. Availability and price must be reconfirmed.", "View collection"],
-                ["/seller-application", "Sell your coach", "Apply to present your coach in an independently reviewed collection.", "Apply to sell"],
-                ["/luxury-registry", "Luxury Registry", "Share what you seek and request consent-based matching alerts.", "Join the Registry"],
-              ].map(([url, title, description, action]) => (
-                <article key={url} className="bg-[#141413] border border-[#2C2822] p-6 flex flex-col rounded-lg">
-                  <h3 className="font-serif text-2xl text-[#F8F5ED]">{title}</h3>
-                  <p className="text-[#BDB6A8] text-sm leading-relaxed mt-3 mb-6 flex-1">{description}</p>
-                  <a className="text-[#D9BD86] font-semibold inline-flex items-center gap-2 hover:text-[#E8D1A5]" href={luxuryServiceLink(url)}>
-                    {action} <ArrowRight size={17} />
+
+            {/* Interactive "Which option is right for me?" selector */}
+            <div
+              data-testid="service-goal-selector"
+              className="rounded-lg border border-[#D9BD86]/30 bg-[#141413] p-5 sm:p-6 mb-7"
+            >
+              <p className="text-xs uppercase tracking-[.2em] text-[#D9BD86] font-semibold mb-3">
+                Which option is right for me?
+              </p>
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Choose your goal">
+                {GOAL_OPTIONS.map((goal) => {
+                  const active = goal.id === activeGoal.id;
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedGoal(goal.id)}
+                      className={`rounded-md border px-4 py-2 text-sm font-semibold transition-colors ${
+                        active
+                          ? "bg-[#D9BD86] border-[#D9BD86] text-[#0D0D0C]"
+                          : "border-white/15 bg-[#0D0D0C] text-[#E6E1D6] hover:border-[#D9BD86]/60"
+                      }`}
+                    >
+                      {goal.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-4 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <p className="text-sm text-[#CFC9BC] max-w-2xl">{activeGoal.recommendation}</p>
+                <a
+                  href={activeGoal.href.startsWith("/") ? luxuryServiceLink(activeGoal.href) : activeGoal.href}
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold ${GOLD}`}
+                >
+                  {activeGoal.actionLabel} <ArrowRight size={15} />
+                </a>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-5">
+              <article className="bg-[#141413] border border-[#2C2822] p-6 flex flex-col rounded-lg">
+                <p className="text-[11px] uppercase tracking-[.2em] text-[#D9BD86] font-semibold mb-2">
+                  Merged Search + Registry
+                </p>
+                <h3 className="font-serif text-2xl text-[#F8F5ED]">Find My Coach</h3>
+                <p className="text-[#BDB6A8] text-sm leading-relaxed mt-3 mb-6 flex-1">
+                  One streamlined request combining personal coach sourcing and optional Luxury Registry matching alerts. Confirm your mailbox before automated alerts begin.
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <a className="text-[#D9BD86] font-semibold inline-flex items-center gap-2 hover:text-[#E8D1A5]" href="#find-my-coach">
+                    Start my coach search <ArrowRight size={17} />
                   </a>
-                </article>
-              ))}
+                  <a className="text-xs underline text-[#A7A093] hover:text-[#E7D6B5]" href={luxuryServiceLink("/luxury-registry")}>
+                    Manage alerts
+                  </a>
+                </div>
+              </article>
+
+              <article className="bg-[#141413] border border-[#2C2822] p-6 flex flex-col rounded-lg">
+                <p className="text-[11px] uppercase tracking-[.2em] text-[#D9BD86] font-semibold mb-2">
+                  New Custom Build
+                </p>
+                <h3 className="font-serif text-2xl text-[#F8F5ED]">Factory Order</h3>
+                <p className="text-[#BDB6A8] text-sm leading-relaxed mt-3 mb-6 flex-1">
+                  Design your next coach and request guidance on the appropriate factory or authorized dealer ordering process. No deposits collected here.
+                </p>
+                <a className="text-[#D9BD86] font-semibold inline-flex items-center gap-2 hover:text-[#E8D1A5]" href={luxuryServiceLink("/factory-order")}>
+                  Plan a build <ArrowRight size={17} />
+                </a>
+              </article>
+
+              <article className="bg-[#141413] border border-[#2C2822] p-6 flex flex-col rounded-lg">
+                <p className="text-[11px] uppercase tracking-[.2em] text-[#D9BD86] font-semibold mb-2">
+                  Owner-to-Buyer
+                </p>
+                <h3 className="font-serif text-2xl text-[#F8F5ED]">Private Collection &amp; Sell</h3>
+                <p className="text-[#BDB6A8] text-sm leading-relaxed mt-3 mb-6 flex-1">
+                  Explore manually reviewed owner listings or apply to sell your coach in an independent collection. Nothing publishes before ownership and photo review.
+                </p>
+                <div className="flex flex-wrap gap-4 items-center">
+                  <a className="text-[#D9BD86] font-semibold inline-flex items-center gap-1.5 hover:text-[#E8D1A5]" href={luxuryServiceLink("/seller-application")}>
+                    Apply to sell <ArrowRight size={16} />
+                  </a>
+                  <a className="text-xs underline text-[#E7D6B5]" href={luxuryServiceLink("/private-collection")}>
+                    View collection
+                  </a>
+                </div>
+              </article>
             </div>
           </section>
         )}
@@ -574,8 +649,11 @@ export function Luxury() {
                 Begin with a manufacturer or conversion builder, then compare verified coaches by year, slides, layout and asking price.
               </p>
             </div>
-            <a href={isNewmar ? "https://luxury.matchrv.com/" : GUIDE} className="font-semibold inline-flex gap-2 items-center text-[#D9BD86]">
-              {isNewmar ? "Explore luxury coaches" : "Tiffin vs. Newmar guide"} <ArrowRight size={17} />
+            <a
+              href={isNewmar ? "https://luxury.matchrv.com/" : luxuryServiceLink("/luxury-guides")}
+              className="font-semibold inline-flex gap-2 items-center text-[#D9BD86]"
+            >
+              {isNewmar ? "Explore luxury coaches" : "Read luxury buyer guides"} <ArrowRight size={17} />
             </a>
           </div>
           {cardsToShow.length > 0 && (
@@ -586,19 +664,26 @@ export function Luxury() {
                 return (
                   <article key={make} className={`bg-[#141413] border border-[#2C2822] overflow-hidden rounded-lg flex ${isNewmar ? "flex-col md:flex-row" : "flex-col"}`}>
                     {photoCandidates.length > 0 ? (
-                      <FallbackImage
-                        candidates={photoCandidates}
-                        alt={summary.title || `${make} motorcoach from current inventory`}
-                        className={`w-full object-cover h-64 sm:h-72 ${isNewmar ? "md:w-1/2 md:h-auto" : ""}`}
-                      />
+                      <div className={`relative bg-[#1B1A17] ${isNewmar ? "md:w-1/2" : ""}`} style={{ aspectRatio: "4 / 3" }}>
+                        <FallbackImage
+                          candidates={photoCandidates}
+                          alt={summary.title || `${make} motorcoach from current inventory`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
                     ) : null}
                     <div className="p-6 sm:p-7 flex flex-col flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-serif text-3xl text-[#F8F5ED]">{make}</h3>
                         <span className="text-sm text-[#D9BD86] font-semibold" data-testid={`luxury-count-${make.toLowerCase().replace(/\s+/g, "-")}`}>
                           {summary.total.toLocaleString("en-US")} verified coaches
                         </span>
                       </div>
+                      {summary.priceRange?.label && (
+                        <p className="text-xs font-app-mono text-[#E7D6B5] mt-1.5">
+                          {summary.priceRange.label}
+                        </p>
+                      )}
                       <p className="text-[#BDB6A8] text-sm leading-relaxed mt-3">{BRAND_COPY[make] ?? "Verified Class A diesel motorcoaches with exterior photography."}</p>
                       {(FLAGSHIP_SERIES[make]?.length ?? 0) > 0 && (
                         <div className="flex gap-2 flex-wrap my-5">
@@ -612,9 +697,14 @@ export function Luxury() {
                       <a href={inventoryLink(make)} className="font-semibold inline-flex gap-2 items-center text-[#D9BD86] mt-auto hover:text-[#E8D1A5]">
                         Shop {make} <ArrowRight size={17} />
                       </a>
-                      {!isNewmar && (make === "Tiffin" || make === "Newmar") && (
-                        <a href={`https://${make.toLowerCase()}.matchrv.com/`} className="text-xs underline text-[#A7A093] mt-3">
-                          Visit the dedicated {make} experience
+                      {!isNewmar && make === "Tiffin" && (
+                        <a href={luxuryServiceLink("/tiffin-diesel")} className="text-xs underline text-[#A7A093] mt-3">
+                          View Tiffin Diesel landing page
+                        </a>
+                      )}
+                      {!isNewmar && make === "Newmar" && (
+                        <a href="https://newmar.matchrv.com/" className="text-xs underline text-[#A7A093] mt-3">
+                          Visit the dedicated Newmar experience
                         </a>
                       )}
                     </div>
@@ -648,7 +738,7 @@ export function Luxury() {
                 </p>
               </div>
               <a
-                href={luxuryServiceLink(`${basePath}?chassis=Prevost#luxury-explorer`)}
+                href={luxuryServiceLink("/prevost")}
                 className="font-semibold inline-flex gap-2 items-center text-[#D9BD86] hover:text-[#E8D1A5]"
               >
                 {typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0
@@ -665,11 +755,13 @@ export function Luxury() {
                 return (
                   <article key={item.make} className="bg-[#141413] border border-[#2C2822] overflow-hidden rounded-lg flex flex-col">
                     {photoCandidates.length > 0 ? (
-                      <FallbackImage
-                        candidates={photoCandidates}
-                        alt={live?.title || `${item.make} Prevost conversion`}
-                        className="w-full h-56 object-cover"
-                      />
+                      <div className="bg-[#1B1A17]" style={{ aspectRatio: "4 / 3" }}>
+                        <FallbackImage
+                          candidates={photoCandidates}
+                          alt={live?.title || `${item.make} Prevost conversion`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
                     ) : null}
                     <div className="p-6 flex flex-col flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -687,6 +779,11 @@ export function Luxury() {
                           </span>
                         )}
                       </div>
+                      {live?.priceRange?.label && (
+                        <p className="text-xs font-app-mono text-[#E7D6B5] mt-1">
+                          {live.priceRange.label}
+                        </p>
+                      )}
                       <p className="mt-3 text-sm text-[#BDB6A8] leading-relaxed flex-1">{item.copy}</p>
                       {item.make === "LOKI Coach" && (
                         <div className="flex gap-2 flex-wrap mt-4">
@@ -704,14 +801,14 @@ export function Luxury() {
                       <div className="mt-5 flex flex-wrap gap-4 items-center">
                         {item.href ? (
                           <a href={luxuryServiceLink(item.href)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
-                            {liveCount > 0 ? `Shop ${liveCount} LOKI builds` : "View LOKI Coach collection"} <ArrowRight size={16} />
+                            {liveCount > 0 ? `Explore ${liveCount} ${item.make.split(" ")[0]} builds` : `Explore ${item.make}`} <ArrowRight size={16} />
                           </a>
                         ) : liveCount > 0 ? (
                           <a href={inventoryLink(item.make)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
                             Shop {item.make} <ArrowRight size={16} />
                           </a>
                         ) : (
-                          <a href="#wanted" onClick={() => requestSearch(item.make)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
+                          <a href="#find-my-coach" onClick={() => requestSearch(item.make)} className="font-semibold text-sm text-[#D9BD86] inline-flex items-center gap-2 hover:text-[#E8D1A5]">
                             Request a search <ArrowRight size={16} />
                           </a>
                         )}
@@ -735,7 +832,7 @@ export function Luxury() {
           subheading={
             isNewmar
               ? "Filter current dealer listings by series, price, model year, size and location."
-              : "Strictly Class A diesel pushers and verified completed conversions with usable exterior photography. Filter by builder, series, slide count, year, price or location."
+              : "Strictly Class A diesel pushers and verified completed conversions with usable exterior photography. Filter by builder, series, slide count, disclosed price, year or location."
           }
           lockedMake={isNewmar ? "Newmar" : undefined}
           brandChoices={isNewmar ? undefined : LUXURY_BRAND_CHOICES}
@@ -748,43 +845,116 @@ export function Luxury() {
 
         {!isNewmar && <ConciergeAdvisor />}
 
-        <section className="max-w-7xl mx-auto px-5 lg:px-10 py-14">
-          <div className="grid md:grid-cols-[1.1fr_1fr] gap-10 items-center">
-            <div>
-              <h2 className="font-serif text-4xl">Choose with confidence.</h2>
-              <p className="text-[#BDB6A8] leading-relaxed mt-4">
-                A coach is more than its nameplate. Evaluate the exact model year, conversion builder, chassis platform, floorplan, equipment, service history and loaded weight before making a decision.
+        {!isNewmar && (
+          <section
+            id="verified-standards"
+            aria-labelledby="verified-standards-heading"
+            className="max-w-7xl mx-auto px-5 lg:px-10 pt-16 sm:pt-20"
+          >
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="uppercase tracking-[.22em] text-[#D9BD86] text-xs font-semibold mb-2">
+                  Curation standards
+                </p>
+                <h2 id="verified-standards-heading" className="font-serif text-4xl sm:text-5xl tracking-tight">
+                  What &ldquo;verified&rdquo; means on MatchRV Luxury
+                </h2>
+              </div>
+              <p className="text-xs text-[#BDB6A8] max-w-sm">
+                Every automated check runs before a listing is eligible to appear in browse, swipe, search, or concierge recommendations.
               </p>
-              <a href={GUIDE} className="mt-5 inline-flex gap-2 items-center text-[#D9BD86] font-semibold">
-                <Scale size={18} /> Compare Tiffin and Newmar <ArrowRight size={17} />
-              </a>
             </div>
-            <div className="bg-[#141413] border border-[#2C2822] rounded-lg p-5 sm:p-7">
-              <h3 className="font-serif text-2xl mb-4">Your shortlist deserves a closer look</h3>
-              {[
-                "Can I use the kitchen and bathroom with the slides in?",
-                "Does the specific coach have the chassis, payload and towing ratings I need?",
-                "What are the service history, conversion year, inspection results and actual included options?",
-              ].map((question) => (
-                <div key={question} className="flex items-start gap-3 border-t border-white/10 py-3 text-sm text-[#D8D3C8]">
-                  <CheckCircle2 size={18} className="shrink-0 text-[#D9BD86]" />
-                  {question}
-                </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {VERIFIED_CHECKS.map((check) => (
+                <article key={check.title} className="rounded-lg border border-[#2C2822] bg-[#141413] p-6">
+                  <div className="flex items-start gap-3">
+                    <ShieldCheck size={20} className="text-[#D9BD86] shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <h3 className="font-serif text-xl text-[#F8F5ED]">{check.title}</h3>
+                      <p className="mt-2 text-sm text-[#BDB6A8] leading-relaxed">{check.detail}</p>
+                    </div>
+                  </div>
+                </article>
               ))}
-              <div className="flex gap-5 flex-wrap pt-2">
-                <a href="/compare" className="font-semibold text-[#D9BD86] text-sm inline-flex items-center gap-2">
-                  <Scale size={17} /> Compare selected coaches
-                </a>
-                <a href={luxuryServiceLink(basePath + "?view=swipe#luxury-explorer")} className="font-semibold text-[#D9BD86] text-sm inline-flex items-center gap-2">
-                  <Layers size={17} /> Swipe inventory
-                </a>
+            </div>
+          </section>
+        )}
+
+        <section
+          id="about-matchrv"
+          aria-labelledby="about-matchrv-heading"
+          className="max-w-7xl mx-auto px-5 lg:px-10 py-14 sm:py-20 space-y-8"
+        >
+          <LuxuryAdvisorContactStrip surface={isNewmar ? "newmar_home" : "luxury_home"} />
+
+          {!isNewmar && (
+            <div className="grid lg:grid-cols-[1.15fr_.85fr] gap-8 items-start">
+              <div className="rounded-lg border border-[#2C2822] bg-[#141413] p-6 sm:p-8">
+                <p className="text-xs uppercase tracking-[.22em] text-[#D9BD86] font-semibold mb-2">
+                  About MatchRV
+                </p>
+                <h2 id="about-matchrv-heading" className="font-serif text-3xl sm:text-4xl">
+                  Built by an RV industry insider — not a classifieds portal.
+                </h2>
+                <p className="mt-4 text-sm sm:text-base text-[#CFC9BC] leading-relaxed">
+                  MatchRV Inc. was founded by {LUXURY_TRUST_CONTACT.advisorName}, bringing roughly ten years of hands-on RV industry sales experience to luxury motorcoach shopping. Profiled in RVBusiness for transparent, AI-ready inventory curation, MatchRV exists to save affluent buyers from dead links, mislabeled Class B/C listings, and unsolicited dealer spam.
+                </p>
+                <p className="mt-3 text-xs text-[#A7A093] leading-relaxed">
+                  {LUXURY_TRUST_CONTACT.independentDisclosure} Verified catalog metrics reflect the live filtered snapshot; MatchRV does not display synthetic reviews or unverified sales testimonials.
+                </p>
+                <div className="mt-5 flex flex-wrap gap-5 text-sm">
+                  <a href={luxuryServiceLink("/luxury-guides")} className="font-semibold text-[#D9BD86] inline-flex items-center gap-1.5 hover:underline">
+                    Read buyer guides <ArrowRight size={15} />
+                  </a>
+                  <a href="/compare" className="font-semibold text-[#D9BD86] inline-flex items-center gap-1.5 hover:underline">
+                    <Scale size={15} /> Compare selected coaches
+                  </a>
+                  <a href={luxuryServiceLink(basePath + "?view=swipe#luxury-explorer")} className="font-semibold text-[#D9BD86] inline-flex items-center gap-1.5 hover:underline">
+                    <Layers size={15} /> Swipe inventory
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#2C2822] bg-[#141413] p-6 sm:p-8">
+                <p className="text-xs uppercase tracking-[.22em] text-[#D9BD86] font-semibold mb-4">
+                  Live catalog audit
+                </p>
+                <dl className="grid grid-cols-2 gap-4">
+                  <div className="border-t border-white/10 pt-3">
+                    <dt className="text-xs text-[#9C9587]">Verified coaches</dt>
+                    <dd className="font-serif text-3xl text-[#F8F5ED] mt-1">
+                      {typeof luxurySummary?.total === "number" ? luxurySummary.total.toLocaleString("en-US") : "—"}
+                    </dd>
+                  </div>
+                  <div className="border-t border-white/10 pt-3">
+                    <dt className="text-xs text-[#9C9587]">Prevost conversions</dt>
+                    <dd className="font-serif text-3xl text-[#D9BD86] mt-1">
+                      {typeof luxurySummary?.prevostTotal === "number" ? luxurySummary.prevostTotal.toLocaleString("en-US") : "—"}
+                    </dd>
+                  </div>
+                  <div className="border-t border-white/10 pt-3">
+                    <dt className="text-xs text-[#9C9587]">Complete galleries</dt>
+                    <dd className="font-serif text-3xl text-[#F8F5ED] mt-1">
+                      {typeof luxurySummary?.completeGalleryTotal === "number" ? luxurySummary.completeGalleryTotal.toLocaleString("en-US") : "—"}
+                    </dd>
+                  </div>
+                  <div className="border-t border-white/10 pt-3">
+                    <dt className="text-xs text-[#9C9587]">Duplicates collapsed</dt>
+                    <dd className="font-serif text-3xl text-[#F8F5ED] mt-1">
+                      {typeof luxurySummary?.duplicatesCollapsed === "number" ? luxurySummary.duplicatesCollapsed.toLocaleString("en-US") : "—"}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-4 text-xs text-[#9C9587]">
+                  0 non-Class A · 0 gas motorhomes · 0 photoless listings admitted to Luxury.
+                </p>
               </div>
             </div>
-          </div>
+          )}
         </section>
 
         {!isNewmar && (
-          <section aria-labelledby="specialty-title" className="bg-[#141413] text-[#F8F5ED] border-y border-white/10 px-5 lg:px-10 py-16 sm:py-24">
+          <section aria-labelledby="specialty-title" className="bg-[#141413] text-[#F8F5ED] border-y border-white/10 px-5 lg:px-10 py-14 sm:py-20">
             <div className="max-w-7xl mx-auto">
               <h2 id="specialty-title" className="font-serif tracking-tight text-4xl sm:text-5xl">Beyond the catalog</h2>
               <p className="mt-4 text-[#D4D0C8] max-w-2xl leading-relaxed">
@@ -798,15 +968,27 @@ export function Luxury() {
                     {item.models.length > 0 && (
                       <div className="flex gap-2 flex-wrap mt-5">
                         {item.models.map((model) => (
-                          <a key={model} href="#wanted" onClick={() => requestSearch(item.make, model)} className="px-3 py-2 text-sm border border-[#D9BD86]/40 text-[#E7D6B5] hover:bg-white/10">
+                          <a
+                            key={model}
+                            href="#find-my-coach"
+                            onClick={() => requestSearch(item.make, model)}
+                            className="px-3 py-2 text-sm border border-[#D9BD86]/40 text-[#E7D6B5] hover:bg-white/10"
+                          >
                             {model}
                           </a>
                         ))}
                       </div>
                     )}
-                    <a href="#wanted" onClick={() => requestSearch(item.make)} className="mt-6 font-semibold text-[#D9BD86] inline-flex items-center gap-2">
-                      Request a search <ArrowRight size={17} />
-                    </a>
+                    <div className="mt-6 flex flex-wrap gap-5 items-center">
+                      <a href="#find-my-coach" onClick={() => requestSearch(item.make)} className="font-semibold text-[#D9BD86] inline-flex items-center gap-2">
+                        Request a search <ArrowRight size={17} />
+                      </a>
+                      {item.href && (
+                        <a href={luxuryServiceLink(item.href)} className="text-xs underline text-[#CFC9BC] hover:text-[#E7D6B5]">
+                          View {item.make} page
+                        </a>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -814,42 +996,17 @@ export function Luxury() {
           </section>
         )}
 
-        <Concierge
+        <FindMyCoachForm
           isNewmar={isNewmar}
           preferredBrand={preferredBrand}
-          setPreferredBrand={(value) => requestSearch(value)}
+          setPreferredBrand={(value) => setPreferredBrand(value)}
           preferredModel={preferredModel}
           setPreferredModel={setPreferredModel}
         />
 
         <section className="max-w-4xl mx-auto px-5 py-14">
           <h2 className="font-serif text-4xl mb-7">The details that matter</h2>
-          {[
-            [
-              "Is MatchRV affiliated with these manufacturers?",
-              "No. MatchRV is an independent RV marketplace, not a manufacturer or authorized representative. Listings come from dealers; compare the actual unit and confirm specifications, price and availability with the seller.",
-            ],
-            [
-              "Can I compare without creating an account?",
-              "Yes. Add coaches to the comparison list as you browse. An account may be required to save searches across visits or devices, but browsing and comparing do not require sign-in.",
-            ],
-            [
-              "Why are Class B, Class C, Super C and gas motorhomes excluded here?",
-              "MatchRV Luxury is curated exclusively for approved Class A diesel pushers and verified completed luxury bus conversions with usable exterior photography. You can still browse all RV categories on matchrv.com.",
-            ],
-            [
-              "Who receives my inquiry?",
-              "A listing inquiry uses MatchRV’s dealer-inquiry process for that specific coach. A personal search request goes to MatchRV first, not automatically to a dealer.",
-            ],
-            ...(!isNewmar
-              ? [
-                  [
-                    "Is a Prevost the same as Marathon or LOKI Coach?",
-                    "No. Prevost is the platform builder. Marathon, Liberty, Millennium, LOKI, Featherlite and Emerald are conversion builders. Check both the chassis and conversion year and the individual build documentation.",
-                  ],
-                ]
-              : []),
-          ].map(([question, answer]) => (
+          {faqItems.map(({ question, answer }) => (
             <details key={question} className="border-b border-white/15 py-5 group">
               <summary className="list-none cursor-pointer flex justify-between gap-4 items-center font-semibold text-[#F8F5ED]">
                 {question}
@@ -858,24 +1015,16 @@ export function Luxury() {
               <p className="mt-3 leading-relaxed text-[#BDB6A8]">{answer}</p>
             </details>
           ))}
+          {!isNewmar && (
+            <p className="mt-6 text-sm text-[#BDB6A8]">
+              Explore more: <a className="underline text-[#D9BD86]" href={GUIDE_TIFFIN_NEWMAR}>Tiffin vs. Newmar guide</a> ·{" "}
+              <a className="underline text-[#D9BD86]" href={luxuryServiceLink("/luxury-guides")}>All Luxury Buyer Guides</a>
+            </p>
+          )}
         </section>
       </main>
 
-      <footer className="bg-[#090908] text-[#BDB6A8] border-t border-white/10 px-5 lg:px-10 py-9">
-        <div className="max-w-7xl mx-auto flex flex-wrap justify-between gap-6 text-sm">
-          <div>
-            <p className="font-semibold text-[#D9BD86] mb-2">MatchRV Luxury</p>
-            <p>Independent marketplace. No manufacturer endorsement.</p>
-          </div>
-          <nav aria-label="Company" className="flex flex-wrap gap-4 items-center">
-            <a href="https://matchrv.com/" className="hover:text-[#F8F5ED]">All RVs</a>
-            <a href={luxuryServiceLink("/loki")} className="hover:text-[#F8F5ED]">LOKI Coach</a>
-            <a href="https://matchrv.com/privacy" className="hover:text-[#F8F5ED]">Privacy</a>
-            <a href="https://matchrv.com/terms" className="hover:text-[#F8F5ED]">Terms</a>
-            <a href="https://matchrv.com/contact" className="hover:text-[#F8F5ED]">Contact</a>
-          </nav>
-        </div>
-      </footer>
+      <LuxuryFooter basePath={basePath} isNewmar={isNewmar} />
     </div>
   );
 }
@@ -989,19 +1138,22 @@ function ConciergeAdvisor() {
 
             {reply.coaches.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {reply.coaches.map((c) => (
-                  <a
-                    key={c.id}
-                    href={`/listing/${encodeURI(c.id)}`}
-                    className="rounded-md border border-white/10 bg-[#0D0D0C] overflow-hidden hover:border-[#D9BD86]/60 transition-colors"
-                  >
-                    <img src={c.photo} alt={cardTitle(c)} referrerPolicy="no-referrer" className="w-full h-32 object-cover" />
-                    <div className="p-3">
-                      <p className="text-sm font-semibold text-[#F8F5ED] line-clamp-1">{cardTitle(c)}</p>
-                      <p className="text-xs text-[#D9BD86] font-semibold mt-1">{formatPrice(c.priceUsd, c.priceOnRequest)}</p>
-                    </div>
-                  </a>
-                ))}
+                {reply.coaches.map((c) => {
+                  const lp = formatLuxuryPriceMeta(c);
+                  return (
+                    <a
+                      key={c.id}
+                      href={`/listing/${encodeURI(c.id)}`}
+                      className="rounded-md border border-white/10 bg-[#0D0D0C] overflow-hidden hover:border-[#D9BD86]/60 transition-colors"
+                    >
+                      <img src={c.photo} alt={cardTitle(c)} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-32 object-cover" />
+                      <div className="p-3">
+                        <p className="text-sm font-semibold text-[#F8F5ED] line-clamp-1">{cardTitle(c)}</p>
+                        <p className="text-xs text-[#D9BD86] font-semibold mt-1">{lp.primary}</p>
+                      </div>
+                    </a>
+                  );
+                })}
               </div>
             )}
 
@@ -1022,7 +1174,13 @@ function ConciergeAdvisor() {
   );
 }
 
-function Concierge({
+/**
+ * Merged 2-step "Find My Coach" flow (Personal Search + optional Luxury Registry alerts):
+ * - Step 1: Brand, Budget, Email, and explicit Consent checkbox.
+ * - Step 2 (expandable, optional): Name, Model/Build, ZIP, Timeline, "Your ideal coach" (optional!).
+ * - Zero premature aria-invalid states before user blur/submit.
+ */
+function FindMyCoachForm({
   isNewmar,
   preferredBrand,
   setPreferredBrand,
@@ -1035,120 +1193,399 @@ function Concierge({
   preferredModel: string;
   setPreferredModel: (value: string) => void;
 }) {
+  const [showStep2, setShowStep2] = useState(false);
+  const [budgetLabel, setBudgetLabel] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [zip, setZip] = useState("");
+  const [timing, setTiming] = useState("Actively shopping");
+  const [needs, setNeeds] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [receipt, setReceipt] = useState<{ id?: string; withdrawalCode?: string } | null>(null);
+
+  const selectedBudget = FIND_BUDGETS.find((b) => b.label === budgetLabel);
+  const budgetErr = !budgetLabel ? "Select a budget range." : "";
+  const emailErr = !email.trim()
+    ? "Enter your email address."
+    : !EMAIL_RX.test(email.trim())
+      ? "Enter a valid email address."
+      : "";
+  const consentErr = !consent ? "Confirm MatchRV may email you about matching coaches." : "";
+
+  const showBudgetErr = (touched.budget || submitted) && Boolean(budgetErr);
+  const showEmailErr = (touched.email || submitted) && Boolean(emailErr);
+  const showConsentErr = (touched.consent || submitted) && Boolean(consentErr);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    setErrorMsg("");
+    if (budgetErr || emailErr || consentErr || state === "sending") return;
+
+    setState("sending");
+    try {
+      const utm = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      if (isNewmar) {
+        const res = await fetch(`${BASE}api/contact`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim() || "MatchRV Newmar Shopper",
+            email: email.trim(),
+            subject: "Newmar coach search — MatchRV",
+            message: [
+              "Buyer consented to email follow-up about a Newmar coach search.",
+              `Budget: ${budgetLabel}`,
+              preferredModel.trim() ? `Model: ${preferredModel.trim()}` : "",
+              zip.trim() ? `ZIP: ${zip.trim()}` : "",
+              `Timing: ${timing}`,
+              needs.trim() ? `Details: ${needs.trim()}` : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !body.ok) throw new Error(body.error || "Unable to save your request.");
+        setReceipt({});
+        setState("done");
+        return;
+      }
+
+      const notesParts = [
+        zip.trim() ? `ZIP: ${zip.trim()}` : "",
+        timing ? `Timeline: ${timing}` : "",
+        needs.trim() ? `Ideal coach: ${needs.trim()}` : "",
+      ].filter(Boolean);
+
+      const response = await fetch(`${BASE}api/luxury/requests/registry`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim() || "MatchRV Luxury Shopper",
+          email: email.trim(),
+          make: preferredBrand,
+          model: preferredModel.trim().slice(0, 100),
+          budget: selectedBudget?.value ?? 10_000_000,
+          notes: notesParts.join(" | ").slice(0, 1000),
+          consent: true,
+          mrv_hp: "",
+          utm_source: utm?.get("utm_source") ?? "",
+          utm_medium: utm?.get("utm_medium") ?? "",
+          utm_campaign: utm?.get("utm_campaign") ?? "",
+        }),
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        id?: string;
+        withdrawalCode?: string;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(body.error || "Unable to save your request.");
+      setReceipt({ id: body.id, withdrawalCode: body.withdrawalCode });
+      setState("done");
+      trackLuxuryConversion("find_my_coach", {
+        make: preferredBrand,
+        budgetUsd: selectedBudget?.value ?? null,
+        dedupeKey: body.id ?? "find_my_coach",
+        surface: "luxury_home",
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "We couldn't confirm your request. Please try again.");
+      setState("error");
+    }
+  };
+
   return (
-    <section id="wanted" className="scroll-mt-8 bg-[#1B1A17] text-[#F8F5ED] px-5 lg:px-10 py-14 sm:py-20">
-      <div className="max-w-7xl mx-auto grid md:grid-cols-[.85fr_1.15fr] gap-10 lg:gap-20">
+    <section
+      id="find-my-coach"
+      className="scroll-mt-24 bg-[#1B1A17] text-[#F8F5ED] px-5 lg:px-10 py-14 sm:py-20"
+    >
+      <div id="wanted" className="scroll-mt-24 max-w-7xl mx-auto grid md:grid-cols-[.85fr_1.15fr] gap-10 lg:gap-20">
         <div>
-          <p className="text-xs uppercase tracking-[.22em] text-[#D9BD86] font-semibold mb-4">Personal coach search</p>
-          <h2 className="font-serif text-4xl sm:text-5xl tracking-tight">Let us help you find the right coach.</h2>
-          <p className="text-[#D4DDD8] leading-relaxed mt-6">
-            Tell us what you want, what you would like to spend and where you plan to shop. MatchRV can help identify relevant options. No obligation to buy.
+          <p className="text-xs uppercase tracking-[.22em] text-[#D9BD86] font-semibold mb-4">
+            Find my coach · Search + Registry
           </p>
-          <p className="text-sm text-[#BDB6A8] mt-4">Your request goes to MatchRV, not automatically to a dealer.</p>
+          <h2 className="font-serif text-4xl sm:text-5xl tracking-tight">
+            Start with 3 details. We handle the legwork.
+          </h2>
+          <p className="text-[#D4DDD8] leading-relaxed mt-5">
+            Share your preferred brand, budget, and email. We review live verified inventory, check upcoming builds, and reply within 1 business day — never forwarding your contact info to dealers automatically.
+          </p>
+          <ul className="mt-6 space-y-2.5 text-sm text-[#CFC9BC]">
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 size={16} className="text-[#D9BD86] shrink-0 mt-0.5" />
+              <span>Optional private Registry alerts (90-day expiry, withdraw anytime)</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 size={16} className="text-[#D9BD86] shrink-0 mt-0.5" />
+              <span>Direct response from {LUXURY_TRUST_CONTACT.advisorName}, Founder</span>
+            </li>
+          </ul>
         </div>
+
         {state === "done" ? (
-          <div role="status" className="rounded-lg border border-[#D9BD86]/50 p-8 self-start">
-            <CheckCircle2 className="text-[#D9BD86] mb-4" />
-            <h3 className="font-serif text-2xl">Your search request is received.</h3>
-            <p className="mt-3 text-[#D4DDD8]">MatchRV has your details for follow-up. No dealer has been contacted.</p>
-            <a href="#luxury-explorer" className="inline-flex mt-5 font-semibold text-[#D9BD86]">
+          <div role="status" className="rounded-lg border border-[#D9BD86]/50 bg-[#141413] p-7 sm:p-8 self-start" data-ph-no-capture>
+            <CheckCircle2 className="text-[#D9BD86] mb-3" size={26} />
+            <h3 className="font-serif text-3xl text-[#F8F5ED]">Your coach search is underway.</h3>
+            <p className="mt-2 text-sm text-[#D4DDD8]">Here is what happens next:</p>
+            <ol className="mt-3 space-y-2 text-sm text-[#CFC9BC] list-decimal list-inside">
+              <li>MatchRV screens current verified inventory and specialist feeds against your budget.</li>
+              <li>{LUXURY_TRUST_CONTACT.advisorName} emails matching options within 1 business day.</li>
+              <li>No dealer receives your name or email unless you approve an introduction.</li>
+            </ol>
+            {receipt?.id && (
+              <p className="mt-4 text-xs text-[#E7D6B5] break-all">
+                Reference: <span className="font-mono">{receipt.id}</span>
+              </p>
+            )}
+            {receipt?.withdrawalCode && (
+              <div className="mt-3 rounded border border-white/10 bg-[#0D0D0C] p-3 text-xs text-[#BDB6A8]" data-ph-no-capture>
+                <p className="font-semibold text-[#E6E1D6]">Private Registry withdrawal code</p>
+                <p className="font-mono break-all mt-1">{receipt.withdrawalCode}</p>
+                <p className="mt-1">
+                  Save this code to withdraw alerts anytime on{" "}
+                  <a className="underline text-[#D9BD86]" href={luxuryServiceLink("/luxury-registry")}>
+                    Manage Registry alerts
+                  </a>
+                  . Enrollment expires in 90 days.
+                </p>
+              </div>
+            )}
+            <a href="#luxury-explorer" className="inline-flex items-center gap-2 mt-6 font-semibold text-[#D9BD86]">
               Continue browsing <ArrowRight size={17} />
             </a>
           </div>
         ) : (
           <form
-            className="grid sm:grid-cols-2 gap-4"
+            noValidate
+            data-testid="find-my-coach-form"
             data-ph-no-capture
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (state === "sending") return;
-              const data = new FormData(e.currentTarget);
-              setState("sending");
-              try {
-                const response = await fetch(`${BASE}api/contact`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    name: data.get("name"),
-                    email: data.get("email"),
-                    subject: "Luxury coach search — MatchRV",
-                    mrv_hp: data.get("mrv_hp"),
-                    message: `Buyer consented to email follow-up about a luxury coach search. Source: ${isNewmar ? "newmar.matchrv.com" : "MatchRV Luxury"}. Preferred brand: ${isNewmar ? "Newmar" : data.get("brand")}. Preferred model or build: ${data.get("model") || "Not specified"}. Budget: ${data.get("budget")}. ZIP: ${data.get("zip") || "Not provided"}. Timing: ${data.get("timing")}. Details: ${data.get("needs")}`,
-                  }),
-                });
-                if (!response.ok || !(await response.json()).ok) throw new Error("request");
-                setState("done");
-              } catch {
-                setState("error");
-              }
-            }}
+            onSubmit={(e) => void handleSubmit(e)}
+            className="grid sm:grid-cols-2 gap-4 rounded-lg border border-white/10 bg-[#141413] p-6 sm:p-7"
           >
             <input name="mrv_hp" hidden tabIndex={-1} autoComplete="off" />
             {!isNewmar && (
-              <label className="text-sm font-semibold">
-                Preferred brand
-                <select name="brand" className={DARK_INPUT} value={preferredBrand} onChange={(e) => setPreferredBrand(e.target.value as RequestBrand)}>
-                  <option>Any brand</option>
-                  {[...CORE_BRANDS, ...SPECIALTY.map((item) => item.make), ...CONVERTERS.map((item) => item.make), "Country Coach", "Blue Bird Wanderlodge", "Monaco", "Beaver"].map((make) => (
-                    <option key={make}>{make}</option>
+              <div>
+                <label htmlFor="fmc-brand" className="block text-sm font-semibold text-[#F8F5ED]">
+                  Preferred brand or converter
+                </label>
+                <select
+                  id="fmc-brand"
+                  name="brand"
+                  className={DARK_INPUT}
+                  value={preferredBrand}
+                  onChange={(e) => setPreferredBrand(e.target.value as RequestBrand)}
+                >
+                  <option value="Any qualifying luxury brand">Any qualifying luxury brand</option>
+                  {[
+                    ...CORE_BRANDS,
+                    "Newell",
+                    "Entegra Coach",
+                    "American Coach",
+                    ...CONVERTERS.map((c) => c.make),
+                    "Country Coach",
+                    "Blue Bird Wanderlodge",
+                    "Monaco",
+                    "Beaver",
+                    "Other Prevost conversion",
+                  ].map((make) => (
+                    <option key={make} value={make}>
+                      {make === "Newell" ? "Newell Coach" : make}
+                    </option>
                   ))}
                 </select>
-              </label>
+              </div>
             )}
-            <label className="text-sm font-semibold">
-              Model or build (optional)
-              <input name="model" maxLength={120} value={preferredModel} onChange={(e) => setPreferredModel(e.target.value)} placeholder="Series, build number or layout" className={DARK_INPUT} />
-            </label>
-            <label className="text-sm font-semibold">
-              Budget
-              <select name="budget" required className={DARK_INPUT}>
+
+            <div>
+              <label htmlFor="fmc-budget" className="block text-sm font-semibold text-[#F8F5ED]">
+                Budget <span className="text-[#D9BD86]">*</span>
+              </label>
+              <select
+                id="fmc-budget"
+                name="budget"
+                value={budgetLabel}
+                onChange={(e) => setBudgetLabel(e.target.value)}
+                onBlur={() => setTouched((t) => ({ ...t, budget: true }))}
+                aria-invalid={showBudgetErr ? "true" : undefined}
+                aria-describedby={showBudgetErr ? "fmc-budget-err" : undefined}
+                className={DARK_INPUT}
+              >
                 <option value="">Select budget</option>
-                {["$150,000–$250,000", "$250,000–$400,000", "$400,000–$600,000", "$600,000–$1 million", "$1–2 million", "$2–3 million", "$3 million+", "Still deciding"].map((value) => (
-                  <option key={value}>{value}</option>
+                {FIND_BUDGETS.map((b) => (
+                  <option key={b.label} value={b.label}>
+                    {b.label}
+                  </option>
                 ))}
               </select>
-            </label>
-            <label className="text-sm font-semibold">
-              ZIP code (optional)
-              <input name="zip" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} autoComplete="postal-code" className={DARK_INPUT} />
-            </label>
-            <label className="text-sm font-semibold">
-              Buying timeline
-              <select name="timing" className={DARK_INPUT}>
-                {["Actively shopping", "Within 30 days", "1–3 months", "3–6 months", "Just researching"].map((timing) => (
-                  <option key={timing}>{timing}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-semibold">
-              Name
-              <input name="name" required autoComplete="name" maxLength={120} className={DARK_INPUT} />
-            </label>
-            <label className="text-sm font-semibold">
-              Email
-              <input name="email" type="email" required autoComplete="email" maxLength={180} className={DARK_INPUT} />
-            </label>
-            <label className="text-sm font-semibold sm:col-span-2">
-              Your ideal coach
-              <textarea name="needs" required maxLength={1500} rows={3} placeholder="Year range, preferred platform, slide count, features, new or used…" className={DARK_INPUT} />
-            </label>
-            <label className="sm:col-span-2 flex items-start gap-2 text-sm text-[#D4DDD8]">
-              <input type="checkbox" required className="mt-1" />{" "}
-              <span>
-                MatchRV may email me about this coach search.{" "}
-                <a className="underline" href="https://matchrv.com/privacy">
-                  Privacy policy
-                </a>
-                .
-              </span>
-            </label>
-            <button disabled={state === "sending"} className={`sm:col-span-2 font-semibold p-3.5 rounded-md disabled:opacity-50 ${GOLD}`}>
-              {state === "sending" ? "Sending…" : "Request my personal search"}
+              {showBudgetErr && (
+                <p id="fmc-budget-err" role="alert" className="mt-1 text-xs text-[#F7D1C6]">
+                  {budgetErr}
+                </p>
+              )}
+            </div>
+
+            <div className={isNewmar ? "sm:col-span-1" : "sm:col-span-2"}>
+              <label htmlFor="fmc-email" className="block text-sm font-semibold text-[#F8F5ED]">
+                Email <span className="text-[#D9BD86]">*</span>
+              </label>
+              <input
+                id="fmc-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={180}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                aria-invalid={showEmailErr ? "true" : undefined}
+                aria-describedby={showEmailErr ? "fmc-email-err" : undefined}
+                placeholder="you@domain.com"
+                className={DARK_INPUT}
+              />
+              {showEmailErr && (
+                <p id="fmc-email-err" role="alert" className="mt-1 text-xs text-[#F7D1C6]">
+                  {emailErr}
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <button
+                type="button"
+                data-testid="find-my-coach-step2-toggle"
+                onClick={() => setShowStep2((v) => !v)}
+                className="text-xs font-semibold text-[#D9BD86] hover:text-[#E8D1A5] underline underline-offset-4"
+              >
+                {showStep2
+                  ? "− Hide optional coach details"
+                  : "+ Add optional coach details (model, slides, timeline, notes)"}
+              </button>
+            </div>
+
+            {showStep2 && (
+              <>
+                <div>
+                  <label htmlFor="fmc-name" className="block text-sm font-semibold text-[#F8F5ED]">
+                    Name <span className="text-xs font-normal text-[#9C9587]">(optional)</span>
+                  </label>
+                  <input
+                    id="fmc-name"
+                    name="name"
+                    autoComplete="name"
+                    maxLength={100}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={DARK_INPUT}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="fmc-model" className="block text-sm font-semibold text-[#F8F5ED]">
+                    Model or build <span className="text-xs font-normal text-[#9C9587]">(optional)</span>
+                  </label>
+                  <input
+                    id="fmc-model"
+                    name="model"
+                    maxLength={100}
+                    value={preferredModel}
+                    onChange={(e) => setPreferredModel(e.target.value)}
+                    placeholder="King Aire, LC039, H3-45…"
+                    className={DARK_INPUT}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="fmc-zip" className="block text-sm font-semibold text-[#F8F5ED]">
+                    ZIP code <span className="text-xs font-normal text-[#9C9587]">(optional)</span>
+                  </label>
+                  <input
+                    id="fmc-zip"
+                    name="zip"
+                    inputMode="numeric"
+                    maxLength={5}
+                    value={zip}
+                    onChange={(e) => setZip(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))}
+                    autoComplete="postal-code"
+                    className={DARK_INPUT}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="fmc-timing" className="block text-sm font-semibold text-[#F8F5ED]">
+                    Buying timeline <span className="text-xs font-normal text-[#9C9587]">(optional)</span>
+                  </label>
+                  <select
+                    id="fmc-timing"
+                    name="timing"
+                    value={timing}
+                    onChange={(e) => setTiming(e.target.value)}
+                    className={DARK_INPUT}
+                  >
+                    {["Actively shopping", "Within 30 days", "1–3 months", "3–6 months", "Just researching"].map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="fmc-needs" className="block text-sm font-semibold text-[#F8F5ED]">
+                    Your ideal coach <span className="text-xs font-normal text-[#9C9587]">(optional)</span>
+                  </label>
+                  <textarea
+                    id="fmc-needs"
+                    name="needs"
+                    maxLength={800}
+                    rows={3}
+                    value={needs}
+                    onChange={(e) => setNeeds(e.target.value)}
+                    placeholder="Year range, slide count, bath layout, lithium/solar, or new vs. pre-owned…"
+                    className={DARK_INPUT}
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-2.5 text-sm text-[#D4DDD8]">
+                <input
+                  type="checkbox"
+                  name="consent"
+                  checked={consent}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    setTouched((t) => ({ ...t, consent: true }));
+                  }}
+                  aria-invalid={showConsentErr ? "true" : undefined}
+                  aria-describedby={showConsentErr ? "fmc-consent-err" : undefined}
+                  className="mt-1"
+                />
+                <span>
+                  MatchRV may email me about matching coaches. Alerts remain subject to confirmation, expire in 90 days, and can be withdrawn anytime.{" "}
+                  <a className="underline text-[#E7D6B5]" href="https://matchrv.com/privacy">
+                    Privacy policy
+                  </a>
+                  .
+                </span>
+              </label>
+              {showConsentErr && (
+                <p id="fmc-consent-err" role="alert" className="mt-1 text-xs text-[#F7D1C6]">
+                  {consentErr}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={state === "sending"}
+              className={`sm:col-span-2 font-semibold p-3.5 rounded-md disabled:opacity-50 ${GOLD}`}
+            >
+              {state === "sending" ? "Sending…" : "Start my coach search"}
             </button>
+
             {state === "error" && (
-              <p role="alert" className="sm:col-span-2 text-[#F7D1C6]">
-                We couldn't confirm your request. Please try again.
+              <p role="alert" className="sm:col-span-2 text-sm text-[#F7D1C6]">
+                {errorMsg || "We couldn't confirm your request. Please try again."}
               </p>
             )}
           </form>

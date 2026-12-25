@@ -160,6 +160,8 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   const slides = intParam(["slides"], 1, 6);
   const converter = str("converter").slice(0, 60) || undefined;
   const chassis = str("chassis").slice(0, 40) || undefined;
+  const priceDisclosed =
+    isLuxuryReq && (str("price_disclosed") === "1" || str("price_disclosed") === "true" || str("priceDisclosed") === "1");
   const rawZip = str("zip");
   const zip = /^\d{5}$/.test(rawZip) ? rawZip : undefined;
   const rawPlace = str("place");
@@ -209,6 +211,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
       yearMax,
       motorhomesOnly: motorhomesOnly || undefined,
       luxuryOnly: isLuxuryReq || undefined,
+      priceDisclosed: priceDisclosed || undefined,
       slides: isLuxuryReq ? slides : undefined,
       converter: isLuxuryReq ? converter : undefined,
       chassis: isLuxuryReq ? chassis : undefined,

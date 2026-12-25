@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { publicListingId } from "@workspace/agent-core";
 import {
@@ -17,12 +17,16 @@ import {
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
 import { LuxuryPriceRequestModal } from "@/components/luxury-chrome";
+import {
+  LuxuryBudgetSelect,
+  LuxuryFilterFields,
+  LuxuryPriceDisclosedToggle,
+  useShopUrlSearch,
+} from "@/components/luxury-filter-fields";
 import { trackLuxuryEvent } from "@/lib/luxury-analytics";
 import {
-  LUXURY_CONDITION_OPTIONS,
   LUXURY_SLIDE_OPTIONS,
   LUXURY_SORT_OPTIONS,
-  formatLuxuryBrandLabel,
 } from "@/lib/luxury-catalog-options";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
 import { saveSearchNow, stashPendingSearch } from "@/lib/pending-search";
@@ -59,6 +63,7 @@ import {
   loadShopScroll,
   loadSwipeCursor,
   parseShopSearch,
+  preserveAttributionParams,
   saveShopScroll,
   saveSwipeCursor,
   serializeShopSearch,
@@ -93,6 +98,8 @@ export interface ShopExplorerProps {
   brandScopeLabel?: string;
   seriesOptions?: readonly string[];
   hideTypeFilter?: boolean;
+  /** Share exact LuxuryHeroFinder labels & option sets (without altering tiffin/matchrv labels). */
+  useLuxuryLabels?: boolean;
   /** Enforce strict Luxury eligibility mode, $10M ceiling, POR display, and broken-photo reporting. */
   luxuryMode?: boolean;
   /** Show slide-count selector (double, triple, quad). */
@@ -148,29 +155,6 @@ function buildRestoredDeck(
   };
 }
 
-const URL_EVENTS = ["popstate", "pushState", "replaceState", "hashchange"] as const;
-
-function subscribeToSearch(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  for (const evt of URL_EVENTS) window.addEventListener(evt, callback);
-  return () => {
-    for (const evt of URL_EVENTS) window.removeEventListener(evt, callback);
-  };
-}
-
-function getClientSearch(): string {
-  return typeof window === "undefined" ? "" : window.location.search;
-}
-
-function getServerSearch(): string {
-  return "";
-}
-
-/** SSR-safe URL search string hook (wouter's useSearch touches `location` without ssrSearch). */
-function useSafeSearch(): string {
-  return useSyncExternalStore(subscribeToSearch, getClientSearch, getServerSearch);
-}
-
 export function ShopExplorer({
   basePath,
   defaultView,
@@ -182,11 +166,13 @@ export function ShopExplorer({
   brandScopeLabel = "Both brands",
   seriesOptions,
   hideTypeFilter = false,
+  useLuxuryLabels = false,
   luxuryMode = false,
   slideFilter = false,
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
-  const search = useSafeSearch();
+  const search = useShopUrlSearch();
+  const sharedLuxuryLabels = luxuryMode || useLuxuryLabels;
   const { isAuthenticated, login } = useAppAuth();
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [saveNote, setSaveNote] = useState<string | null>(null);
@@ -319,10 +305,10 @@ export function ShopExplorer({
           clearShopScroll(basePath);
         }
       }
-      const qs = serializeShopSearch(next, defaultView);
+      const qs = preserveAttributionParams(serializeShopSearch(next, defaultView), search);
       setLocation(`${basePath}${qs}`, { replace: true });
     },
-    [basePath, defaultView, filters.page, filters.view, setLocation, sig],
+    [basePath, defaultView, filters.page, filters.view, search, setLocation, sig],
   );
 
   // Continuously record personal scroll position in sessionStorage (never shared cache)
@@ -690,93 +676,117 @@ export function ShopExplorer({
           aria-label="Filter live inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {brandChoices && (
-              <div>
-                <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
-                <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
-                  <option value={lockedMake ?? ""}>{brandScopeLabel}</option>
-                  {brandChoices.map(name => <option key={name} value={name}>{formatLuxuryBrandLabel(name)}</option>)}
-                </select>
-              </div>
-            )}
-            {slideFilter && (
-              <div>
-                <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
-                <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
-                  {LUXURY_SLIDE_OPTIONS.map((opt) => (
-                    <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {hideTypeFilter ? (
-              <div>
-                <label htmlFor={`${sectionId}-series`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Series
-                </label>
-                <select
-                  id={`${sectionId}-series`}
-                  data-testid="filter-series"
-                  value={filters.series}
-                  onChange={(e) => updateFilterPatch({ series: e.target.value })}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                >
-                  <option value="">All series</option>
-                  {(seriesOptions ?? []).map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {sharedLuxuryLabels ? (
+              <LuxuryFilterFields
+                variant="catalog"
+                idPrefix={sectionId}
+                testIdPrefix="filter"
+                showBrand={Boolean(brandChoices)}
+                make={filters.make}
+                onMakeChange={(value) => updateFilterPatch({ make: value, series: "" })}
+                brandChoices={brandChoices}
+                brandDefaultValue={lockedMake ?? ""}
+                brandDefaultLabel={brandScopeLabel}
+                slidesSlot={
+                  slideFilter ? (
+                    <div>
+                      <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
+                      <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                        {LUXURY_SLIDE_OPTIONS.map((opt) => (
+                          <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : undefined
+                }
+                showSeries={hideTypeFilter}
+                series={filters.series}
+                onSeriesChange={(value) => updateFilterPatch({ series: value })}
+                seriesOptions={seriesOptions ?? []}
+                condition={filters.condition}
+                onConditionChange={(value) => updateFilterPatch({ condition: value })}
+              />
             ) : (
-            <div>
-              <label htmlFor={`${sectionId}-type`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                RV type
-              </label>
-              <select
-                id={`${sectionId}-type`}
-                data-testid="filter-type"
-                value={filters.rvType}
-                onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-              >
-                <option value="">All RV types</option>
-                {RV_TYPE_OPTIONS.map(([val, label]) => (
-                  <option key={val} value={val}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            )}
-
-            <div>
-              <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                Condition
-              </label>
-              <select
-                id={`${sectionId}-condition`}
-                data-testid="filter-condition"
-                value={filters.condition}
-                onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-              >
-                {luxuryMode || basePath === "/" ? (
-                  LUXURY_CONDITION_OPTIONS.map((opt) => (
-                    <option key={opt.value || "all"} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))
+              <>
+                {brandChoices && (
+                  <div>
+                    <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
+                    <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                      <option value={lockedMake ?? ""}>{brandScopeLabel}</option>
+                      {brandChoices.map(name => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                  </div>
+                )}
+                {slideFilter && (
+                  <div>
+                    <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
+                    <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                      {LUXURY_SLIDE_OPTIONS.map((opt) => (
+                        <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {hideTypeFilter ? (
+                  <div>
+                    <label htmlFor={`${sectionId}-series`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                      Series
+                    </label>
+                    <select
+                      id={`${sectionId}-series`}
+                      data-testid="filter-series"
+                      value={filters.series}
+                      onChange={(e) => updateFilterPatch({ series: e.target.value })}
+                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    >
+                      <option value="">All series</option>
+                      {(seriesOptions ?? []).map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
-                  <>
+                <div>
+                  <label htmlFor={`${sectionId}-type`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                    RV type
+                  </label>
+                  <select
+                    id={`${sectionId}-type`}
+                    data-testid="filter-type"
+                    value={filters.rvType}
+                    onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
+                    className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                  >
+                    <option value="">All RV types</option>
+                    {RV_TYPE_OPTIONS.map(([val, label]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                )}
+
+                <div>
+                  <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                    Condition
+                  </label>
+                  <select
+                    id={`${sectionId}-condition`}
+                    data-testid="filter-condition"
+                    value={filters.condition}
+                    onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
+                    className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                  >
                     <option value="">New &amp; Used</option>
                     <option value="new">New only</option>
                     <option value="used">Used only</option>
-                  </>
-                )}
-              </select>
-            </div>
+                  </select>
+                </div>
+              </>
+            )}
 
             <div>
               <label htmlFor={`${sectionId}-sort`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
@@ -855,19 +865,12 @@ export function ShopExplorer({
               </button>
 
               {luxuryMode && (
-                <button
-                  type="button"
-                  data-testid="filter-price-disclosed"
-                  aria-pressed={filters.priceDisclosed}
-                  onClick={() => updateFilterPatch({ priceDisclosed: !filters.priceDisclosed })}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                    filters.priceDisclosed
-                      ? "border-[#D9BD86] bg-[#D9BD86] text-[#141413]"
-                      : "border-white/15 bg-[#040B12] text-[#EAF2F5] hover:border-[#D9BD86]/60"
-                  }`}
-                >
-                  Price disclosed only
-                </button>
+                <LuxuryPriceDisclosedToggle
+                  variant="pill"
+                  testId="filter-price-disclosed"
+                  checked={filters.priceDisclosed}
+                  onToggle={(next) => updateFilterPatch({ priceDisclosed: next })}
+                />
               )}
 
               {filters.chassis && (
@@ -912,6 +915,16 @@ export function ShopExplorer({
 
           {filtersExpanded && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-white/10">
+              {luxuryMode && (
+                <LuxuryBudgetSelect
+                  id={`${sectionId}-budget`}
+                  testId="filter-budget"
+                  variant="catalog"
+                  compact
+                  value={filters.priceMaxUsd != null ? String(filters.priceMaxUsd) : ""}
+                  onChange={(val) => updateFilterPatch({ priceMaxUsd: val ? Number(val) : null })}
+                />
+              )}
               <div>
                 <label htmlFor={`${sectionId}-price-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Min price ($)
@@ -922,7 +935,7 @@ export function ShopExplorer({
                   inputMode="numeric"
                   value={priceMinDraft}
                   onChange={(e) => setPriceMinDraft(e.target.value)}
-                  placeholder="15000"
+                  placeholder={luxuryMode ? "250000" : "15000"}
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
@@ -936,7 +949,7 @@ export function ShopExplorer({
                   inputMode="numeric"
                   value={priceMaxDraft}
                   onChange={(e) => setPriceMaxDraft(e.target.value)}
-                  placeholder="60000"
+                  placeholder={luxuryMode ? "1500000" : "60000"}
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>

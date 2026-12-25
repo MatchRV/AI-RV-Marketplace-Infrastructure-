@@ -839,6 +839,7 @@ export function Luxury() {
           brandScopeLabel="All verified luxury brands"
           seriesOptions={isNewmar ? NEWMAR_SERIES : LUXURY_SERIES}
           hideTypeFilter
+          useLuxuryLabels
           luxuryMode={!isNewmar}
           slideFilter={!isNewmar}
         />

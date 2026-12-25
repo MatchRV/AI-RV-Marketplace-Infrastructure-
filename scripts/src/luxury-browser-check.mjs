@@ -233,12 +233,41 @@ try {
   await waitVisible(page.getByRole("menuitem", { name: /Prevost Conversions/i }));
   await page.keyboard.press("Escape");
 
-  // Priority 4: Unified condition labels across hero finder and catalog filters
-  const heroCondText = await page.getByTestId("hero-filter-condition").innerText();
-  const catCondText = await page.getByTestId("filter-condition").innerText();
-  assert.match(heroCondText, /New & pre-owned/i);
-  assert.match(catCondText, /New & pre-owned/i);
-  assert.doesNotMatch(catCondText, /New & Used/i);
+  // Priority 4: Shared LuxuryFilterFields labels, identical option lists, bidirectional URL sync & UTM preservation
+  const readOptions = (loc) => loc.locator("option").evaluateAll((els) => els.map((e) => [e.value, e.textContent?.trim()]));
+  const heroCondOpts = await readOptions(page.getByTestId("hero-filter-condition"));
+  const catCondOpts = await readOptions(page.getByTestId("filter-condition"));
+  assert.deepEqual(catCondOpts, heroCondOpts, "Hero and catalog condition options must be identical");
+  assert.deepEqual(heroCondOpts.map(([, label]) => label), ["New & pre-owned", "New", "Pre-owned"]);
+  assert.doesNotMatch(JSON.stringify(catCondOpts), /New & Used/i);
+
+  const heroBrandOpts = await readOptions(page.getByTestId("hero-filter-brand"));
+  const catBrandOpts = await readOptions(page.getByTestId("filter-brand"));
+  assert.deepEqual(catBrandOpts, heroBrandOpts, "Hero and catalog brand options must be identical");
+  assert.equal(await page.getByLabel("Brand or converter", { exact: true }).count(), 2, "Both hero and catalog must use 'Brand or converter' label");
+
+  // Hero -> URL -> Catalog sync (preserving UTM campaign)
+  await page.getByTestId("hero-filter-brand").selectOption("Newmar");
+  await page.getByTestId("hero-filter-condition").selectOption("new");
+  await page.getByTestId("luxury-hero-finder").getByRole("button", { name: /View coaches/i }).click();
+  await page.waitForFunction(() => window.location.search.includes("make=Newmar") && window.location.search.includes("condition=new"));
+  assert.match(new URL(page.url()).search, /utm_campaign=luxury_andrew_steele/, "Hero submit must preserve UTM params");
+  assert.equal(await page.getByTestId("filter-brand").inputValue(), "Newmar");
+  assert.equal(await page.getByTestId("filter-condition").inputValue(), "new");
+
+  // Reset hero filter back to all (preserving UTM) before broken-photo verification
+  await page.getByTestId("hero-filter-brand").selectOption("");
+  await page.getByTestId("hero-filter-condition").selectOption("");
+  await page.getByTestId("luxury-hero-finder").getByRole("button", { name: /View coaches/i }).click();
+  await page.waitForFunction(() => !window.location.search.includes("make=Newmar"));
+  assert.match(new URL(page.url()).search, /utm_campaign=luxury_andrew_steele/, "Resetting filters must preserve UTM params");
+
+  // Verify budget dropdown parity inside expanded catalog filters
+  await page.getByTestId("toggle-more-filters").click();
+  const heroBudgetOpts = await readOptions(page.getByTestId("hero-filter-budget"));
+  const catBudgetOpts = await readOptions(page.getByTestId("filter-budget"));
+  assert.deepEqual(catBudgetOpts, heroBudgetOpts, "Hero and catalog budget options must be identical");
+  await page.getByTestId("toggle-more-filters").click();
 
   // Verify broken-first-photo falls back and all-broken card disappears cleanly once scrolled into view (loading="lazy").
   await page.locator("#luxury-explorer").scrollIntoViewIfNeeded();
@@ -269,6 +298,9 @@ try {
   await page.getByTestId("filter-price-disclosed").click();
   await page.waitForFunction(() => !document.querySelector('[data-unit-id="card-por"]'), { timeout: 10000 });
   assert(catalogRequests.some((qs) => qs.includes("price_disclosed=1") && qs.includes("sort=priced_first")));
+  // Catalog -> URL -> Hero sync + UTM preservation
+  assert.match(new URL(page.url()).search, /utm_campaign=luxury_andrew_steele/, "Catalog filters must preserve UTM params");
+  assert.equal(await page.getByTestId("hero-filter-price-disclosed").isChecked(), true, "Hero price-disclosed toggle must sync from catalog");
 
   // Priority 6: Trust signals ("What 'verified' means", Jonathan Kitchel, phone/SMS)
   await waitVisible(page.getByRole("heading", { name: /What “verified” means|What "verified" means/i }));

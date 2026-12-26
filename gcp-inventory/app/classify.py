@@ -38,6 +38,7 @@ def pstock(x):
 INDEX_PATH = re.compile(
     r'(?i)^(?:/|/index(?:\.html?)?|/home/?|/search(?:/|$)|/rv-search(?:/|$)|/inventory/?$|'
     r'/rvs/?$|/new-rvs/?$|/used-rvs/?$|/all-rvs/?$|/showroom/?$|'
+    r'/(?:new-|used-)?rvs-for-sale/?$|/rv-inventory/?$|/all-inventory/?$|'
     r'/brands?(?:/|$)|/makes?(?:/|$)|/manufacturers?(?:/|$)|'
     r'/(?:new|used)-(?:rv|inventory)s?/?)$'
 )

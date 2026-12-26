@@ -69,29 +69,48 @@ describe("unique unit and hub meta", () => {
 
 describe("thin hubs", () => {
   it("noindexes hubs below the named threshold and keeps deeper hubs indexed", () => {
-    expect(MIN_INDEXABLE_HUB_UNITS).toBe(8);
+    expect(MIN_INDEXABLE_HUB_UNITS).toBe(12);
     const stats = hubIndexStats();
     expect(stats.indexed + stats.noindexed).toBe(stats.total);
     expect(stats.total).toBe(listHubUrls().length);
     expect(stats.indexed).toBe(listIndexableHubUrls().length);
 
+    const listingCount = (html: string) =>
+      Number((html.match(/<div class="stat"><b>([0-9,]+)<\/b>listings/) || [])[1]?.replace(/,/g, "") || 0);
+
     const thin = listHubUrls()
       .map((u) => new URL(u).pathname)
       .find((p) => {
         const html = renderHubPage(p);
-        return html?.includes('content="noindex,follow"');
+        if (!html) return false;
+        const n = listingCount(html);
+        return n > 0 && n < MIN_INDEXABLE_HUB_UNITS;
       });
     expect(thin).toBeTruthy();
     const thinHtml = renderHubPage(thin!)!;
+    expect(listingCount(thinHtml)).toBeLessThan(12);
     expect(thinHtml).toContain('<meta name="robots" content="noindex,follow">');
+
+    const mid = listHubUrls()
+      .map((u) => new URL(u).pathname)
+      .find((p) => {
+        const html = renderHubPage(p);
+        if (!html) return false;
+        const n = listingCount(html);
+        return n >= 8 && n < 12;
+      });
+    expect(mid).toBeTruthy();
+    expect(renderHubPage(mid!)!).toContain('<meta name="robots" content="noindex,follow">');
 
     const deep = "/rvs/washington/travel-trailers";
     const deepHtml = renderHubPage(deep)!;
+    expect(listingCount(deepHtml)).toBeGreaterThanOrEqual(12);
     expect(deepHtml).not.toContain("noindex,follow");
 
     const sitemap = renderHubSitemap();
     expect(sitemap).toContain("https://matchrv.com/rvs/washington/travel-trailers");
     expect(sitemap).not.toContain(`https://matchrv.com${thin}`);
+    expect(sitemap).not.toContain(`https://matchrv.com${mid}`);
     console.log(`[hubs] indexed=${stats.indexed} noindexed=${stats.noindexed} total=${stats.total} threshold=${MIN_INDEXABLE_HUB_UNITS}`);
   });
 });

@@ -28,7 +28,7 @@ import {
 const SITE = "https://matchrv.com";
 export const MIN_HUB_UNITS = 1;
 /** Hubs with fewer live units than this are noindex,follow and omitted from the sitemap. */
-export const MIN_INDEXABLE_HUB_UNITS = 8;
+export const MIN_INDEXABLE_HUB_UNITS = 12;
 /** Units listed on one hub page. */
 export const HUB_PAGE_UNITS = 60;
 export const PRICE_CAPS = [15_000, 20_000, 25_000, 30_000, 40_000, 50_000, 75_000, 100_000] as const;

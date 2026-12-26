@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ExternalLink, MapPin, Scale, ShieldCheck } from "lucide-react";
+import { publicListingId } from "@workspace/agent-core";
+import { ArrowRight, ChevronDown, ExternalLink, MapPin, Scale, ShieldCheck } from "lucide-react";
 import { SEO } from "@/components/seo";
 import {
   LuxuryAdvisorContactStrip,
@@ -136,7 +137,7 @@ export function LuxuryLoki() {
               model: card.model,
               vehicleModelDate: String(card.year),
               image: card.photo,
-              url: `https://luxury.matchrv.com/listing/${encodeURI(card.id)}`,
+              url: `https://luxury.matchrv.com/listing/${encodeURI(publicListingId(card.id))}`,
             },
           })),
         }
@@ -168,7 +169,22 @@ export function LuxuryLoki() {
           <p className="mt-5 text-lg text-[#CFC9BC] leading-relaxed">
             Bespoke Prevost H3-45 VIP motorcoaches engineered with lithium energy systems, solar arrays, and custom residential interiors. Only builds explicitly verified as available for purchase appear below.
           </p>
-          <p className="mt-3 text-xs text-[#CFC9BC]/80 flex items-center gap-2">
+          <div className="mt-7 flex flex-wrap gap-4 items-center">
+            <a
+              href={luxuryServiceLink("/#find-my-coach")}
+              onClick={() => trackLuxuryEvent("luxury_cta_click", { placement: "campaign_loki" })}
+              className="inline-flex items-center gap-2 rounded-md bg-[#D9BD86] text-[#0D0D0C] hover:bg-[#E8D1A5] px-6 py-3.5 text-sm font-semibold"
+            >
+              Start my coach search <ArrowRight size={16} />
+            </a>
+            <a
+              href={luxuryServiceLink("/luxury-guides/prevost-conversion-comparison")}
+              className="text-sm font-semibold text-[#D9BD86] hover:underline"
+            >
+              Read Prevost Conversion Comparison
+            </a>
+          </div>
+          <p className="mt-4 text-xs text-[#CFC9BC]/80 flex items-center gap-2">
             <ShieldCheck size={15} className="text-[#D9BD86] shrink-0" />
             <span>
               Independent marketplace — not affiliated with LOKI Coach or Prevost. LOKI Expedition trucks and Basecamp products are excluded from this motorcoach collection.
@@ -353,6 +369,19 @@ export function LuxuryLoki() {
             })}
           </ul>
         )}
+
+        <section aria-labelledby="loki-faq-heading" className="max-w-4xl space-y-2 pt-4">
+          <h2 id="loki-faq-heading" className="font-serif text-3xl mb-4">Frequently asked questions</h2>
+          {LOKI_FAQS.map((faq) => (
+            <details key={faq.question} className="border-b border-white/15 py-4 group">
+              <summary className="list-none cursor-pointer flex justify-between gap-4 items-center font-semibold text-[#F8F5ED]">
+                {faq.question}
+                <ChevronDown size={18} className="shrink-0 group-open:rotate-180 text-[#D9BD86]" />
+              </summary>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#BDB6A8]">{faq.answer}</p>
+            </details>
+          ))}
+        </section>
 
         <LuxuryAdvisorContactStrip surface="loki_collection" compact />
       </main>

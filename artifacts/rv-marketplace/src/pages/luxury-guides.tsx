@@ -264,11 +264,12 @@ const GUIDES: GuideDef[] = [
   },
 ];
 
-export function LuxuryGuides() {
+export function LuxuryGuides({ ssrPath }: { ssrPath?: string; params?: unknown } = {}) {
   const path =
-    typeof window === "undefined"
+    ssrPath ??
+    (typeof window === "undefined"
       ? "/luxury-guides"
-      : window.location.pathname.replace(/\/+$/, "");
+      : window.location.pathname.replace(/\/+$/, ""));
   const activeGuide = GUIDES.find((g) => g.path === path);
 
   if (!activeGuide) {

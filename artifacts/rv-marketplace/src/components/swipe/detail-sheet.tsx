@@ -124,7 +124,9 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
 
   const dealerName = detail?.dealer.name ?? "the dealer";
   const openForm = () => { setShowForm(true); window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
-  const lot = detail ? `${detail.dealer.city}, ${detail.dealer.state}` : null;
+  const lot = detail
+    ? [detail.dealer.city, detail.dealer.state].map((s) => (s ?? "").trim()).filter(Boolean).join(", ") || null
+    : null;
   const title = cardTitle(card);
   const luxuryPrice = luxuryMode ? formatLuxuryPriceMeta(card) : null;
   const showCalculator = !(luxuryMode && (card.priceOnRequest || card.priceUsd <= 0));
@@ -202,7 +204,7 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
             <form ref={formRef} className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-label="Check availability">
               <h3 className="text-base font-extrabold" style={{ color: NAVY }}>Check availability</h3>
               <p className="mt-1 mb-3 text-sm text-slate-600" data-testid="inquiry-recipient">
-                Your name, contact info and message go to <strong style={{ color: NAVY }}>{dealerName}</strong> ({lot}) through MatchRV, so they can reply about this RV. Nothing is sent until you tap Send.
+                Your name, contact info and message go to <strong style={{ color: NAVY }}>{dealerName}</strong>{lot ? ` (${lot})` : ""} through MatchRV, so they can reply about this RV. Nothing is sent until you tap Send.
               </p>
               <label className="block text-xs font-bold mb-1" style={{ color: NAVY }} htmlFor="inq-name">Name</label>
               <input id="inq-name" autoComplete="name" className={input} style={{ border: `1px solid ${LINE}` }} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

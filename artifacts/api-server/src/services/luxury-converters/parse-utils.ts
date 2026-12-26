@@ -61,6 +61,18 @@ export function extractSlideCount(text: string): 2 | 3 | 4 | null {
   return null;
 }
 
+/** Extract explicit motorcoach length in feet (30–45 ft) or explicit Prevost platform length code. */
+export function extractLengthFt(text: string): number | null {
+  const ftMatch = /\b(3[0-9]|4[0-5])(?:\.\d)?(?:\s*(?:ft\.?|feet|foot)(?!\w)|'(?!\w))/i.exec(text);
+  if (ftMatch) {
+    const n = Math.round(Number(ftMatch[1]));
+    if (Number.isInteger(n) && n >= 30 && n <= 45) return n;
+  }
+  if (/\b(?:h\s*3|x\s*3|xlii|xl)[\s-]*45\b/i.test(text)) return 45;
+  if (/\bxl[\s-]*40\b/i.test(text)) return 40;
+  return null;
+}
+
 export function extractMileage(text: string): number | null {
   const patterns = [
     /\bmileage\s*[:\-]?\s*([1-9]\d{0,2}(?:,\d{3})+|\d{3,6})\b/i,

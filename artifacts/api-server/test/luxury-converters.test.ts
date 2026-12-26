@@ -13,6 +13,7 @@ import { parseFeatherliteDetailHtml, parseFeatherliteIndexHtml } from "../src/se
 import { parseLibertyDetailHtml, parseLibertyIndexHtml } from "../src/services/luxury-converters/liberty-adapter";
 import { parseMillenniumDetailHtml, parseMillenniumIndexHtml } from "../src/services/luxury-converters/millennium-adapter";
 import { parseOlympiaDetailHtml, parseOlympiaIndexHtml } from "../src/services/luxury-converters/olympia-adapter";
+import { extractLengthFt } from "../src/services/luxury-converters/parse-utils";
 import {
   getConverterHealthReports,
   getVerifiedConverterUnits,
@@ -604,5 +605,114 @@ describe("Converter store hot-reload & Prevost summary/filters", () => {
     );
     expect(parsedFeather.exteriorImages).toHaveLength(0);
     expect(parsedFeather.quarantineReasons).toContain("no_usable_exterior_photo");
+  });
+
+  it("extracts explicit lengths, sanitizes legacy slug titles, and emits brand-matched conv: IDs", () => {
+    expect(extractLengthFt("2024 Foretravel Realm 42 ft quad slide")).toBe(42);
+    expect(extractLengthFt("1999 Prevost XL40 Liberty")).toBe(40);
+    expect(extractLengthFt("45' Marathon Coach")).toBe(45);
+    expect(extractLengthFt("2024 Luxury Coach no length stated")).toBeNull();
+
+    const emerald = converterCoachToCanonicalUnit({
+      sourceId: "olympia",
+      sourceName: "Olympia Luxury Coaches",
+      conversionBuilder: "Emerald Luxury Coaches",
+      buildNumber: "2024-PREVOST-H3-45-EMERA",
+      title: "2024-PREVOST-H3-45-EMERA",
+      condition: "used",
+      conversionYear: 2024,
+      chassisYear: null,
+      chassisPlatform: "Prevost H3-45",
+      slideouts: null,
+      priceUsd: null,
+      priceOnRequest: true,
+      mileage: null,
+      availability: "available",
+      locationCity: "Murfreesboro",
+      locationState: "TN",
+      dealerName: "Olympia Luxury Coaches",
+      dealerDomain: "olympialuxurycoaches.com",
+      originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/2024-prevost-h3-45-emerald-test",
+      exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em1.jpg"],
+      interiorImages: [],
+      floorplanImages: [],
+      allImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em1.jpg"],
+      vin: null,
+      features: [],
+      description: null,
+      lastVerifiedAt: NOW_ISO,
+      quarantineReasons: [],
+    });
+    expect(emerald.id).toMatch(/^conv:emerald:/);
+    expect(emerald.id).not.toContain("olympia");
+    expect(emerald.title).not.toContain("2024-PREVOST-H3-45-EMERA");
+    expect(emerald.title).toContain("Emerald Luxury Coaches");
+    expect(emerald.lengthFt.value).toBe(45);
+
+    const xl40 = converterCoachToCanonicalUnit({
+      sourceId: "olympia",
+      sourceName: "Olympia Luxury Coaches",
+      conversionBuilder: "Liberty Coach",
+      buildNumber: "400",
+      title: "1999 Liberty Coach Prevost XL40",
+      condition: "used",
+      conversionYear: 1999,
+      chassisYear: null,
+      chassisPlatform: "Prevost XL40",
+      slideouts: null,
+      priceUsd: 250_000,
+      priceOnRequest: false,
+      mileage: null,
+      availability: "available",
+      locationCity: "Murfreesboro",
+      locationState: "TN",
+      dealerName: "Olympia Luxury Coaches",
+      dealerDomain: "olympialuxurycoaches.com",
+      originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/1999-prevost-xl40-liberty-400",
+      exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/lib400.jpg"],
+      interiorImages: [],
+      floorplanImages: [],
+      allImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/lib400.jpg"],
+      vin: null,
+      features: [],
+      description: null,
+      lastVerifiedAt: NOW_ISO,
+      quarantineReasons: [],
+    });
+    expect(xl40.lengthFt.value).toBe(40);
+
+    const foretravel = converterCoachToCanonicalUnit({
+      sourceId: "olympia",
+      sourceName: "Olympia Luxury Coaches",
+      conversionBuilder: "Foretravel",
+      buildNumber: "LV9",
+      title: "2024 Foretravel Realm 42 ft",
+      condition: "used",
+      conversionYear: 2024,
+      chassisYear: null,
+      chassisPlatform: null,
+      model: "Realm",
+      lengthFt: 42,
+      slideouts: 4,
+      priceUsd: 1_250_000,
+      priceOnRequest: false,
+      mileage: null,
+      availability: "available",
+      locationCity: "Murfreesboro",
+      locationState: "TN",
+      dealerName: "Olympia Luxury Coaches",
+      dealerDomain: "olympialuxurycoaches.com",
+      originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/2024-foretravel-realm-lv9",
+      exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/ft42.jpg"],
+      interiorImages: [],
+      floorplanImages: [],
+      allImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/ft42.jpg"],
+      vin: null,
+      features: [],
+      description: null,
+      lastVerifiedAt: NOW_ISO,
+      quarantineReasons: [],
+    });
+    expect(foretravel.lengthFt.value).toBe(42);
   });
 });

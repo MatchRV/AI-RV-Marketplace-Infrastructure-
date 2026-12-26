@@ -7,7 +7,7 @@ import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, LUXURY_ORIGIN, NEWMAR_OR
 import type { SitemapSite } from "./sitemap-core-urls";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { isIndexableUnit } from "./unit-insights";
-import { listHubUrls } from "./inventory-hubs";
+import { listIndexableHubUrls } from "./inventory-hubs";
 
 const SITE = CONSUMER_ORIGIN;
 /** Sitemap protocol soft limit is 50k; stay under for safety. */
@@ -105,7 +105,7 @@ ${urls.join("\n")}
 /** State directory (/rvs) and state × type × price shopping hubs (see inventory-hubs.ts). */
 export function renderHubSitemap(): string {
   const lastmod = snapshotDay();
-  const hubUrls = listHubUrls();
+  const hubUrls = listIndexableHubUrls();
   const allUrls = hubUrls.length > 0 ? [`${SITE}/rvs`, ...hubUrls] : hubUrls;
   const urls = allUrls.map(
     (loc) => `  <url>

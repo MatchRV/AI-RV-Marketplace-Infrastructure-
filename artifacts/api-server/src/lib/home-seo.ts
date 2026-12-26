@@ -33,7 +33,7 @@ export function homeFaq(updated: string | null): FaqItem[] {
     },
     {
       q: "How current is the inventory?",
-      a: `The count at the top of this page is the number of listings that passed MatchRV's checks in the latest inventory update${updated ? `, built on ${updated}` : ""}. Each listing page also shows the date MatchRV last saw it on the dealer's site.`,
+      a: `The count at the top of this page is the number of units in the latest inventory snapshot${updated ? `, built on ${updated}` : ""}. Each listing page also shows the date MatchRV last saw it on the dealer's site.`,
     },
     {
       id: "verified-inquiry",
@@ -42,8 +42,8 @@ export function homeFaq(updated: string | null): FaqItem[] {
     },
     {
       q: "Do I need an account?",
-      a: "No. Searching, checking prices and contacting a dealer work without an account. Saving RVs and side-by-side compare need a free account. Accounts are not open yet; you can join the waitlist from the Contact page.",
-      link: { text: "Join the waitlist", href: "/contact" },
+      a: "No. Searching, checking prices and contacting a dealer work without an account. Saving RVs needs a free account. Sign in from the header.",
+      link: { text: "Sign in", href: "/sign-in" },
     },
     {
       q: "What happens to my contact details?",

@@ -40,8 +40,9 @@ describe("served llms.txt", () => {
     expect(text).toContain("https://dealer.matchrv.com/visibility-solution");
     expect(text).toContain("https://matchrv.com/mcp");
     expect(text).not.toContain("onrender.com");
-    expect(text).toContain("GET /api/listings");
-    // This suite has no ready database, so the file must not invent a count.
-    expect(text).toContain("unavailable for this response");
+    expect(text).not.toContain("{{LIVE_DEALER_COUNT}}");
+    expect(text).not.toContain("{{SNAPSHOT_BUILT_ON}}");
+    expect(text).not.toContain("517 dealers");
+    expect(text).not.toMatch(/\b129,?000\b/);
   });
 });

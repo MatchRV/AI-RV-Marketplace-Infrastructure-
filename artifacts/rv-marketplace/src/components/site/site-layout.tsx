@@ -166,8 +166,9 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
             ) : (
               <>
                 <li className="nav__item"><Link className="nav__link" href="/shop" aria-current={current("/shop")}>Shop</Link></li>
-                <li className="nav__item"><Link className="nav__link" href="/swipe" aria-current={current("/swipe")}>Swipe</Link></li>
+                <li className="nav__item"><Link className="nav__link" href="/swipe" aria-current={current("/swipe")}>Swipe or browse</Link></li>
                 <li className="nav__item"><Link className="nav__link" href="/outfitter" aria-current={current("/outfitter")}>Ask AI</Link></li>
+                <li className="nav__item"><Link className="nav__link" href="/compare" aria-current={current("/compare")}>Compare</Link></li>
                 <li className="nav__item"><a className="nav__link" href="/rvs">By State</a></li>
                 <li className="nav__item"><Link className="nav__link" href="/tow-guide" aria-current={current("/tow-guide")}>Tow Fit</Link></li>
               </>
@@ -205,8 +206,9 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
           ) : (
             <>
               <li><Link className="mobile-menu__link" href="/shop" aria-current={current("/shop")}>Shop</Link></li>
-              <li><Link className="mobile-menu__link" href="/swipe" aria-current={current("/swipe")}>Swipe</Link></li>
+              <li><Link className="mobile-menu__link" href="/swipe" aria-current={current("/swipe")}>Swipe or browse</Link></li>
               <li><Link className="mobile-menu__link" href="/outfitter" aria-current={current("/outfitter")}>Ask AI</Link></li>
+              <li><Link className="mobile-menu__link" href="/compare" aria-current={current("/compare")}>Compare</Link></li>
               <li><a className="mobile-menu__link" href="/rvs">By State</a></li>
               <li><Link className="mobile-menu__link" href="/tow-guide" aria-current={current("/tow-guide")}>Tow Fit</Link></li>
               <li><Link className="mobile-menu__link" href="/contact" aria-current={current("/contact")}>Contact</Link></li>
@@ -252,8 +254,9 @@ export function SiteLayout({ nav, home = false, children }: { nav?: NavGroup; ho
                 <h2>Shop</h2>
                 <ul>
                   <li><Link href="/shop">Shop RVs</Link></li>
-                  <li><Link href="/swipe">Swipe inventory</Link></li>
-                  <li><Link href="/outfitter">AI Outfitter</Link></li>
+                  <li><Link href="/swipe">Swipe or browse</Link></li>
+                  <li><Link href="/outfitter">Ask AI</Link></li>
+                  <li><Link href="/compare">Compare</Link></li>
                   <li><Link href="/match">Match Report</Link></li>
                 </ul>
               </div>

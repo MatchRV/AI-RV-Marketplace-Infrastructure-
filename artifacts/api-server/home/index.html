@@ -108,7 +108,7 @@ footer a:hover { color: var(--aqua); }
 .steps p, .who p { margin: 0; color: #B9C7CE; font-size: 14.5px; }
 .who { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
 .who > div { border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
-.who a, .faq a, .card a, .plain a.inline { color: var(--aqua); text-decoration: underline; text-underline-offset: 3px; }
+.who a, .faq a, .card a, .plain a.inline, .lede a.inline { color: var(--aqua); text-decoration: underline; text-underline-offset: 3px; }
 .fresh { margin-top: 10px; font-size: 13px; color: #C3D0D6; }
 .faq { max-width: 860px; margin: 0 auto; padding: 64px 24px 72px; }
 .faq details { border-bottom: 1px solid var(--line); padding: 16px 0; }
@@ -175,6 +175,7 @@ footer nav { margin: 0; display: block; }
       <h1 style="margin-top:12px">Search RVs for Sale from Dealers Across the U.S.</h1>
       <p class="lede">MatchRV gathers RV listings from dealer websites into one search: <span class="count" data-live-count>live dealer RVs</span>. Search, swipe, or ask the AI helper; see how each asking price compares with similar listings; then contact the dealer about the exact RV. Free to use. MatchRV does not sell RVs.</p>
       <p class="fresh" data-live-updated hidden></p>
+      <p class="lede" id="trust-top" style="margin-top:18px">MatchRV is a free RV shopping site. Inquiries go straight to the dealer after you approve the preview. When you send an inquiry, MatchRV shares your name, contact details and message with that dealership so it can reply. <a class="inline" href="#faq">Read the FAQ</a>.</p>
       <a class="cta" href="/shop" data-cta="start_search">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6zM19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>
         Click Here to Enter
@@ -213,7 +214,7 @@ footer nav { margin: 0; display: block; }
       <article class="card" id="ai-helper">
         <div class="card-top">
           <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2DE2D2" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M10 22h4M12 8v4M10 10h4"/></svg></span>
-          <span class="tag aqua mono">Oracle // AI helper</span>
+          <span class="tag aqua mono">Ask AI</span>
         </div>
         <div class="card-body">
           <h3>AI Locked In as Your Personal Helper</h3>
@@ -225,12 +226,12 @@ footer nav { margin: 0; display: block; }
       <article class="card" id="swipe-grid">
         <div class="card-top">
           <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2DE2D2" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></span>
-          <span class="tag aqua mono">Ritual // swipe or grid</span>
+          <span class="tag aqua mono">Swipe or browse</span>
         </div>
         <div class="card-body">
           <h3>Choose Swipe Style or Grid Style Search</h3>
           <p>Search your way: flip through rigs one-by-one in Swipe Style, or scan multiple matches at once in the preferred Grid Style. Pass on what doesn't fit and keep going.</p>
-          <span class="soon">Saving a shortlist needs a free account, and accounts are not open yet. <a href="/contact" data-cta="waitlist">Join the account waitlist</a>.</span>
+          <span class="soon">Saving a shortlist needs a free account. <a href="/sign-in" data-cta="sign_in">Sign in</a>.</span>
         </div>
         <div class="card-foot mono"><span>Swipe deck or grid view</span><span class="foot-aqua">Grid preferred</span></div>
       </article>
@@ -238,7 +239,7 @@ footer nav { margin: 0; display: block; }
       <article class="card" id="compare">
         <div class="card-top">
           <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#FFB561" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h11M11 4l4 4-4 4M20 16H9M13 12l-4 4 4 4"/></svg></span>
-          <span class="tag amber mono">Altar // compare</span>
+          <span class="tag amber mono">Compare</span>
         </div>
         <div class="card-body">
           <h3>Compare Every RV You Liked Side-by-Side</h3>
@@ -280,6 +281,7 @@ footer nav { margin: 0; display: block; }
     <a href="/about" data-cta="about">About</a>
     <a href="/contact" data-cta="contact">Contact</a>
     <a href="/rvs" data-cta="hubs">RVs by state</a>
+    <a href="/guides" data-cta="guides">Shopping guides</a>
     <a href="/app/pulse" data-cta="pulse">RV Market Pulse</a>
     <a href="https://dealer.matchrv.com/" data-cta="dealers">For dealers</a>
     <a href="/privacy" data-cta="privacy">Privacy</a>

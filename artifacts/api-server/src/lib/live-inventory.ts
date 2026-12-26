@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { db, listingsTable, DB_MODE } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { snapshotInventoryCounts, SNAPSHOT_COUNT_TYPES, type SnapshotInventoryCounts } from "../services/snapshot-listings";
+import { publicSnapshotStats } from "./public-snapshot";
 
 export type InventoryCounts = SnapshotInventoryCounts;
 
@@ -20,6 +21,8 @@ export const RV_COUNT_PLACEHOLDER = "\u2014";
 export const RV_COUNT_LIVE_STATUS = "RV count is live from MatchRV inventory.";
 export const RV_COUNT_UNAVAILABLE_STATUS = "Live RV count is unavailable right now.";
 export const LLMS_COUNT_TOKEN = "{{LIVE_RV_COUNT}}";
+export const LLMS_DEALER_TOKEN = "{{LIVE_DEALER_COUNT}}";
+export const LLMS_BUILT_TOKEN = "{{SNAPSHOT_BUILT_ON}}";
 
 const numberFormat = new Intl.NumberFormat("en-US");
 const formatCount = (value: number) => numberFormat.format(value);
@@ -163,11 +166,20 @@ export async function withLiveInventory(html: string): Promise<string> {
   }
 }
 
-export function fillLlmsInventoryCount(template: string, counts: InventoryCounts | null): string {
+export function fillLlmsInventoryCount(
+  template: string,
+  counts: InventoryCounts | null,
+  extra?: { dealers?: number | null; builtOn?: string | null },
+): string {
   const replacement = counts
     ? `${formatCount(counts.total)} RVs`
-    : "the live total from GET /api/listings (unavailable for this response)";
-  return template.replaceAll(LLMS_COUNT_TOKEN, replacement);
+    : "the snapshot unit count (unavailable for this response)";
+  const dealers = extra?.dealers != null && extra.dealers > 0 ? formatCount(extra.dealers) : "unavailable for this response";
+  const builtOn = extra?.builtOn?.trim() ? extra.builtOn : "unavailable for this response";
+  return template
+    .replaceAll(LLMS_COUNT_TOKEN, replacement)
+    .replaceAll(LLMS_DEALER_TOKEN, dealers)
+    .replaceAll(LLMS_BUILT_TOKEN, builtOn);
 }
 
 function llmsTemplatePath(): string | null {
@@ -188,6 +200,14 @@ export async function renderLiveLlmsTxt(): Promise<string | null> {
   const path = llmsTemplatePath();
   if (!path) return null;
   const template = readFileSync(path, "utf8");
-  const counts = await getLiveInventoryCounts();
-  return fillLlmsInventoryCount(template, counts);
+  try {
+    const snap = publicSnapshotStats();
+    return fillLlmsInventoryCount(
+      template,
+      { total: snap.units, byType: snapshotInventoryCounts().byType },
+      { dealers: snap.dealers, builtOn: snap.builtOn },
+    );
+  } catch {
+    return fillLlmsInventoryCount(template, null);
+  }
 }

@@ -1,16 +1,16 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
 import { Search } from "lucide-react";
 import {
-  LUXURY_BRAND_CHOICES,
-  LUXURY_BUDGET_OPTIONS,
-  LUXURY_CONDITION_OPTIONS,
-  NEWMAR_SERIES,
-  formatLuxuryBrandLabel,
-} from "@/lib/luxury-catalog-options";
+  LuxuryFilterFields,
+  LuxuryPriceDisclosedToggle,
+  useShopUrlSearch,
+} from "@/components/luxury-filter-fields";
+import { NEWMAR_SERIES } from "@/lib/luxury-catalog-options";
 import { trackLuxuryEvent } from "@/lib/luxury-analytics";
 import {
   parseShopSearch,
+  preserveAttributionParams,
   serializeShopSearch,
   type ShopCondition,
 } from "@/lib/shop-state";
@@ -19,20 +19,9 @@ const GOLD = "bg-[#D9BD86] text-[#0D0D0C] hover:bg-[#E8D1A5] transition-colors";
 const INPUT =
   "mt-1.5 w-full bg-[#141413] text-[#F8F5ED] rounded-md border border-[#3B362C] px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9BD86]";
 
-const URL_EVENTS = ["popstate", "pushState", "replaceState", "hashchange"] as const;
-function subscribeSearch(cb: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  for (const evt of URL_EVENTS) window.addEventListener(evt, cb);
-  return () => {
-    for (const evt of URL_EVENTS) window.removeEventListener(evt, cb);
-  };
-}
-const getSearch = () => (typeof window === "undefined" ? "" : window.location.search);
-const getServerSearch = () => "";
-
 /**
  * Hero finder synced directly to the shared URL ShopFilters state using the exact
- * same labels and options as ShopExplorer (eliminating New & pre-owned vs New & Used drift).
+ * same LuxuryFilterFields component, labels, and options as ShopExplorer.
  */
 export function LuxuryHeroFinder({
   basePath,
@@ -42,7 +31,7 @@ export function LuxuryHeroFinder({
   isNewmar?: boolean;
 }) {
   const [, setLocation] = useLocation();
-  const search = useSyncExternalStore(subscribeSearch, getSearch, getServerSearch);
+  const search = useShopUrlSearch();
   const urlFilters = parseShopSearch(search, "grid", { luxuryMode: !isNewmar });
 
   const [make, setMake] = useState(isNewmar ? "Newmar" : urlFilters.make);
@@ -78,15 +67,8 @@ export function LuxuryHeroFinder({
       radiusMiles: cleanedZip ? (urlFilters.radiusMiles ?? 250) : null,
       page: 1,
     };
-    const qs = serializeShopSearch(next, "grid");
-    const params = new URLSearchParams(qs.startsWith("?") ? qs.slice(1) : qs);
-    const currentParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-    for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
-      const val = currentParams.get(key);
-      if (val) params.set(key, val.slice(0, 80));
-    }
-    const mergedQs = params.toString();
-    setLocation(`${basePath}${mergedQs ? `?${mergedQs}` : ""}`, { replace: true });
+    const mergedQs = preserveAttributionParams(serializeShopSearch(next, "grid"), search);
+    setLocation(`${basePath}${mergedQs}`, { replace: true });
     if (!isNewmar) {
       trackLuxuryEvent("luxury_filter_change", {
         surface: "hero_finder",
@@ -112,74 +94,29 @@ export function LuxuryHeroFinder({
           <span className="text-sm text-[#BDB6A8]">Verified exterior photography only · synced with catalog filters</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 items-end">
-          {!isNewmar ? (
-            <label className="text-sm font-semibold text-[#E6E1D6]">
-              Brand or converter
-              <select
-                data-testid="hero-filter-brand"
-                value={make}
-                onChange={(e) => setMake(e.target.value)}
-                className={INPUT}
-              >
-                <option value="">All verified luxury brands</option>
-                {LUXURY_BRAND_CHOICES.map((choice) => (
-                  <option key={choice} value={choice}>
-                    {formatLuxuryBrandLabel(choice)}
-                  </option>
-                ))}
-              </select>
+          <LuxuryFilterFields
+            variant="hero"
+            idPrefix="hero-finder"
+            testIdPrefix="hero-filter"
+            showBrand={!isNewmar}
+            make={make}
+            onMakeChange={setMake}
+            showSeries={isNewmar}
+            series={series}
+            onSeriesChange={setSeries}
+            seriesOptions={isNewmar ? NEWMAR_SERIES : undefined}
+            condition={condition}
+            onConditionChange={setCondition}
+            showBudget
+            priceMax={priceMax}
+            onPriceMaxChange={setPriceMax}
+          />
+          <div>
+            <label htmlFor="hero-finder-zip" className="block text-sm font-semibold text-[#E6E1D6]">
+              ZIP code
             </label>
-          ) : (
-            <label className="text-sm font-semibold text-[#E6E1D6]">
-              Series
-              <select
-                data-testid="hero-filter-series"
-                value={series}
-                onChange={(e) => setSeries(e.target.value)}
-                className={INPUT}
-              >
-                <option value="">All series</option>
-                {NEWMAR_SERIES.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="text-sm font-semibold text-[#E6E1D6]">
-            Condition
-            <select
-              data-testid="hero-filter-condition"
-              value={condition}
-              onChange={(e) => setCondition(e.target.value as ShopCondition)}
-              className={INPUT}
-            >
-              {LUXURY_CONDITION_OPTIONS.map((opt) => (
-                <option key={opt.value || "all"} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-[#E6E1D6]">
-            Budget
-            <select
-              data-testid="hero-filter-budget"
-              value={priceMax}
-              onChange={(e) => setPriceMax(e.target.value)}
-              className={INPUT}
-            >
-              {LUXURY_BUDGET_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-[#E6E1D6]">
-            ZIP code
             <input
+              id="hero-finder-zip"
               data-testid="hero-filter-zip"
               inputMode="numeric"
               maxLength={5}
@@ -188,7 +125,7 @@ export function LuxuryHeroFinder({
               className={INPUT}
               placeholder="Nationwide"
             />
-          </label>
+          </div>
           <button
             type="submit"
             className={`flex items-center gap-2 justify-center rounded-md p-3 font-semibold ${GOLD}`}
@@ -198,15 +135,12 @@ export function LuxuryHeroFinder({
         </div>
         {!isNewmar && (
           <div className="mt-4 flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#E6E1D6] cursor-pointer">
-              <input
-                type="checkbox"
-                data-testid="hero-filter-price-disclosed"
-                checked={priceDisclosed}
-                onChange={(e) => setPriceDisclosed(e.target.checked)}
-              />
-              Price disclosed only
-            </label>
+            <LuxuryPriceDisclosedToggle
+              variant="checkbox"
+              testId="hero-filter-price-disclosed"
+              checked={priceDisclosed}
+              onToggle={setPriceDisclosed}
+            />
             <span className="text-xs text-[#9C9587]">
               Filters update the URL and catalog below instantly.
             </span>

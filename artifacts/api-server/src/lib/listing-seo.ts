@@ -284,6 +284,18 @@ export function buildUnknownListingHead(unitId: string): string {
 }
 
 /**
+ * Drop the SPA shell's generic title, description, Open Graph and canonical
+ * tags so crawlers see only the page-specific tags that follow.
+ * Attribute order varies (`data-rh` may come first).
+ */
+export function stripShellSeoTags(shellHtml: string): string {
+  return shellHtml
+    .replace(/<title>[^<]*<\/title>/gi, "")
+    .replace(/<meta\b[^>]*(?:name|property)=["'](?:description|og:title|og:description|og:url|og:type|og:image|og:image:alt|twitter:title|twitter:description|twitter:image|twitter:card)["'][^>]*>/gi, "")
+    .replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi, "");
+}
+
+/**
  * Inject unit-specific head tags + crawler summary into the SPA shell.
  * Replaces the default <title> and description; appends OG/JSON-LD before </head>.
  * Puts a noscript-visible summary inside #root (React replaces on mount).
@@ -299,10 +311,7 @@ export function injectListingIntoShell(
     ? buildListingBodySummary(unit, insights)
     : `<div id="matchrv-crawler-summary"><h1>Listing not found</h1><p>This RV is not in MatchRV's current inventory. The dealer may have sold it or taken it down.</p><p><a href="/rvs">Browse RVs for sale by type and state</a> · <a href="/app/">Search all RVs in the MatchRV app</a></p></div>`;
 
-  let html = shellHtml;
-  // Drop the default title/description so crawlers see unit-specific ones.
-  html = html.replace(/<title>[^<]*<\/title>/i, "");
-  html = html.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, "");
+  let html = stripShellSeoTags(shellHtml);
   html = html.replace(/<\/head>/i, `    ${headExtra}\n  </head>`);
   html = html.replace(
     /<div id="root"><\/div>/i,

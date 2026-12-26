@@ -5,6 +5,83 @@ import { BookOpen, Clock, ArrowRight } from "lucide-react";
 
 const GUIDES = [
   {
+    slug: "best-travel-trailers-under-30000",
+    title: "Best travel trailers under $30,000",
+    description: "Live dealer travel trailers listed at or under $30,000, with counts, price range and listing links.",
+    readTime: "4 min read",
+    category: "Buying Guide",
+  },
+  {
+    slug: "best-travel-trailers-under-20000",
+    title: "Best travel trailers under $20,000",
+    description: "Live dealer travel trailers listed at or under $20,000, with counts, price range and listing links.",
+    readTime: "4 min read",
+    category: "Buying Guide",
+  },
+  {
+    slug: "what-can-a-toyota-tacoma-tow",
+    title: "What can a Toyota Tacoma tow?",
+    description: "Toyota's published Tacoma tow ratings and current trailers whose listed weight fits those ratings.",
+    readTime: "4 min read",
+    category: "Technical",
+  },
+  {
+    slug: "what-can-a-ford-f-150-tow",
+    title: "What can a Ford F-150 tow?",
+    description: "Ford's published F-150 tow ratings and current towable RVs whose listed weight fits those ratings.",
+    readTime: "4 min read",
+    category: "Technical",
+  },
+  {
+    slug: "what-can-a-half-ton-truck-tow",
+    title: "What can a half-ton truck tow?",
+    description: "Published maximum tow ratings for current half-ton pickups and matching towable RVs in inventory.",
+    readTime: "4 min read",
+    category: "Technical",
+  },
+  {
+    slug: "class-a-vs-fifth-wheel-full-time",
+    title: "Class A vs fifth wheel for full-time living",
+    description: "How a Class A motorhome and a fifth wheel differ for full-time living, with live inventory counts.",
+    readTime: "4 min read",
+    category: "Comparison",
+  },
+  {
+    slug: "class-b-vs-class-c",
+    title: "Class B vs Class C",
+    description: "Class B camper vans vs Class C motorhomes, with live inventory counts and price ranges.",
+    readTime: "4 min read",
+    category: "Comparison",
+  },
+  {
+    slug: "best-bunkhouse-travel-trailers-for-families",
+    title: "Best bunkhouse travel trailers for families",
+    description: "Bunkhouse travel trailers in live dealer inventory, with counts, price range and listing links.",
+    readTime: "4 min read",
+    category: "Lifestyle",
+  },
+  {
+    slug: "best-rvs-for-couples",
+    title: "Best RVs for couples",
+    description: "Smaller RVs that sleep two to four, from live dealer inventory.",
+    readTime: "4 min read",
+    category: "Lifestyle",
+  },
+  {
+    slug: "how-much-does-an-rv-cost",
+    title: "How much does an RV cost?",
+    description: "Current asking-price ranges by RV type from the live MatchRV inventory snapshot.",
+    readTime: "4 min read",
+    category: "Finance",
+  },
+  {
+    slug: "what-to-ask-an-rv-dealer-before-you-buy",
+    title: "What to ask an RV dealer before you buy",
+    description: "Plain questions to ask an RV dealer about price, fees, weight, title and inspection.",
+    readTime: "4 min read",
+    category: "Buying Guide",
+  },
+  {
     slug: "how-to-buy-a-used-rv",
     title: "How to Buy a Used RV",
     description: "The complete step-by-step guide to purchasing a used RV — from setting your budget to completing the PDI inspection. What to look for, what to avoid, and how to negotiate the best price.",
@@ -112,7 +189,7 @@ export function GuidesIndex() {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {GUIDES.map((guide) => (
-            <Link key={guide.slug} href={`/guides/${guide.slug}`}>
+            <a key={guide.slug} href={`/guides/${guide.slug}`}>
               <div className="group bg-white rounded-[1.5rem] p-6 border border-[#E2E8F0] hover:border-[#0B1117] hover:shadow-xl transition-all duration-300 cursor-pointer h-full flex flex-col">
                 <div className="flex items-center gap-3 mb-4">
                   <span className={`text-xs font-bold px-3 py-1 rounded ${CATEGORY_COLORS[guide.category] ?? "bg-gray-100 text-gray-700"}`}>
@@ -133,7 +210,7 @@ export function GuidesIndex() {
                   Read Guide <ArrowRight className="w-4 h-4" />
                 </div>
               </div>
-            </Link>
+            </a>
           ))}
         </div>
 

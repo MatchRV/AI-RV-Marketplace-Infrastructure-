@@ -10,8 +10,9 @@
  * instead of only a sitemap entry.
  *
  * Server-rendered, standalone HTML (no SPA shell), built only from the
- * inventory snapshot. A hub exists only when it lists at least MIN_HUB_UNITS
- * indexable units, so there are no thin or empty hub pages.
+ * inventory snapshot. A hub exists when it lists at least MIN_HUB_UNITS
+ * indexable units. Hubs below MIN_INDEXABLE_HUB_UNITS stay reachable but
+ * carry noindex,follow and stay out of the sitemap.
  */
 import { brandFromTitle, canonicalBrand, leadListingPhoto, type CanonicalUnit } from "@workspace/agent-core";
 import { perSnapshot } from "../services/agent-inventory";
@@ -25,7 +26,9 @@ import {
 } from "./unit-insights";
 
 const SITE = "https://matchrv.com";
-export const MIN_HUB_UNITS = 12;
+export const MIN_HUB_UNITS = 1;
+/** Hubs with fewer live units than this are noindex,follow and omitted from the sitemap. */
+export const MIN_INDEXABLE_HUB_UNITS = 8;
 /** Units listed on one hub page. */
 export const HUB_PAGE_UNITS = 60;
 export const PRICE_CAPS = [15_000, 20_000, 25_000, 30_000, 40_000, 50_000, 75_000, 100_000] as const;
@@ -194,11 +197,34 @@ export function hubForUnit(unit: CanonicalUnit): HubRef | null {
   return { url: `${SITE}${hubPath(k)}`, label: hubLabel(k) };
 }
 
-/** Every state/type/price/brand/city hub URL, for the sitemap. */
+/** Every state/type/price/brand/city hub URL that currently exists. */
 export function listHubUrls(): string[] {
   const out: string[] = [];
   for (const s of hubs().keys()) out.push(`${SITE}${hubPath(parseKeyStr(s))}`);
   return out.sort();
+}
+
+export function isIndexableHubCount(unitCount: number): boolean {
+  return unitCount >= MIN_INDEXABLE_HUB_UNITS;
+}
+
+/** Hub URLs with enough live units to index. Thin hubs stay out of the sitemap. */
+export function listIndexableHubUrls(): string[] {
+  const out: string[] = [];
+  for (const [s, units] of hubs()) {
+    if (isIndexableHubCount(units.length)) out.push(`${SITE}${hubPath(parseKeyStr(s))}`);
+  }
+  return out.sort();
+}
+
+export function hubIndexStats(): { total: number; indexed: number; noindexed: number } {
+  let indexed = 0;
+  let noindexed = 0;
+  for (const units of hubs().values()) {
+    if (isIndexableHubCount(units.length)) indexed += 1;
+    else noindexed += 1;
+  }
+  return { total: indexed + noindexed, indexed, noindexed };
 }
 
 export interface StateHubSummary {
@@ -291,12 +317,19 @@ const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const jsonLd = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+function clipHubMeta(text: string, max = 155): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const stop = cut.lastIndexOf(" ");
+  return `${(stop > 80 ? cut.slice(0, stop) : cut).trimEnd()}…`;
+}
 
 function pct(sorted: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round((sorted.length - 1) * p)))];
 }
 
-const CSS = `
+export const HUB_CSS = `
 :root{--ink950:#040B12;--ink900:#07131D;--ink800:#0E2231;--aqua:#2DE2D2;--aqua-deep:#086A63;--ink:#16202A;--muted:#4B5B6B;--line:#DCE4EC;--bg:#F4F7FA}
 *{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 header{background:var(--ink950);border-bottom:1px solid rgba(255,255,255,.12)}header .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:16px}header a{color:#EAF2F5;text-decoration:none;font-weight:700}header .brand{font-size:1.15rem;letter-spacing:-.02em}header .brand span{color:var(--aqua)}header nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:16px}header nav a{color:#A3B5C1;font-weight:500;font-size:.94rem}header nav a:hover{color:var(--aqua)}
@@ -394,10 +427,10 @@ export function renderHubDirectory(): string | null {
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:site_name" content="MatchRV">
 <script type="application/ld+json">${jsonLd(ld)}</script>
-<style>${CSS}</style>
+<style>${HUB_CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe or browse</a><a href="/outfitter">Ask AI</a><a href="/compare">Compare</a><a href="/guides">Guides</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MatchRV</a> › RVs by State</nav>
 <h1>RVs for Sale by State</h1>
@@ -451,6 +484,27 @@ const HTML_CACHE_MAX = 300;
 
 export function hubPageCount(unitCount: number): number {
   return Math.max(1, Math.ceil(unitCount / HUB_PAGE_UNITS));
+}
+
+function guideLinksForHub(k: HubKey): string {
+  const links: Array<{ href: string; label: string }> = [{ href: "/guides", label: "RV shopping guides" }];
+  if (k.type === "travel_trailer" || !k.type) {
+    links.push({ href: "/guides/best-travel-trailers-under-30000", label: "Best travel trailers under $30K" });
+    links.push({ href: "/guides/best-travel-trailers-under-20000", label: "Best travel trailers under $20K" });
+    links.push({ href: "/guides/best-bunkhouse-travel-trailers-for-families", label: "Bunkhouse travel trailers for families" });
+  }
+  if (k.type === "travel_trailer" || k.type === "fifth_wheel" || !k.type) {
+    links.push({ href: "/guides/travel-trailer-vs-fifth-wheel", label: "Travel trailer vs fifth wheel" });
+  }
+  if (k.type === "class_a" || k.type === "fifth_wheel" || !k.type) {
+    links.push({ href: "/guides/class-a-vs-fifth-wheel-full-time", label: "Class A vs fifth wheel for full-time living" });
+  }
+  if (k.type === "class_b" || k.type === "class_c" || !k.type) {
+    links.push({ href: "/guides/class-b-vs-class-c", label: "Class B vs Class C" });
+  }
+  links.push({ href: "/guides/what-can-a-half-ton-truck-tow", label: "What can a half-ton truck tow" });
+  links.push({ href: "/guides/how-much-does-an-rv-cost", label: "How much does an RV cost" });
+  return `<h2>Shopper guides</h2><ul class="links">${links.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join("")}</ul>`;
 }
 
 export interface HubPageData {
@@ -564,14 +618,16 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
   if (k.type && !k.brand) {
     for (const cap of PRICE_CAPS) {
       const rk = { state: k.state, type: k.type, cap };
-      if (cap !== k.cap && all.has(keyStr(rk))) related.push({ url: hubPath(rk), label: `Under ${usd(cap)}` });
+      const capped = all.get(keyStr(rk));
+      if (cap !== k.cap && capped && isIndexableHubCount(capped.length)) related.push({ url: hubPath(rk), label: `Under ${usd(cap)}` });
     }
   }
   const typeLinks: HubRef[] = [];
   for (const t of Object.keys(TYPE_SLUG)) {
     // On a brand hub, link the same brand's other types; elsewhere, the state's types.
     const rk: HubKey = { state: k.state, type: t, cap: null, brand: k.brand ?? null };
-    if (t !== k.type && all.has(keyStr(rk))) typeLinks.push({ url: hubPath(rk), label: `${brandName ? `${brandName} ` : ""}${TYPE_PLURAL[t]}` });
+    const typed = all.get(keyStr(rk));
+    if (t !== k.type && typed && isIndexableHubCount(typed.length)) typeLinks.push({ url: hubPath(rk), label: `${brandName ? `${brandName} ` : ""}${TYPE_PLURAL[t]}` });
   }
   // Brand links (largest first) on state and state × type hubs.
   const brandLinks: Array<HubRef & { units: number }> = [];
@@ -579,7 +635,7 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
     for (const [bs, bn] of n.brand) {
       const rk: HubKey = { state: k.state, type: k.type, cap: null, brand: bs };
       const list = all.get(keyStr(rk));
-      if (list) brandLinks.push({ url: hubPath(rk), label: bn, units: list.length });
+      if (list && isIndexableHubCount(list.length)) brandLinks.push({ url: hubPath(rk), label: bn, units: list.length });
     }
     brandLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
   }
@@ -592,7 +648,7 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
       const rk: HubKey = { state: k.state, type: null, cap: null, city: ck.slice(prefix.length) };
       if (rk.city === k.city) continue;
       const list = all.get(keyStr(rk));
-      if (list) cityLinks.push({ url: hubPath(rk), label: cn, units: list.length });
+      if (list && isIndexableHubCount(list.length)) cityLinks.push({ url: hubPath(rk), label: cn, units: list.length });
     }
     cityLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
   }
@@ -607,7 +663,9 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
   if (brandName) crumbs.push({ url: hubPath(k), label: brandName });
   if (cityName) crumbs.push({ url: hubPath(k), label: cityName });
 
-  const description = `${units.length.toLocaleString("en-US")} ${what} for sale ${where}${k.cap ? ` under ${usd(k.cap)}` : ""} at ${dealers} ${dealers === 1 ? "dealer" : "dealers"}${prices.length >= 5 ? `, median ${usd(pct(prices, 0.5))}` : ""}. Compare specs, tow fit and price context on MatchRV.`;
+  const priceRange = prices.length ? `${usd(prices[0]!)}–${usd(prices[prices.length - 1]!)}` : "";
+  const description = clipHubMeta(`${units.length.toLocaleString("en-US")} ${what} for sale ${where}${k.cap ? ` under ${usd(k.cap)}` : ""} at ${dealers} ${dealers === 1 ? "dealer" : "dealers"}${priceRange ? `, ${priceRange}` : ""}. Specs, photos and tow fit on MatchRV.`);
+  const robots = isIndexableHubCount(units.length) ? "" : `<meta name="robots" content="noindex,follow">`;
   const ld = [
     {
       "@context": "https://schema.org",
@@ -635,6 +693,7 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(label + pageSuffix)} | MatchRV</title>
 <meta name="description" content="${esc(description)}">
+${robots}
 <link rel="canonical" href="${esc(url)}">
 <link rel="icon" href="/favicon.ico">
 <meta property="og:type" content="website">
@@ -644,10 +703,10 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:site_name" content="MatchRV">
 <script type="application/ld+json">${jsonLd(ld)}</script>
-<style>${CSS}</style>
+<style>${HUB_CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe</a><a href="/outfitter">Ask AI</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe or browse</a><a href="/outfitter">Ask AI</a><a href="/compare">Compare</a><a href="/guides">Guides</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.label) : `<a href="${esc(c.url)}">${esc(c.label)}</a>`)).join(" › ")}</nav>
 <h1>${esc(label)}${page > 1 ? ` <small>page ${page}</small>` : ""}</h1>
@@ -665,6 +724,7 @@ ${related.length ? `<h2>By price</h2><ul class="links">${related.map((r) => `<li
 ${brandLinks.length ? `<h2>By brand</h2><ul class="links">${brandLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${cityLinks.length ? `<h2>${k.city ? `Other cities in ${esc(stateName)}` : "By dealer city"}</h2><ul class="links">${cityLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${typeLinks.length ? `<h2>${brandName ? `Other ${esc(brandRvs(brandName))}` : "Other RV types"} in ${esc(stateName)}</h2><ul class="links">${typeLinks.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${guideLinksForHub(k)}
 <h2>Not sure which one fits?</h2>
 <p>Tell the <a href="/shop">MatchRV RV Outfitter</a> how you camp, who is coming and what you tow with, and it narrows this list to the units that actually fit. The <a href="/tow-guide">tow guide</a> explains GVWR, hitch weight and payload.</p>
 </main>

@@ -11,6 +11,7 @@ import { useAppAuth } from "@/contexts/auth-context";
 import type { BuyerProfile } from "@workspace/api-client-react";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
 import { leadListingPhoto } from "@workspace/agent-core";
+import { BasicMarkdown } from "@/lib/basic-markdown";
 
 // ── Client-side budget helper (mirrors server formula) ──────────────────────
 function computeMaxBudget(prof: BuyerProfile): number | null {
@@ -163,13 +164,13 @@ export function Outfitter() {
                     </div>
                   )}
                   <div
-                    className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       msg.role === "user"
-                        ? "bg-[#0B1117] text-white rounded-br-sm"
+                        ? "bg-[#0B1117] text-white rounded-br-sm whitespace-pre-wrap"
                         : "bg-white border border-[#E2E8F0] text-[#161d1d] rounded-bl-sm shadow-sm"
                     }`}
                   >
-                    {msg.content}
+                    {msg.role === "assistant" ? <BasicMarkdown text={msg.content} /> : msg.content}
                   </div>
                 </div>
               ))}

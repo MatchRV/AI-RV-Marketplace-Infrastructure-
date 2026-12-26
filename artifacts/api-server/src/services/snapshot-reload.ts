@@ -39,7 +39,7 @@ import { warmSnapshotListings } from "./snapshot-listings";
 import { readyUnits } from "./search-ready";
 import { warmListingPublicIds } from "../lib/listing-public-id";
 import { warmUnitIndexability } from "../lib/unit-insights";
-import { listHubUrls, warmHubs } from "../lib/inventory-hubs";
+import { hubIndexStats, warmHubs } from "../lib/inventory-hubs";
 import { unitSitemapPageCount } from "../lib/sitemap";
 import { warmCardPhotoOrigins } from "../mcp";
 
@@ -107,10 +107,11 @@ export async function warmSnapshotCaches(log = true): Promise<{ indexable: numbe
   await yieldNow();
   const indexable = await warmUnitIndexability();
   warmHubs();
-  const hubs = listHubUrls().length;
+  const hubStats = hubIndexStats();
+  const hubs = hubStats.total;
   unitSitemapPageCount();
   const ms = Math.round(performance.now() - t0);
-  if (log) console.log(`[seo] ${indexable} indexable unit pages, ${hubs} shopping hubs`);
+  if (log) console.log(`[seo] ${indexable} indexable unit pages, ${hubs} shopping hubs (${hubStats.indexed} indexed, ${hubStats.noindexed} noindexed)`);
   return { indexable, hubs, ms };
 }
 

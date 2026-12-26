@@ -10,6 +10,7 @@ import { renderCoreSitemap, unitSitemapLoc } from "../src/lib/sitemap";
 import { listingCanonicalUrl } from "../src/lib/listing-seo";
 import { decideListingRequest, resolveCatalogUnitId } from "../src/lib/listing-public-id";
 import { PRERENDER_PAGES } from "../src/lib/prerender-pages";
+import { isShopperGuidePath } from "../src/lib/shopper-guides";
 import { getInventory } from "../src/services/agent-inventory";
 import { getScreenedInventory } from "../src/services/screened-inventory";
 import { matchRvMcpHandler, MCP_VERSION } from "../src/mcp";
@@ -22,7 +23,6 @@ const EXCLUDED = [
   "https://matchrv.com/swipe",
   "https://matchrv.com/browse",
   "https://matchrv.com/rv-dealers",
-  "https://matchrv.com/guides",
   "https://matchrv.com/guides/how-to-buy-a-used-rv",
   "https://matchrv.com/guides/best-rvs-for-families",
   "https://matchrv.com/guides/motorhome-vs-travel-trailer",
@@ -73,6 +73,8 @@ describe("core sitemap pages", () => {
         expect(paths.has(path)).toBe(false);
         continue;
       }
+      // New shopper question pages are server-rendered from the snapshot.
+      if (isShopperGuidePath(path) && !paths.has(path)) continue;
       expect(paths.has(path)).toBe(true);
     }
     for (const page of PRERENDER_PAGES) {

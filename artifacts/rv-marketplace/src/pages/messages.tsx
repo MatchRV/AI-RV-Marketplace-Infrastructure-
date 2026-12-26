@@ -37,10 +37,10 @@ export function Messages() {
   if (!isAuthenticated) {
     return (
       <Layout>
-        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center">
-          <MessageSquare className="w-16 h-16 text-muted-foreground/30 mb-4" />
-          <h2 className="text-2xl font-display font-bold mb-2">Sign in to view messages</h2>
-          <p className="text-muted-foreground mb-6">Contact dealers and track your conversations.</p>
+        <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-[#040B12] text-[#EAF2F5]">
+          <MessageSquare className="w-16 h-16 text-[#2DE2D2]/40 mb-4" />
+          <h2 className="text-2xl font-display font-bold mb-2 text-[#EAF2F5]">Sign in to view messages</h2>
+          <p className="text-[#A3B5C1] mb-6">Contact dealers and track your conversations.</p>
           <Button onClick={login}>Sign In</Button>
         </div>
       </Layout>

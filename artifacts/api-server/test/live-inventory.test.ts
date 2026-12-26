@@ -50,7 +50,7 @@ describe("live inventory counts", () => {
   it("fills llms.txt from the live total and leaves no token or fixed inventory size", () => {
     const template = "Live RV inventory: {{LIVE_RV_COUNT}}. Coverage stays dated.";
     expect(fillLlmsInventoryCount(template, null)).toBe(
-      "Live RV inventory: the live total from GET /api/listings (unavailable for this response). Coverage stays dated.",
+      "Live RV inventory: the snapshot unit count (unavailable for this response). Coverage stays dated.",
     );
     const byType = Object.fromEntries(SNAPSHOT_COUNT_TYPES.map((type) => [type, 0])) as ReturnType<typeof snapshotInventoryCounts>["byType"];
     expect(fillLlmsInventoryCount(template, { total: 1200, byType })).toBe(

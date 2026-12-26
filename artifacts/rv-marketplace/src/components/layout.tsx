@@ -65,8 +65,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     : [
         { href: "/shop", label: "Shop" },
         { href: "/luxury", label: "Luxury coaches" },
-        { href: "/swipe", label: "Swipe" },
+        { href: "/swipe", label: "Swipe or browse" },
         { href: "/outfitter", label: "Ask AI" },
+        { href: "/compare", label: "Compare" },
         { href: "/rvs", label: "By State", hardLink: true },
         { href: "/tow-guide", label: "Tow Fit" },
       ];
@@ -375,8 +376,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div>
             <h6 className="font-app-display font-bold text-[#2DE2D2] mb-5 text-xs uppercase tracking-widest">Buyer Tools</h6>
             <ul className="space-y-3 text-sm text-[#A3B5C1]">
-              <li><ChromeLink href="/swipe" className="hover:text-[#2DE2D2] transition">Swipe Inventory</ChromeLink></li>
-              <li><ChromeLink href="/outfitter" className="hover:text-[#2DE2D2] transition">AI Outfitter</ChromeLink></li>
+              <li><ChromeLink href="/swipe" className="hover:text-[#2DE2D2] transition">Swipe or browse</ChromeLink></li>
+              <li><ChromeLink href="/outfitter" className="hover:text-[#2DE2D2] transition">Ask AI</ChromeLink></li>
+              <li><ChromeLink href="/compare" className="hover:text-[#2DE2D2] transition">Compare</ChromeLink></li>
               <li><ChromeLink href="/match" className="hover:text-[#2DE2D2] transition">Match Report</ChromeLink></li>
               <li><ChromeLink href="/tow-guide" className="hover:text-[#2DE2D2] transition">Tow-Fit Guide</ChromeLink></li>
               <li><ChromeLink href="/guides" className="hover:text-[#2DE2D2] transition">Buyer Guides</ChromeLink></li>

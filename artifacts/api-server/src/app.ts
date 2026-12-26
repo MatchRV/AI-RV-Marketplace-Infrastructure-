@@ -1,6 +1,5 @@
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
-import { recheckForRecommend } from "./services/inventory-state-freshness";
 import { resolve as resolvePath } from "node:path";
 import cors from "cors";
 import { clerkMiddleware } from "@clerk/express";
@@ -37,6 +36,8 @@ import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host
 import { createLiveListingCount, inventorySummaryForHost } from "./lib/home-inventory-summary";
 import type { SitemapSite } from "./lib/sitemap-core-urls";
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
+import { isShopperGuidePath, renderShopperGuide, renderShopperGuideIndex } from "./lib/shopper-guides";
+import { publicSnapshotStats, publicUnitCount } from "./lib/public-snapshot";
 import { listingCanonicalUrl } from "./lib/listing-seo";
 import { MARKDOWN_CONTENT_TYPE, prefersMarkdown, renderHubMarkdown, renderListingMarkdown, renderNotFoundMarkdown } from "./lib/agent-markdown";
 import { renderLiveLlmsTxt, withLiveInventory } from "./lib/live-inventory";
@@ -433,7 +434,7 @@ const homeIndex = resolvePath(homeDir, "index.html");
  * Re-checked at most every five minutes; null (generic wording) if the check fails.
  */
 const liveListingCount = createLiveListingCount(
-  () => recheckForRecommend().inventoryQuality.eligibleUnits,
+  () => publicUnitCount() ?? 0,
   Date.now,
   5 * 60_000,
   () => console.warn("[home] live count unavailable"),
@@ -505,7 +506,14 @@ if (existsSync(buyerAppIndex)) {
     }
     if (mode === "gateway" && existsSync(homeIndex)) {
       res.setHeader("Cache-Control", "no-cache");
-      res.type("html").send(renderConsumerHome(liveListingCount(), inventoryBuiltAt()));
+      const snap = (() => {
+        try {
+          return publicSnapshotStats();
+        } catch {
+          return null;
+        }
+      })();
+      res.type("html").send(renderConsumerHome(snap?.units ?? liveListingCount(), snap?.builtAt ?? inventoryBuiltAt()));
       return;
     }
     res.setHeader("Cache-Control", "no-store");
@@ -692,6 +700,44 @@ app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction)
   } catch (err) {
     console.error("[hubs-md] render failed:", err);
     res.status(503).vary("Accept").type("text/plain").send("temporarily unavailable");
+  }
+});
+
+// Shopper question pages: server-rendered from the inventory snapshot.
+app.get(["/guides", "/guides/"], (req: Request, res: Response) => {
+  if (req.path === "/guides/") {
+    res.redirect(301, "/guides");
+    return;
+  }
+  try {
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.type("html").send(renderShopperGuideIndex());
+  } catch (err) {
+    console.error("[guides] index render failed:", err);
+    res.status(503).type("text/plain").send("temporarily unavailable");
+  }
+});
+app.get(/^\/guides\/([a-z0-9-]+)\/?$/, (req: Request, res: Response, next: NextFunction) => {
+  if (!isShopperGuidePath(req.path)) {
+    next();
+    return;
+  }
+  if (req.path.endsWith("/")) {
+    res.redirect(301, req.path.slice(0, -1));
+    return;
+  }
+  const slug = req.path.slice("/guides/".length);
+  try {
+    const html = renderShopperGuide(slug);
+    if (!html) {
+      next();
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.type("html").send(html);
+  } catch (err) {
+    console.error("[guides] render failed:", err);
+    res.status(503).type("text/plain").send("temporarily unavailable");
   }
 });
 

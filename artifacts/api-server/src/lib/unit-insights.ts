@@ -505,30 +505,38 @@ export function buildSeoTitle(unit: CanonicalUnit): string {
   return `${title} | MatchRV`;
 }
 
+const TYPE_NOUN: Record<string, string> = {
+  travel_trailer: "travel trailer",
+  fifth_wheel: "fifth wheel",
+  toy_hauler: "toy hauler",
+  class_a: "Class A motorhome",
+  class_b: "Class B camper van",
+  class_c: "Class C motorhome",
+  truck_camper: "truck camper",
+  popup_camper: "pop-up camper",
+};
+
+function clipMeta(text: string, max = 155): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const stop = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("."));
+  return `${(stop > 80 ? cut.slice(0, stop) : cut).trimEnd()}…`;
+}
+
 export function buildSeoDescription(unit: CanonicalUnit, ctx: { price: number | null; tow: TowInsight | null; priceContext: PriceContext | null }): string {
-  const bits: string[] = [];
-  const cond = conditionLabel(unit);
-  const head = `${cond ? `${cond} ` : ""}${bareTitle(unit)}`;
+  const typeNoun = TYPE_NOUN[unit.rvType] ?? "RV";
+  const trim = (unit.trim || unit.floorplanCode || "").trim();
+  const model = [unit.model, trim && !norm(unit.model).includes(norm(trim)) ? trim : ""].filter(Boolean).join(" ");
+  const name = `${unit.year} ${unit.make} ${model}`.replace(/\s+/g, " ").trim();
   const dealer = dealerDisplayName(unit);
-  const loc = unitLocation(unit);
-  bits.push(`${head}${ctx.price != null ? `, ${usd(ctx.price)}` : ""} at ${dealer}${loc && !dealer.includes(unit.dealer.city || "\u0000") ? ` in ${loc}` : loc ? ` (${unit.dealer.state})` : ""}.`);
-  const specs: string[] = [];
-  if (unit.sleeps?.value != null) specs.push(`sleeps ${unit.sleeps.value}`);
-  if (unit.lengthFt?.value != null) specs.push(`${unit.lengthFt.value} ft`);
-  if (unit.dryWeightLbs?.value != null) specs.push(`${lbs(unit.dryWeightLbs.value)} dry`);
-  if (specs.length) bits.push(`${specs.join(", ").replace(/^./, (c) => c.toUpperCase())}.`);
-  if (ctx.priceContext && ctx.priceContext.position !== "near") {
-    bits.push(`${usd(Math.abs(ctx.priceContext.deltaUsd))} ${ctx.priceContext.position} the median of ${ctx.priceContext.compCount} similar listings.`);
-  } else if (ctx.priceContext) {
-    bits.push(`Priced near the median of ${ctx.priceContext.compCount} similar listings.`);
-  }
-  if (ctx.tow?.comfortable.length) bits.push(`Tow check: ${ctx.tow.comfortable.length} common ${ctx.tow.pickupsOnly ? "pickups" : "trucks and SUVs"} pull it with margin.`);
-  let out = "";
-  for (const b of bits) {
-    if ((out ? `${out} ${b}` : b).length > 160 && out) break;
-    out = out ? `${out} ${b}` : b;
-  }
-  return out;
+  const city = (unit.dealer.city ?? "").trim();
+  const state = (unit.dealer.state ?? "").trim();
+  const where = city && state ? `${city}, ${state}` : city || state;
+  const price = ctx.price != null ? ` for ${usd(ctx.price)}` : "";
+  const at = dealer ? ` at ${dealer}` : "";
+  const loc = where ? ` in ${where}` : "";
+  return clipMeta(`${name} ${typeNoun}${price}${at}${loc}. Specs, photos and tow fit on MatchRV.`);
 }
 
 // ── indexability + assembly ─────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { currentOrigin } from "@/lib/site-host";
 
@@ -71,6 +72,11 @@ export function SEO({ title, description, canonical, ogImage, jsonLd, noIndex, b
     ...(breadcrumbSchema ? [breadcrumbSchema] : []),
     ...(faqSchema ? [faqSchema] : []),
   ];
+
+  useEffect(() => {
+    if (typeof document === "undefined" || allSchemas.length === 0) return;
+    document.getElementById("matchrv-luxury-ssr-jsonld")?.remove();
+  }, [allSchemas.length]);
 
   return (
     <Helmet>

@@ -10,6 +10,7 @@ import {
 } from "@/components/luxury-chrome";
 import { trackLuxuryEvent } from "@/lib/luxury-analytics";
 import { cardFacts, cardPlace, cardTitle, formatLuxuryPriceMeta, type SwipeCard } from "@/lib/swipe-deck";
+import { ChevronDown } from "lucide-react";
 import "./luxury.css";
 
 const BASE = import.meta.env.BASE_URL || "/";
@@ -116,11 +117,12 @@ const CAMPAIGNS: Record<CampaignConfig["path"], CampaignConfig> = {
   },
 };
 
-export function LuxuryCampaignLanding() {
+export function LuxuryCampaignLanding({ ssrPath }: { ssrPath?: CampaignConfig["path"]; params?: unknown } = {}) {
   const rawPath =
-    typeof window === "undefined"
+    ssrPath ??
+    (typeof window === "undefined"
       ? "/prevost"
-      : (window.location.pathname.replace(/\/+$/, "") as CampaignConfig["path"]);
+      : (window.location.pathname.replace(/\/+$/, "") as CampaignConfig["path"]));
   const config = CAMPAIGNS[rawPath] ?? CAMPAIGNS["/prevost"];
 
   const [items, setItems] = useState<SwipeCard[]>([]);
@@ -357,6 +359,19 @@ export function LuxuryCampaignLanding() {
             </ul>
           </section>
         )}
+
+        <section aria-labelledby="campaign-faq-heading" className="max-w-4xl space-y-2 pt-2">
+          <h2 id="campaign-faq-heading" className="font-serif text-3xl mb-4">Frequently asked questions</h2>
+          {config.faqs.map((faq) => (
+            <details key={faq.question} className="border-b border-white/15 py-4 group">
+              <summary className="list-none cursor-pointer flex justify-between gap-4 items-center font-semibold text-[#F8F5ED]">
+                {faq.question}
+                <ChevronDown size={18} className="shrink-0 group-open:rotate-180 text-[#D9BD86]" />
+              </summary>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#BDB6A8]">{faq.answer}</p>
+            </details>
+          ))}
+        </section>
 
         <LuxuryAdvisorContactStrip surface={`campaign_${config.path.slice(1)}`} compact />
       </main>

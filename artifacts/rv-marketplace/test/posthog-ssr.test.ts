@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isLikelyBotTraffic } from "@/lib/privacy-choice";
 
 const posthogMock = vi.hoisted(() => ({
   init: vi.fn(),
@@ -115,5 +116,38 @@ describe("posthog init guard", () => {
     expect(posthogMock.init).not.toHaveBeenCalled();
     expect(error.mock.calls.flat().join("\n")).toContain("VITE_POSTHOG_KEY");
     expect(error.mock.calls.flat().join("\n")).toContain("VITE_POSTHOG_HOST");
+  });
+
+  it.each([
+    ["Googlebot", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", false],
+    ["GPTBot", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.0", false],
+    ["ClaudeBot", "Mozilla/5.0 compatible; ClaudeBot/1.0; +claudebot@anthropic.com", false],
+    ["HeadlessChrome", "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/120.0.0.0 Safari/537.36", false],
+    ["webdriver", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36", true],
+  ])("flags %s traffic as bot traffic", (_label, ua, webdriver) => {
+    expect(isLikelyBotTraffic(ua, webdriver)).toBe(true);
+  });
+
+  it.each([
+    ["mobile Safari", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"],
+    ["desktop Chrome", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"],
+  ])("allows %s human traffic", (_label, ua) => {
+    expect(isLikelyBotTraffic(ua, false)).toBe(false);
+  });
+
+  it.each([
+    ["Googlebot/2.1", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", false],
+    ["GPTBot/1.0", "Mozilla/5.0 compatible; GPTBot/1.0", false],
+    ["webdriver true", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0.0.0 Safari/537.36", true],
+  ])("does not initialize PostHog for %s", async (_label, userAgent, webdriver) => {
+    vi.stubEnv("SSR", "");
+    vi.stubGlobal("window", { location: { hostname: "luxury.matchrv.com", pathname: "/" } });
+    vi.stubGlobal("navigator", { userAgent, webdriver });
+    vi.stubEnv("VITE_POSTHOG_KEY", "phc_dummy");
+    vi.stubEnv("VITE_POSTHOG_HOST", "https://us.i.posthog.com");
+
+    await loadPosthog();
+
+    expect(posthogMock.init).not.toHaveBeenCalled();
   });
 });

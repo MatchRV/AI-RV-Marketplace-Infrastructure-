@@ -61,7 +61,10 @@
     <script>
       (function(){
         var off = false;
-        try { off = navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1"; } catch (e) {}
+        try {
+          var isBot = navigator.webdriver === true || /Googlebot|Bingbot|DuckDuckBot|Applebot|GPTBot|OAI-SearchBot|ClaudeBot|PerplexityBot|AhrefsBot|SemrushBot|Bytespider|YandexBot|Baiduspider|facebookexternalhit|Slackbot|Twitterbot|LinkedInBot|HeadlessChrome|Playwright|Puppeteer|Lighthouse|Chrome-Lighthouse/i.test(navigator.userAgent || "");
+          off = isBot || navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1";
+        } catch (e) {}
         window.__mrvTrackingOff = off;
       })();
     </script>
@@ -73,7 +76,7 @@
         var h = window.location.hostname;
         var path = window.location.pathname.replace(/\/+$/, "");
         // No session replay on luxury surfaces or pages that render private enrollment codes.
-        if (/^(luxury|newmar)\.(matchrv\.com|localhost|matchrv\.local)$/.test(h) || ["/luxury","/factory-order","/private-collection","/seller-application","/luxury-registry"].indexOf(path) !== -1) return;
+        if (/^(luxury|newmar)\.(matchrv\.com|localhost|matchrv\.local)$/.test(h) || ["/luxury","/factory-order","/private-collection","/seller-application","/luxury-registry","/loki","/prevost","/tiffin-diesel","/marathon","/newell","/luxury-guides"].indexOf(path) !== -1 || path.indexOf("/luxury-guides/") === 0) return;
         if (h.indexOf("replit.dev") !== -1 || h.indexOf("localhost") !== -1 || h.indexOf("127.0.0.1") !== -1) return;
         (function(c,l,a,r,i,t,y){
           c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};

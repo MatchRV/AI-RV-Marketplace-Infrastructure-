@@ -46,6 +46,17 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("node_modules/@clerk/")) return "vendor-clerk";
+          if (id.includes("node_modules/posthog-js/")) return "vendor-posthog";
+          if (id.includes("node_modules/framer-motion/")) return "vendor-motion";
+          if (id.includes("node_modules/@tanstack/")) return "vendor-query";
+        },
+      },
+    },
   },
   server: {
     port,

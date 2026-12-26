@@ -37,10 +37,24 @@ export function optedOut(): boolean {
   }
 }
 
-/** True when analytics may run on this page view. False on the server (prerender). */
+export const BOT_UA_PATTERN = /Googlebot|Bingbot|DuckDuckBot|Applebot|GPTBot|OAI-SearchBot|ClaudeBot|PerplexityBot|AhrefsBot|SemrushBot|Bytespider|YandexBot|Baiduspider|facebookexternalhit|Slackbot|Twitterbot|LinkedInBot|HeadlessChrome|Playwright|Puppeteer|Lighthouse|Chrome-Lighthouse/i;
+
+export function isLikelyBotTraffic(ua?: string, webdriver?: boolean): boolean {
+  try {
+    const isWebdriver = webdriver ?? (typeof navigator !== "undefined" && navigator.webdriver === true);
+    if (isWebdriver) return true;
+    const userAgent = ua ?? (typeof navigator !== "undefined" ? (navigator.userAgent ?? "") : "");
+    return BOT_UA_PATTERN.test(userAgent);
+  } catch {
+    return false;
+  }
+}
+
+/** True when analytics may run on this page view. False on the server (prerender) or for bots/crawlers. */
 export function trackingAllowed(): boolean {
   if (typeof window === "undefined") return false;
   if (window.__mrvTrackingOff === true) return false;
+  if (isLikelyBotTraffic()) return false;
   return !gpcOn() && !optedOut();
 }
 

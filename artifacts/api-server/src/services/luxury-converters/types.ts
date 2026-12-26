@@ -60,6 +60,22 @@ export function builderSlug(conversionBuilder: string, fallback: ConverterSource
   return cleaned || fallback;
 }
 
+const RAW_SLUG_TITLE_RX = /\b(?:19|20)\d{2}-[A-Z0-9]+(?:-[A-Z0-9]+)+\b/gi;
+const TRAILING_TRUNCATED_SLUG_RX =
+  /\s+\b(?:PREVOST|FORETRAVEL|MARATHON|LIBERTY|MILLENNIUM|FEATHERLITE|EMERA|FEATH|REALM-PR)[A-Z0-9-]{2,}\b$/i;
+
+/** Strip raw internal URL slugs from converter titles (keeps types.ts standalone for isolated smoke tests). */
+export function sanitizeConverterTitle(rawTitle: string | null | undefined, fallback: string): string {
+  const cleaned = (rawTitle ?? "")
+    .replace(RAW_SLUG_TITLE_RX, " ")
+    .replace(TRAILING_TRUNCATED_SLUG_RX, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[-–·\s]+|[-–·\s]+$/g, "")
+    .trim();
+  if (!cleaned || /^(?:19|20)\d{2}-/.test(cleaned)) return fallback;
+  return cleaned;
+}
+
 export type ConverterAvailabilityStatus =
   | "available"
   | "sold"
@@ -79,6 +95,7 @@ export interface NormalizedConverterCoach {
   chassisYear: number | null;
   chassisPlatform: string | null; // e.g. "Prevost H3-45 VIP" (null for non-Prevost coaches)
   model?: string; // Optional explicit model (e.g. "REALM Presidential", "Magna 630")
+  lengthFt?: number | null;
   slideouts: 2 | 3 | 4 | null;
   priceUsd: number | null;
   priceOnRequest: boolean;
@@ -196,16 +213,27 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
     coach.model?.trim() ||
     [coach.chassisPlatform, realBuild].filter(Boolean).join(" ").trim() ||
     "Motorcoach";
+  const fallbackTitle = `${coach.conversionYear} ${coach.conversionBuilder} ${coach.chassisPlatform ?? ""} ${realBuild} ${slideLabel}`
+    .replace(/\s+/g, " ")
+    .trim();
+  const explicitLengthFt =
+    typeof coach.lengthFt === "number" && Number.isFinite(coach.lengthFt) && coach.lengthFt >= 30 && coach.lengthFt <= 45
+      ? Math.round(coach.lengthFt)
+      : null;
+  const lengthFact =
+    explicitLengthFt !== null
+      ? listFact(explicitLengthFt)
+      : coach.chassisPlatform && /45\b/.test(coach.chassisPlatform)
+        ? listFact(45, "Standard 45 ft Prevost platform.")
+        : coach.chassisPlatform && /40\b/.test(coach.chassisPlatform)
+          ? listFact(40, "Standard 40 ft Prevost platform.")
+          : nullFact<number>();
 
   return {
     id,
     vin: coach.vin ? coach.vin.toUpperCase() : null,
     stockNumber: realBuild || null,
-    title:
-      coach.title ||
-      `${coach.conversionYear} ${coach.conversionBuilder} ${coach.chassisPlatform ?? ""} ${realBuild} ${slideLabel}`
-        .replace(/\s+/g, " ")
-        .trim(),
+    title: sanitizeConverterTitle(coach.title, fallbackTitle),
     year: coach.conversionYear,
     make: coach.conversionBuilder,
     model: cleanModel,
@@ -216,7 +244,7 @@ export function converterCoachToCanonicalUnit(coach: NormalizedConverterCoach): 
     status: coach.availability === "available" ? "available" : coach.availability === "sold" ? "sold" : "unknown",
     priceUsd: priceFact,
     msrpUsd: nullFact<number>(),
-    lengthFt: coach.chassisPlatform && /45\b/.test(coach.chassisPlatform) ? listFact(45, "Standard 45 ft Prevost platform.") : nullFact<number>(),
+    lengthFt: lengthFact,
     dryWeightLbs: nullFact<number>(),
     gvwrLbs: nullFact<number>(),
     hitchWeightLbs: nullFact<number>(),

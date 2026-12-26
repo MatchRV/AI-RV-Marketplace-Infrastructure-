@@ -50,5 +50,9 @@ describe("listing page claims are backed by data", () => {
     expect(src).toMatch(/\{\/\* Price analysis: only with an independent market value \*\/\}\s*\{priceAnalysis && \(/);
     expect(src).toMatch(/featureLabel\(facts\.generator\)/);
     expect(src).toMatch(/featureLabel\(facts\.solar\)/);
+    expect(src).not.toContain('"Not listed"');
+    expect(src).not.toContain("listing.slides ?? 0");
+    expect(src).toMatch(/cleanLocation\s*&&\s*<MapPin/);
+    expect(src).toContain('"Price on request"');
   });
 });

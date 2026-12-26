@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { publicListingId } from "@workspace/agent-core";
 import { ArrowRight, ExternalLink, MapPin, ShieldCheck } from "lucide-react";
 import { SEO } from "@/components/seo";
 import {
@@ -333,7 +334,7 @@ export function LuxuryCampaignLanding() {
                           </button>
                         ) : (
                           <a
-                            href={`/listing/${encodeURI(card.id)}`}
+                            href={`/listing/${encodeURI(publicListingId(card.id))}`}
                             className="text-xs font-semibold text-[#D9BD86] hover:underline"
                           >
                             View details

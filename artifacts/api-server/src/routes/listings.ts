@@ -5,6 +5,7 @@ import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
 import { orderListingPhotos } from "@workspace/agent-core";
 import { classifyHost } from "../lib/site-host";
+import { sanitizeLuxuryDisplayModel } from "../lib/luxury-eligibility";
 import { getLuxuryCatalogPool } from "../services/swipe-deck";
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
@@ -345,15 +346,42 @@ router.get("/listings/:id", async (req, res) => {
     if (luxuryOnly) {
       const entry = getLuxuryCatalogPool().byId.get(requestedId);
       if (!entry) return void res.status(404).json({ message: "Listing not found" });
-      const row = getSnapshotListingById(requestedId);
-      if (row) return void res.json(toSnapshotDetail(row));
       const { unit, decision } = entry;
+      const make = decision.displayMake ?? unit.make;
+      const model =
+        decision.displayModel ??
+        sanitizeLuxuryDisplayModel(
+          unit.model,
+          decision.chassisPlatform ?? decision.modelFamily ?? "Motorcoach",
+        );
+      const fallbackTitle = `${unit.year} ${make} ${model}`.replace(/\s+/g, " ").trim();
+      const title = sanitizeLuxuryDisplayModel(unit.title, fallbackTitle);
+      const location = [unit.dealer.city, unit.dealer.state]
+        .map((s) => (s ?? "").trim())
+        .filter(Boolean)
+        .join(", ");
+      const row = getSnapshotListingById(requestedId);
+      if (row) {
+        const detail = toSnapshotDetail(row);
+        return void res.json({
+          ...detail,
+          title,
+          make,
+          model,
+          location,
+          slides: Number(row.slides) > 0 ? Number(row.slides) : undefined,
+          sleeps: Number(row.sleeps) > 0 ? Number(row.sleeps) : undefined,
+          priceOnRequest: decision.isPriceOnRequest || undefined,
+          conversionBuilder: decision.conversionBuilder ?? undefined,
+          chassisPlatform: decision.chassisPlatform ?? undefined,
+        });
+      }
       const price = unit.priceUsd.value ?? 0;
       return void res.json({
         id: unit.id,
-        title: unit.title,
-        make: decision.displayMake ?? unit.make,
-        model: decision.displayModel ?? unit.model,
+        title,
+        make,
+        model,
         year: unit.year,
         type: unit.rvType,
         price,
@@ -361,9 +389,9 @@ router.get("/listings/:id", async (req, res) => {
         dealScore: "fair_deal",
         dealSavings: 0,
         length: unit.lengthFt.value ?? undefined,
-        slides: unit.slideouts.value ?? 0,
-        sleeps: unit.sleeps.value ?? 0,
-        location: `${unit.dealer.city}, ${unit.dealer.state}`,
+        slides: unit.slideouts.value != null && unit.slideouts.value > 0 ? unit.slideouts.value : undefined,
+        sleeps: unit.sleeps.value != null && unit.sleeps.value > 0 ? unit.sleeps.value : undefined,
+        location,
         state: unit.dealer.state,
         dealerName: unit.dealer.name,
         dealerId: unit.dealer.id,

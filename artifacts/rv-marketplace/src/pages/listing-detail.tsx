@@ -390,6 +390,27 @@ export function ListingDetail() {
   const domLabel = daysOnMarketLabel(listing as { firstSeenAt?: string | null });
   const aboutText = cleanDescription(listing.description);
   const facts = listing as unknown as { generator?: boolean | null; solar?: boolean | null };
+  const cleanLocation = (listing.location ?? "").replace(/^\s*,\s*|\s*,\s*$/g, "").trim();
+  const isPor = Boolean((listing as { priceOnRequest?: boolean }).priceOnRequest) || !(Number(listing.price) > 0);
+  const knownSpecs: Array<{ label: string; value: string | number }> = [];
+  if (typeof listing.length === "number" && listing.length > 0) {
+    knownSpecs.push({ label: "Length", value: `${listing.length} ft` });
+  }
+  if (typeof listing.slides === "number" && listing.slides > 0) {
+    knownSpecs.push({ label: "Slides", value: listing.slides });
+  }
+  if (typeof listing.sleeps === "number" && listing.sleeps > 0) {
+    knownSpecs.push({ label: "Sleeps", value: listing.sleeps });
+  }
+  if (typeof listing.dryWeight === "number" && listing.dryWeight > 0) {
+    knownSpecs.push({ label: "Dry Weight", value: `${formatNumber(listing.dryWeight)} lbs` });
+  }
+  if (facts.generator != null) {
+    knownSpecs.push({ label: "Generator", value: featureLabel(facts.generator) });
+  }
+  if (facts.solar != null) {
+    knownSpecs.push({ label: "Solar", value: featureLabel(facts.solar) });
+  }
   const chip = DEAL_CHIP[listing.dealScore] ?? DEAL_CHIP.fair_deal;
   const photos = cleanListingImages(listing.images);
   const safePhoto = photos.length ? Math.min(activePhoto, photos.length - 1) : 0;
@@ -492,7 +513,7 @@ export function ListingDetail() {
     : 0;
 
   const hasServerUnitJsonLd = typeof document !== "undefined" && Boolean(document.getElementById("matchrv-unit-jsonld"));
-  const listingDescription = `${listing.condition === "new" ? "New" : "Used"} ${listing.year} ${listing.make} ${listing.model} ${formatRvType(listing.type)} for sale${listing.location ? ` in ${listing.location}` : ""}. ${listing.price ? `Priced at $${listing.price.toLocaleString()}.` : ""} ${aboutText ? aboutText.slice(0, 100) + "…" : "View photos and specs on MatchRV."}`.slice(0, 160);
+  const listingDescription = `${listing.condition === "new" ? "New" : "Used"} ${listing.year} ${listing.make} ${listing.model} ${formatRvType(listing.type)} for sale${cleanLocation ? ` in ${cleanLocation}` : ""}. ${!isPor ? `Priced at $${listing.price.toLocaleString()}.` : ""} ${aboutText ? aboutText.slice(0, 100) + "…" : "View photos and specs on MatchRV."}`.slice(0, 160);
 
   return (
     <Layout>
@@ -526,15 +547,17 @@ export function ListingDetail() {
             <h1 className="font-display font-black text-2xl md:text-3xl text-[#161d1d] leading-tight tracking-tight cursor-default select-none">
               {listing.title}
             </h1>
-            <div className="flex items-center gap-1.5 text-sm text-[#3b4949] mt-2">
-              <MapPin className="w-4 h-4 text-[#00696b]" />
-              {listing.location}{domLabel ? ` · ${domLabel}` : ""}
-            </div>
+            {(cleanLocation || domLabel) && (
+              <div className="flex items-center gap-1.5 text-sm text-[#3b4949] mt-2">
+                {cleanLocation && <MapPin className="w-4 h-4 text-[#00696b]" />}
+                {[cleanLocation, domLabel].filter(Boolean).join(" · ")}
+              </div>
+            )}
           </div>
 
           <div className="text-left md:text-right">
             <div className="font-display font-black text-4xl text-[#0B1117] tracking-tight">
-              {formatCurrency(listing.price)}
+              {isPor ? "Price on request" : formatCurrency(listing.price)}
             </div>
             {priceAnalysis && (
               <div className="flex items-center md:justify-end gap-2 mt-1">
@@ -640,15 +663,14 @@ export function ListingDetail() {
               </div>
             )}
 
-            {/* Key specs */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <SpecItem label="Length" value={listing.length ? `${listing.length} ft` : "Not listed"} />
-              <SpecItem label="Sleeps" value={listing.sleeps ?? "Not listed"} />
-              <SpecItem label="Slides" value={listing.slides ?? 0} />
-              <SpecItem label="Dry Weight" value={listing.dryWeight ? `${formatNumber(listing.dryWeight)} lbs` : "Not listed"} />
-              <SpecItem label="Generator" value={featureLabel(facts.generator)} />
-              <SpecItem label="Solar" value={featureLabel(facts.solar)} />
-            </div>
+            {/* Key specs (only known, non-empty values are displayed) */}
+            {knownSpecs.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {knownSpecs.map((spec) => (
+                  <SpecItem key={spec.label} label={spec.label} value={spec.value} />
+                ))}
+              </div>
+            )}
 
             {/* Price analysis: only with an independent market value */}
             {priceAnalysis && (

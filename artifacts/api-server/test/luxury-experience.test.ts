@@ -1,10 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { once } from "node:events";
+import { afterAll, describe, expect, it } from "vitest";
+import app from "../src/app";
 import { luxuryMakeScope, isLuxuryCatalogBrand } from "../src/lib/luxury-scope";
 import { renderLuxuryPage, renderLuxuryServicePage } from "../src/lib/luxury-seo";
 import { coreUrlsFor } from "../src/lib/sitemap-core-urls";
 import { classifyHost, migrationTarget, LUXURY_SERVICE_PATHS } from "../src/lib/site-host";
+import { resetConverterOverlayCache } from "../src/services/luxury-converters/store";
 
 const shell = '<html><head><title>Old</title><link rel="canonical" href="https://matchrv.com/"></head><body><div id="root"></div></body></html>';
+
+afterAll(() => {
+  resetConverterOverlayCache();
+});
+
 describe("Tiffin & Newmar shopping experience", () => {
   it("allows the fixed pair and three-brand scopes only", () => {
     expect(luxuryMakeScope("Tiffin,Newmar")).toEqual(["Tiffin", "Newmar"]);
@@ -62,5 +70,88 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(migrationTarget("matchrv.com", "/guides")).toBeNull();
     expect(migrationTarget("tiffin.matchrv.com", "/")).toBeNull();
     expect(migrationTarget("matchrv.com", "/luxury")).toBeNull();
+  });
+
+  it("sanitizes raw slug titles and omits fake 0 slides/sleeps on GET /api/listings/:id?luxury=1", async () => {
+    const nowIso = new Date().toISOString();
+    resetConverterOverlayCache({
+      version: 1,
+      updatedAt: nowIso,
+      sources: {
+        olympia: {
+          sourceId: "olympia",
+          sourceName: "Olympia Luxury Coaches",
+          syncedAt: nowIso,
+          robotsAllowed: true,
+          robotsNote: "test",
+          discoveredCount: 1,
+          availableCount: 1,
+          soldOrSkippedCount: 0,
+          quarantinedCount: 0,
+          coaches: [
+            {
+              sourceId: "olympia",
+              sourceName: "Olympia Luxury Coaches",
+              conversionBuilder: "Emerald Luxury Coaches",
+              buildNumber: "2024-PREVOST-H3-45-EMERA",
+              title: "2024-PREVOST-H3-45-EMERA",
+              condition: "used",
+              conversionYear: 2024,
+              chassisYear: null,
+              chassisPlatform: "Prevost H3-45",
+              slideouts: null,
+              priceUsd: null,
+              priceOnRequest: true,
+              mileage: null,
+              availability: "available",
+              locationCity: "Murfreesboro",
+              locationState: "TN",
+              dealerName: "Olympia Luxury Coaches",
+              dealerDomain: "olympialuxurycoaches.com",
+              originalListingUrl: "https://www.olympialuxurycoaches.com/coaches/2024-prevost-h3-45-emerald",
+              exteriorImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em1.jpg"],
+              interiorImages: [],
+              floorplanImages: [],
+              allImages: ["https://cdn.prod.website-files.com/5f8931fef45fc6ae8699189f/em1.jpg"],
+              vin: null,
+              features: [],
+              description: null,
+              lastVerifiedAt: nowIso,
+              quarantineReasons: [],
+            },
+          ],
+          quarantined: [],
+          structureWarnings: [],
+          errors: [],
+        },
+      },
+    });
+
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const addr = server.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      const catRes = await fetch(`http://127.0.0.1:${port}/api/swipe/catalog?luxury=1&make=Emerald%20Luxury%20Coaches`);
+      expect(catRes.status).toBe(200);
+      const cat = (await catRes.json()) as { items: Array<{ id: string }> };
+      const unitId = cat.items[0]?.id;
+      expect(unitId).toMatch(/^conv:emerald:/);
+      expect(unitId).not.toContain("olympia");
+
+      const res = await fetch(`http://127.0.0.1:${port}/api/listings/${encodeURIComponent(unitId!)}?luxury=1`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(String(body.title)).not.toContain("2024-PREVOST-H3-45-EMERA");
+      expect(String(body.model)).not.toContain("EMERA");
+      expect(body.slides).toBeUndefined();
+      expect(body.sleeps).toBeUndefined();
+      expect(body.length).toBe(45);
+      expect(body.location).toBe("Murfreesboro, TN");
+      expect(body.priceOnRequest).toBe(true);
+    } finally {
+      server.close();
+      resetConverterOverlayCache();
+    }
   });
 });

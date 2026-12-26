@@ -10,6 +10,7 @@ import { cardFacts, cardTitle, defaultInquiryMessage, formatLuxuryPriceMeta, for
 import { NAVY, TEAL, TEAL_DARK, LINE } from "./tokens";
 import { DealerSiteLink } from "@/components/dealer-handoff";
 import { compareItemFromCard, loadCompare, toggleCompare } from "@/lib/compare-store";
+import { trackLuxuryEvent } from "@/lib/luxury-analytics";
 
 const BASE = import.meta.env.BASE_URL || "/";
 
@@ -173,7 +174,16 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
                   data-testid="detail-compare"
                   onClick={() => {
                     const result = toggleCompare(compareItemFromCard(card));
-                    setInCompare(result.items.some((item) => item.id === card.id));
+                    const added = result.items.some((item) => item.id === card.id);
+                    setInCompare(added);
+                    if (luxuryMode) {
+                      trackLuxuryEvent("luxury_compare_toggle", {
+                        surface: "detail_sheet",
+                        action: added ? "add" : "remove",
+                        unit_id: card.id,
+                        make: card.make,
+                      });
+                    }
                   }}
                   className="mt-2 w-full rounded-full py-3 text-sm font-extrabold"
                   style={{ border: `1px solid ${LINE}`, color: NAVY }}

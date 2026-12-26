@@ -43,6 +43,14 @@
 .luxury-experience #luxury-explorer [data-testid="shop-grid-card"] {
   border-radius: 0;
   border-color: var(--luxury-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 460px;
+}
+.luxury-experience #verified-standards,
+.luxury-experience #about-matchrv,
+.luxury-experience #find-my-coach {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 680px;
 }
 .luxury-experience #luxury-explorer [data-testid="shop-grid-list"] { gap: 1.75rem; }
 .luxury-experience #luxury-explorer [id="luxury-explorer-title"] {

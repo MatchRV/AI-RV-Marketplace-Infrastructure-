@@ -11,7 +11,9 @@ import { createHash } from "node:crypto";
 import { brandMatches, canonicalBrand, dealerVideoUrl, isFloorplanUrl, modelMatches, orderListingPhotos, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
-import { checkPhoto, usablePhotoUrl } from "./search-ready";
+import { checkPhoto } from "./search-ready";
+import { deckPhoto, displayMake, deckEligible } from "./deck-eligibility";
+export { deckPhoto, displayMake, deckEligible };
 import { isBoilerplateDescription } from "../lib/description-boilerplate";
 import {
   deduplicateLuxuryUnits,
@@ -107,42 +109,11 @@ function knownSpec(f: Fact<number> | undefined): number | undefined {
   return f.value;
 }
 
-/** Deck photos must be the dealer's own shots: drop catalog/stock images some feeds mix in (e.g. ".../sku/.../originals/..."). Floorplans stay in the gallery and are reordered behind photos. */
-export const deckPhoto = (url: string) => {
-  try {
-    if (isFloorplanUrl(url)) {
-      const parsed = new URL(url);
-      return parsed.protocol === "https:" && !parsed.username && !parsed.password && !/\/sku\//i.test(parsed.pathname);
-    }
-    return usablePhotoUrl(url) && !/\/sku\//i.test(new URL(url).pathname);
-  } catch {
-    return false;
-  }
-};
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-/** The make field sometimes holds the dealer's own name ("Camper City"); that is not a brand and would leak the dealer. */
-export function displayMake(u: CanonicalUnit): string | null {
-  const mm = unitMakeModel(u);
-  const brand = (mm.brand || "").trim();
-  if (!brand || /unknown|unspecified/i.test(brand)) return null;
-  if (mm.brandSource === "raw_make") {
-    const b = norm(brand), d = norm(u.dealer.name ?? "");
-    if (b && d && (d.includes(b) || b.includes(d))) return null;
-  }
-  return brand;
-}
-
 export function dealerKey(u: CanonicalUnit): string {
   const basis = u.provenance?.dealerDomain || u.dealer.id || u.dealer.name;
   return createHash("sha256").update(`matchrv-swipe:${basis}`).digest("hex").slice(0, 12);
 }
 
-export function deckEligible(u: CanonicalUnit): boolean {
-  return u.status === "available" && u.year > 1980 && publishedPrice(u) !== null &&
-    !!u.model && !/unknown|unspecified/i.test(u.model) && displayMake(u) !== null &&
-    !!u.dealer?.name && !!u.dealer.city && !!u.dealer.state &&
-    u.images.some(deckPhoto);
-}
 
 export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
   const photos = orderListingPhotos(u.images.filter(deckPhoto));

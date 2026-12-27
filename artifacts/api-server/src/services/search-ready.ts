@@ -1,6 +1,7 @@
 import { orderListingPhotos, runSearch, type CanonicalUnit, type Constraints, type Fact } from "@workspace/agent-core";
 import { getInventory, perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
+import { deckEligible } from "./deck-eligibility";
 
 /** Price: the dealer's own published number only. A manufacturer spec is never a price. */
 const published = (fact: Fact<number>) => fact.value !== null && fact.value > 0 && (fact.source === "dealer_listing" || fact.source === "derived_text");
@@ -14,7 +15,7 @@ const publishedSpec = (fact: Fact<number>) =>
 /** Motorhomes are not towables. A missing GVWR/dry weight stays unknown; it does not hide the coach. */
 const MOTORHOME_TYPES = new Set(["class_a", "class_b", "class_c"]);
 export const SEARCHABLE_UNITS_NOTE =
-  "In-page WebMCP search_inventory only: a published price, length, sleeps, and photo, plus a published weight on towables. Length, sleeps and weight count when the dealer published them or the manufacturer's own source-linked spec for the exact floorplan states them; price is always the dealer's. A motorhome is not withheld only because that weight is unpublished. This count is not the listing total and not the ChatGPT search_rvs corpus.";
+  "Units the in-page search_inventory and shop Outfitter can draw on: the same listable listings as the /shop grid and swipe deck (available, dealer price, make and model, dealer city and state, a usable photo). A missing length, sleeps or weight does not hide a unit unless the shopper asks for that spec; then an unknown value stays unverified and is not recommended. This count is not the listing total and not the ChatGPT search_rvs corpus.";
 export function usablePhotoUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -35,7 +36,19 @@ export function isSearchReady(unit: CanonicalUnit): boolean {
 }
 
 /** Complete listings from the screened inventory (records held for age, price or a category conflict are not searchable). */
-const readyFor = perSnapshot((inv) => getScreenedInventory(inv).units.filter(isSearchReady));
+/**
+ * Search pool for /api/agent/search and the shop Outfitter.
+ *
+ * This used to be the "search-ready" subset, which also required a published length, sleeps and (for towables)
+ * weight. Most dealer listings do not publish length, so a plain ZIP/radius search drew on about 33,000 of
+ * 166,000 units and local shoppers missed most nearby RVs. The pool is now the same listable set the /shop
+ * grid uses (deckEligible on the screened inventory). Spec constraints are still enforced per unit by the
+ * search engine: a unit whose required spec is unknown is "unverified" and searchReadyInventory drops it.
+ */
+const readyFor = perSnapshot((inv) => getScreenedInventory(inv).units.filter(deckEligible));
+/** The older, stricter completeness subset, kept for reporting. */
+const strictReadyFor = perSnapshot((inv) => getScreenedInventory(inv).units.filter(isSearchReady));
+export const strictReadyUnits = () => strictReadyFor().slice();
 /** A fresh array each call (callers may filter or reorder it); the filter itself runs once per snapshot. */
 export const readyUnits = () => readyFor().slice();
 const photoCache = new Map<string, { expires: number; ok: boolean }>();
@@ -57,7 +70,7 @@ export async function checkPhoto(url: string): Promise<boolean> {
 }
 
 export async function searchReadyInventory(constraints: Constraints, limit = 12, corpus = readyUnits(), photoCheck = checkPhoto) {
-  const outcome = runSearch(corpus.filter(isSearchReady), constraints);
+  const outcome = runSearch(corpus.filter(deckEligible), constraints);
   // Unknown hard requirements must not become recommendations.
   const ranked = outcome.results.filter(match => match.hardStatus === "pass");
   const selected: typeof ranked = [];
@@ -81,7 +94,7 @@ export async function searchReadyInventory(constraints: Constraints, limit = 12,
     noLocalMatches: Boolean(constraints.location) && selected.length === 0,
   }, readiness: {
     totalInventory: getInventory().units.length,
-    eligibleInventory: corpus.filter(isSearchReady).length,
+    eligibleInventory: corpus.filter(deckEligible).length,
     matchedBeforePhotoCheck: ranked.length,
     inspected,
     photoCheckLimited: inspected < ranked.length && selected.length < limit,

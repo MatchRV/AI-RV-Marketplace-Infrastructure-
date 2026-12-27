@@ -3,13 +3,26 @@ import { isBoilerplateDescription } from "../lib/description-boilerplate";
 import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
-import { presentListingPhotos } from "../services/listing-photo-present";
+import { presentListingPhotos, presentPhotoLedLead } from "../services/listing-photo-present";
+import { isFloorplanUrl } from "@workspace/agent-core";
 import { classifyHost } from "../lib/site-host";
 import { sanitizeLuxuryDisplayModel } from "../lib/luxury-eligibility";
 import { getLuxuryCatalogPool } from "../services/swipe-deck";
 import { knownSleeps } from "../lib/known-sleeps";
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
+
+/** Presented-gallery status. Source URLs on the listing row are not rewritten. */
+function listingPhotoStatus(source: readonly string[]) {
+  const presented = presentListingPhotos(source);
+  const floorplans = presented.filter((url) => isFloorplanUrl(url)).length;
+  return {
+    verified: presented.length - floorplans,
+    floorplans,
+    unavailable: Math.max(0, source.filter((url) => typeof url === "string" && url.length > 0).length - presented.length),
+    leadValid: presentPhotoLedLead(source) !== undefined,
+  };
+}
 
 const VALID_TYPES = new Set([
   "class_a", "class_b", "class_c",
@@ -66,6 +79,7 @@ function formatListing(row: Record<string, unknown>) {
     dealerName: row.dealer_name ?? row.dealerName,
     dealerId: row.dealer_id ?? row.dealerId,
     images: presentListingPhotos((row.images as string[]) ?? []),
+    photoStatus: listingPhotoStatus((row.images as string[]) ?? []),
     daysOnMarket: Number(row.days_on_market ?? row.daysOnMarket ?? 0),
     condition: row.condition ?? "used",
     isNew: Boolean(row.is_new ?? row.isNew),

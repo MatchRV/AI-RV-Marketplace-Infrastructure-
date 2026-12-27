@@ -89,8 +89,12 @@ describe("listings routes do not decode photos", () => {
 
       const detail = await originalFetch(`http://127.0.0.1:${port}/api/listings/${encodeURIComponent(listingId)}`);
       expect(detail.status).toBe(200);
-      const detailBody = await detail.json() as { images: string[] };
+      const detailBody = await detail.json() as { images: string[]; photoStatus?: { verified: number; floorplans: number; unavailable: number; leadValid: boolean } };
       expect(detailBody.images).toEqual(presentListingPhotos(rawImages));
+      expect(detailBody.photoStatus).toBeTruthy();
+      expect(detailBody.photoStatus!.verified + detailBody.photoStatus!.floorplans).toBe(detailBody.images.length);
+      expect(detailBody.photoStatus!.unavailable).toBe(Math.max(0, rawImages.length - detailBody.images.length));
+      expect(getSnapshotListingById(listingId)?.images).toEqual(rawImages);
       if (detailBody.images.length > 1) {
         expect(isFloorplanUrl(detailBody.images[0])).toBe(false);
       }

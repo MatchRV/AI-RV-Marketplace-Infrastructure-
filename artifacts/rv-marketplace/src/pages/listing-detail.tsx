@@ -644,6 +644,15 @@ export function ListingDetail() {
               </div>
             )}
 
+            {listing.photoStatus ? (
+              <p className="text-sm text-[#3b4949]">
+                {listing.photoStatus.verified} verified photo{listing.photoStatus.verified === 1 ? "" : "s"}
+                {listing.photoStatus.floorplans > 0 ? ` · ${listing.photoStatus.floorplans} floorplan${listing.photoStatus.floorplans === 1 ? "" : "s"}` : ""}
+                {listing.photoStatus.unavailable > 0 ? ` · ${listing.photoStatus.unavailable} unavailable` : ""}
+                {listing.photoStatus.leadValid ? "" : " · no valid lead photo"}
+              </p>
+            ) : null}
+
             {/* Thumbnail strip */}
             {photos.length > 1 && (
               <div className="flex gap-3 overflow-x-auto pb-1">

@@ -198,10 +198,8 @@ export function CategoryListingsPage({
               </>
             ) : (
               <>
-                <strong data-rv-count="total">
-                  {liveTotal.value == null ? RV_COUNT_PLACEHOLDER : formatCount(liveTotal.value)}
-                </strong>
-                <span>live listings</span>
+                <strong data-rv-count="total">over 150,000</strong>
+                <span>RVs from dealer websites</span>
               </>
             )}
           </div>
@@ -263,7 +261,7 @@ export function CategoryListingsPage({
           ) : (
             <div className="rounded-2xl bg-[#07131D] border border-white/10 text-center py-12 px-6">
               <p className="text-[#A3B5C1] text-base mb-4">
-                Browse live nationwide dealer stock in Swipe mode or filter by state below.
+                Browse nationwide dealer listings in Swipe mode or filter by state below.
               </p>
               <Link
                 href={swipeUrl}
@@ -354,7 +352,7 @@ export function CategoryListingsPage({
           <div className="mt-16 bg-gradient-to-r from-[#0A1A27] to-[#04211F] border border-[#2DE2D2]/25 rounded-[2rem] p-10 text-center text-[#EAF2F5]">
             <h2 className="font-app-display font-extrabold text-2xl md:text-3xl mb-3">Ready to find your RV?</h2>
             <p className="text-[#A3B5C1] mb-6 max-w-lg mx-auto">
-              Tell MatchRV AI who’s coming, your budget, and what you tow — or swipe through live dealer inventory right now.
+              Tell MatchRV AI who’s coming, your budget, and what you tow — or swipe through dealer listings right now.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/outfitter">

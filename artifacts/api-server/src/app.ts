@@ -429,9 +429,8 @@ const homeDir = resolvePath(import.meta.dirname, "../home");
 const homeIndex = resolvePath(homeDir, "index.html");
 
 /**
- * Live listing count for the landing page: the same screened, recommendable set that search_rvs
- * reports as eligibleUnits, which the app shows as "N live dealer RVs", so the two always agree.
- * Re-checked at most every five minutes; null (generic wording) if the check fails.
+ * Homepage inventory wording uses the owner-approved public copy "over 150,000".
+ * The snapshot remains the source of truth internally; the page does not print a live count.
  */
 const liveListingCount = createLiveListingCount(
   () => publicUnitCount() ?? 0,
@@ -468,9 +467,8 @@ export function renderConsumerHome(count: number | null, builtAt: string | null 
     .replace("<!--MATCHRV_HOME_JSONLD-->", homeJsonLd(faq))
     .replace("<!--MATCHRV_HOME_FAQ-->", renderFaqHtml(faq));
   if (updated) html = html.replace("<p class=\"fresh\" data-live-updated hidden></p>", `<p class="fresh" data-live-updated>Inventory updated ${escapeHtml(updated)}. Prices and availability come from dealer websites; confirm with the dealership.</p>`);
-  return count == null
-    ? html
-    : html.replaceAll("data-live-count>live dealer RVs<", `data-live-count>${count.toLocaleString("en-US")} live dealer RVs<`);
+  void count;
+  return html;
 }
 
 if (existsSync(homeIndex)) {

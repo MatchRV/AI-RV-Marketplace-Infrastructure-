@@ -18,8 +18,8 @@ import { publicSnapshotStats } from "./public-snapshot";
 export type InventoryCounts = SnapshotInventoryCounts;
 
 export const RV_COUNT_PLACEHOLDER = "\u2014";
-export const RV_COUNT_LIVE_STATUS = "RV count is live from MatchRV inventory.";
-export const RV_COUNT_UNAVAILABLE_STATUS = "Live RV count is unavailable right now.";
+export const RV_COUNT_LIVE_STATUS = "Over 150,000 RVs from dealer websites.";
+export const RV_COUNT_UNAVAILABLE_STATUS = "Over 150,000 RVs from dealer websites.";
 export const LLMS_COUNT_TOKEN = "{{LIVE_RV_COUNT}}";
 export const LLMS_DEALER_TOKEN = "{{LIVE_DEALER_COUNT}}";
 export const LLMS_BUILT_TOKEN = "{{SNAPSHOT_BUILT_ON}}";
@@ -118,11 +118,11 @@ export function applyInventoryCounts(html: string, counts: InventoryCounts | nul
     : `${tag}${stripped}`;
   out = out.replaceAll(
     `<dd data-rv-count="total">${RV_COUNT_PLACEHOLDER}</dd>`,
-    `<dd data-rv-count="total">${formatCount(counts.total)}</dd>`,
+    `<dd data-rv-count="total">over 150,000</dd>`,
   );
   out = out.replaceAll(
     `<strong data-rv-count="total">${RV_COUNT_PLACEHOLDER}</strong>`,
-    `<strong data-rv-count="total">${formatCount(counts.total)}</strong>`,
+    `<strong data-rv-count="total">over 150,000</strong>`,
   );
   out = out.replaceAll(
     `<span data-rv-count-status="total">${RV_COUNT_UNAVAILABLE_STATUS}</span>`,

@@ -89,47 +89,46 @@ function hit(path: string, host: string): Promise<{ status: number; location?: s
 }
 
 describe("matchrv.com/ home", () => {
-  it("serves the gateway landing page by default, with Enter and Sign in leading into the main site", async () => {
+  it("opens the shopping homepage by default, with search and browse leading into the shop", async () => {
     const res = await hit("/", "matchrv.com");
     expect(res.status).toBe(200);
-    expect(res.body).toContain("Unlock the New Way");
+    expect(res.body).toContain("Find your next RV.");
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
-    expect(res.body).toContain('href="/shop" data-cta="enter_site">Enter Site</a>');
-    expect(res.body).toContain('href="/sign-in" data-cta="sign_in">Sign in</a>');
-    expect(res.body).toContain('href="/shop" data-cta="start_search"');
+    expect(res.body).toContain('placeholder="Travel trailer under $40,000 near Tacoma"');
+    expect(res.body).toContain(">Search RVs</button>");
+    expect(res.body).toContain('href="/shop" data-cta="browse_all">Browse all RVs</a>');
+    expect(res.body).not.toContain("Unlock the New Way");
+    expect(res.body).not.toContain("Click Here to Enter");
+    expect(res.body).not.toContain("portal open");
     expect(res.body).not.toContain('href="/app/"');
     expect(res.body).not.toContain('href="/app/account"');
-    // View -> click tracking: named buttons only, skipped with GPC or an opt-out.
-    expect(res.body).toContain('data-cta="enter_site"');
     expect(res.body).toContain("globalPrivacyControl");
     expect(res.body).toContain('href="/privacy#choices"');
-    // Count is either the live screened number or the generic wording — never a made-up figure.
-    expect(res.body).toMatch(/data-live-count>(\d{1,3}(,\d{3})* )?live dealer RVs</);
+    expect(res.body).toContain("over 150,000");
+    expect(res.body).not.toMatch(/live dealer RVs/);
     expect((await hit("/", "www.matchrv.com")).status).toBe(200);
   });
 
-  it("renders the live count into the page", () => {
-    expect(renderConsumerHome(156377)).toContain("data-live-count>156,377 live dealer RVs<");
-    expect(renderConsumerHome(null)).toContain("data-live-count>live dealer RVs<");
+  it("uses the owner-approved public count wording", () => {
+    expect(renderConsumerHome(156377)).toContain("over 150,000");
+    expect(renderConsumerHome(null)).toContain("over 150,000");
+    expect(renderConsumerHome(156377)).not.toContain("156,377");
   });
 
   it("says plainly what MatchRV is, answers the FAQ with schema, and shows a real freshness date", () => {
     const html = renderConsumerHome(156377, "2026-12-09T00:30:00.000Z");
-    expect(html).toMatch(/<h1[^>]*>Search RVs for Sale from Dealers Across the U\.S\.<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Find your next RV\.<\/h1>/);
     expect(html).toContain('id="how-it-works"');
     expect(html).not.toMatch(/coming soon/i);
     expect(html).toContain("Inventory updated December 8, 2026");
     expect(html).not.toContain("<!--MATCHRV_HOME_");
-    // Every in-page link has a target.
     for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${id}"`);
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
     const types = blocks.flatMap((b) => (b["@graph"] ?? [b]).map((n: { "@type": string }) => n["@type"]));
     expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "FAQPage"]));
     const faq = blocks.flatMap((b) => b["@graph"] ?? [b]).find((n: { "@type": string }) => n["@type"] === "FAQPage");
     expect(faq.mainEntity.length).toBeGreaterThanOrEqual(5);
-    // The FAQ answers in the schema are the ones visible on the page.
     for (const q of faq.mainEntity) expect(html).toContain(`<summary>${q.name.replace(/&/g, "&amp;")}</summary>`);
-    // Without a build date nothing is invented.
     expect(renderConsumerHome(null, null)).not.toContain("Inventory updated");
   });
 

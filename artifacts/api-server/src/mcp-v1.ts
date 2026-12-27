@@ -19,7 +19,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { z } from "zod/v4";
 import {
-  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, leadListingPhoto, orderListingPhotos, powertrainReport, publicListingId,
+  compactUnitSummary, compareUnits, evaluateMotorhomeTow, evaluatePayloadFit, evaluateTowFit, powertrainReport, publicListingId,
   resolveTowVehicle, runSearch, type CanonicalUnit, type Constraints, type UnitMatch,
 } from "@workspace/agent-core";
 import { agentKeyFromHeaders, checkAgentKey, DEFAULT_AGENT_LIMITS } from "./services/agent-clients";
@@ -29,6 +29,8 @@ import { mcpLeadContext } from "./services/lead-mcp";
 import { inventoryFreshnessRecheckEnabled, recheckForRecommend } from "./services/inventory-state-freshness";
 import { attributeMcpFetch } from "./services/mcp-attribution";
 import { getScreenedInventory } from "./services/screened-inventory";
+import { perSnapshot } from "./services/agent-inventory";
+import { listingHasPhotoLedLead, presentListingPhotos, presentPhotoLedLead } from "./services/listing-photo-present";
 
 export const MCP_V1_VERSION = "1.0.0";
 export const V1_PAGE_MAX = 25;
@@ -41,9 +43,17 @@ const RV_TYPES = ["travel_trailer", "fifth_wheel", "toy_hauler", "class_a", "cla
 const FEATURES = ["bunkhouse", "outdoor_kitchen", "solar", "solar_prep", "lithium", "generator", "four_season", "two_entry_doors"] as const;
 const unitId = z.string().min(3).max(120);
 
+const photoLedScreened = perSnapshot(() => {
+  const inv = getScreenedInventory();
+  return inv.units.filter((unit) => listingHasPhotoLedLead(unit.images));
+});
+
 function inventory(): { units: CanonicalUnit[]; byId: Map<string, CanonicalUnit>; builtAt: string | null } {
   const inv = inventoryFreshnessRecheckEnabled() ? recheckForRecommend() : getScreenedInventory();
-  return { units: inv.units, byId: inv.byId, builtAt: inv.snapshot.builtAt ?? null };
+  const units = inventoryFreshnessRecheckEnabled()
+    ? inv.units.filter((unit) => listingHasPhotoLedLead(unit.images))
+    : photoLedScreened();
+  return { units, byId: inv.byId, builtAt: inv.snapshot.builtAt ?? null };
 }
 
 const listingPage = (id: string) => `https://matchrv.com/listing/${encodeURI(publicListingId(id))}`;
@@ -103,7 +113,7 @@ export function publicUnit(unit: CanonicalUnit): Record<string, unknown> {
   const { provenance, ...rest } = unit;
   return scrubCollector({
     ...rest,
-    images: orderListingPhotos(unit.images ?? []),
+    images: presentListingPhotos(unit.images ?? []),
     listing: {
       matchrv_url: listingPage(unit.id),
       dealer_listing_url: dealerListingUrl(unit),
@@ -257,7 +267,7 @@ function searchRow(match: UnitMatch, builtAt: string | null): Record<string, unk
     rv_type: u.rvType,
     condition: u.condition,
     dealer_id: u.dealer.id,
-    image: orderListingPhotos(u.images ?? [])[0] ?? null,
+    image: presentPhotoLedLead(u.images ?? []) ?? null,
     matchrv_url: listingPage(u.id),
     availability: { status: u.status, last_seen_at: availabilityV1(u, builtAt).last_seen_at },
   };
@@ -314,7 +324,7 @@ function buildV1Server(): McpServer {
         return result({
           results: await Promise.all(page.map(async (m) => {
             const row = searchRow(m, inv.builtAt);
-            row.image = leadListingPhoto(m.unit.images) ?? null;
+            row.image = presentPhotoLedLead(m.unit.images) ?? null;
             return row;
           })),
           paging: {

@@ -14,7 +14,8 @@
  * indexable units. Hubs below MIN_INDEXABLE_HUB_UNITS stay reachable but
  * carry noindex,follow and stay out of the sitemap.
  */
-import { brandFromTitle, canonicalBrand, leadListingPhoto, type CanonicalUnit } from "@workspace/agent-core";
+import { brandFromTitle, canonicalBrand, type CanonicalUnit } from "@workspace/agent-core";
+import { presentPhotoLedLead } from "../services/listing-photo-present";
 import { perSnapshot } from "../services/agent-inventory";
 import {
   RV_TYPE_LABEL,
@@ -368,11 +369,10 @@ export function renderHubDirectory(): string | null {
   const states = listStateHubs();
   if (states.length === 0) return null;
 
-  const totalUnits = states.reduce((sum, s) => sum + s.units, 0);
   const totalDealers = states.reduce((sum, s) => sum + s.dealers, 0);
   const url = `${SITE}/rvs`;
   const title = "RVs for Sale by State — Nationwide Dealer Inventory Directory";
-  const description = `Browse ${totalUnits.toLocaleString("en-US")} live RVs for sale across ${states.length} US states on MatchRV. Compare travel trailers, fifth wheels, motorhomes, median prices, and local dealerships.`;
+  const description = `Browse over 150,000 RVs for sale across ${states.length} US states on MatchRV. Compare travel trailers, fifth wheels, motorhomes, median prices, and local dealerships.`;
 
   const ld = [
     {
@@ -434,9 +434,9 @@ export function renderHubDirectory(): string | null {
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MatchRV</a> › RVs by State</nav>
 <h1>RVs for Sale by State</h1>
-<p class="lead">Browse live dealer RV inventory across ${states.length} US states with active listings on MatchRV. Every state page lists current units, median asking prices, RV type breakdowns, and price caps — updated from dealer websites.</p>
+<p class="lead">Browse over 150,000 RVs from dealer websites across ${states.length} US states on MatchRV. Every state page lists current units, median asking prices, RV type breakdowns, and price caps — updated from dealer websites.</p>
 <div class="stats">
-<div class="stat"><b>${totalUnits.toLocaleString("en-US")}</b>indexable RVs</div>
+<div class="stat"><b>over 150,000</b>RVs</div>
 <div class="stat"><b>${states.length}</b>active states</div>
 <div class="stat"><b>${totalDealers.toLocaleString("en-US")}</b>state dealerships</div>
 </div>
@@ -445,7 +445,7 @@ export function renderHubDirectory(): string | null {
 <h2>Browse by state</h2>
 <ul class="grid">${cards}</ul>
 <h2>Need help narrowing it down?</h2>
-<p>Describe your trip, sleeping needs, and tow vehicle in <a href="/outfitter">MatchRV AI Outfitter</a>, or swipe live inventory in <a href="/swipe">Swipe mode</a>. Check trailer weights against your truck in the <a href="/tow-guide">Tow Fit Guide</a>.</p>
+<p>Describe your trip, sleeping needs, and tow vehicle in <a href="/outfitter">MatchRV AI Outfitter</a>, or swipe dealer listings in <a href="/swipe">Swipe mode</a>. Check trailer weights against your truck in the <a href="/tow-guide">Tow Fit Guide</a>.</p>
 </main>
 <footer><div class="wrap"><a href="/">Home</a> · <a href="/shop">Shop</a> · <a href="/rvs-for-sale">All RVs</a> · <a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div></footer>
 </body>
@@ -458,13 +458,12 @@ export function renderHubDirectory(): string | null {
 export function renderHubDirectoryMarkdown(): string | null {
   const states = listStateHubs();
   if (states.length === 0) return null;
-  const totalUnits = states.reduce((sum, s) => sum + s.units, 0);
   const lines = [
     `# RVs for Sale by State — MatchRV`,
     ``,
     `Canonical: ${SITE}/rvs`,
     ``,
-    `MatchRV tracks ${totalUnits.toLocaleString("en-US")} indexable RVs across ${states.length} active US states.`,
+    `MatchRV lists over 150,000 RVs from dealer websites across ${states.length} US states.`,
     ``,
     `## Browse by RV Type`,
     ...CANONICAL_TYPE_PAGES.map((t) => `- [${t.label}](${SITE}${t.href})`),
@@ -609,7 +608,7 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
       u.lengthFt?.value != null ? `${u.lengthFt.value} ft` : null,
       u.dryWeightLbs?.value != null ? `${Math.round(u.dryWeightLbs.value).toLocaleString("en-US")} lbs dry` : null,
     ].filter(Boolean).join(" · ");
-    const img = leads?.get(u.id) ?? leadListingPhoto(u.images);
+    const img = leads?.get(u.id) ?? presentPhotoLedLead(u.images);
     return `<li class="card"><a href="${esc(unitUrl(u.id))}">${img ? `<img src="${esc(img)}" alt="${esc(u.title)}" loading="lazy" width="400" height="300">` : ""}<div class="body"><div class="t">${esc(`${u.condition === "new" ? "New" : u.condition === "used" ? "Used" : ""} ${u.title}`.trim())}</div><div class="p">${price != null ? esc(usd(price)) : "Price on request"}</div><div class="m">${esc(dealerDisplayName(u))}${unitLocation(u) ? ` · ${esc(unitLocation(u))}` : ""}</div>${facts ? `<div class="m">${esc(facts)}</div>` : ""}</div></a></li>`;
   }).join("");
 
@@ -750,7 +749,7 @@ export async function renderHubPageVisual(path: string, page = 1): Promise<strin
   const shown = units.slice((page - 1) * HUB_PAGE_UNITS, page * HUB_PAGE_UNITS);
   const leads = new Map<string, string>();
   for (const unit of shown) {
-    const lead = leadListingPhoto(unit.images);
+    const lead = presentPhotoLedLead(unit.images);
     if (lead) leads.set(unit.id, lead);
   }
   return renderHubPage(path, page, leads);

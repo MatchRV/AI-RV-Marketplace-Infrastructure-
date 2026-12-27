@@ -355,7 +355,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="col-span-2 space-y-5">
             <img src="/matchrv-logo-dark.png" alt="MatchRV" width={640} height={457} loading="lazy" className="h-14 w-auto object-contain" />
             <p className="text-[#A3B5C1] text-sm leading-relaxed">
-              Search live nationwide RV inventory in your own words, verify tow fit, compare finalists side by side, and ask the dealer directly.
+              Search nationwide RV listings from dealer websites in your own words, verify tow fit, compare finalists side by side, and ask the dealer directly.
             </p>
           </div>
           {!DEMO_MODE && (

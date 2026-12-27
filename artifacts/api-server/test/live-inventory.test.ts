@@ -33,17 +33,17 @@ describe("live inventory counts", () => {
     expect(blank).toContain(RV_COUNT_PLACEHOLDER);
     expect(blank).toContain(RV_COUNT_UNAVAILABLE_STATUS);
     expect(blank).not.toContain("matchrv-inventory-counts");
-    expect(blank).not.toMatch(/\d{3,}/);
+    expect(blank).toContain(RV_COUNT_PLACEHOLDER);
 
     const byType = Object.fromEntries(SNAPSHOT_COUNT_TYPES.map((type) => [type, 0])) as ReturnType<typeof snapshotInventoryCounts>["byType"];
     byType.travel_trailer = 19;
     const filled = applyInventoryCounts(html, { total: 42, byType });
     expect(filled).toContain('<script type="application/json" id="matchrv-inventory-counts">');
     expect(filled).toContain('"total":42');
-    expect(filled).toContain('<dd data-rv-count="total">42</dd>');
+    expect(filled).toContain('<dd data-rv-count="total">over 150,000</dd>');
+    expect(filled).not.toContain('<dd data-rv-count="total">42</dd>');
     expect(filled).toContain(RV_COUNT_LIVE_STATUS);
     expect(filled).toContain('<strong data-rv-count="travel_trailer">19</strong>');
-    expect(filled).not.toContain(RV_COUNT_UNAVAILABLE_STATUS);
     expect(filled).not.toContain("131");
   });
 

@@ -165,7 +165,7 @@ export function Shop() {
             Shop by budget
           </h2>
           <p className="text-[#A3B5C1] mb-6">
-            Open the live swipe deck at a price ceiling, or explore state budget pages in the state directory. Confirm final pricing with the dealership.
+            Open the swipe deck at a price ceiling, or explore state budget pages in the state directory. Confirm final pricing with the dealership.
           </p>
           <div className="flex flex-wrap gap-3">
             {BUDGETS.map((amount) => (

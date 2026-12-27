@@ -1,4 +1,4 @@
-import { orderListingPhotos } from "@workspace/agent-core";
+import { isUnusableLeadPhotoUrl, orderListingPhotos } from "@workspace/agent-core";
 
 const NON_PHOTO_PATTERNS = [
   /\/dealers?\//i,
@@ -8,6 +8,9 @@ const NON_PHOTO_PATTERNS = [
   /placeholder/i,
   /sprite/i,
   /favicon/i,
+  /membership/i,
+  /rv[-_]?complete/i,
+  /dealer[-_]?fee/i,
 ];
 
 function normalizeKey(url: string): string {
@@ -30,7 +33,7 @@ export function cleanListingImages(images?: string[] | null): string[] {
     if (typeof raw !== "string") continue;
     const url = raw.trim();
     if (!url) continue;
-    if (NON_PHOTO_PATTERNS.some((pattern) => pattern.test(url))) continue;
+    if (isUnusableLeadPhotoUrl(url) || NON_PHOTO_PATTERNS.some((pattern) => pattern.test(url))) continue;
     const key = normalizeKey(url);
     if (seen.has(key)) continue;
     seen.add(key);

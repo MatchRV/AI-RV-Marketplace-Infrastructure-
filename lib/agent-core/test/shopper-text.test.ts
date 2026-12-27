@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHERPA_WELCOME, classifyOpening, explicitFuel, parseShopperText, placeFromText } from "../src/index.js";
+import { SHERPA_WELCOME, classifyOpening, constraintsFromShopperQuery, explicitFuel, mergeShopperQueryConstraints, parseShopperText, placeFromText } from "../src/index.js";
 import { priceFloorOrRange } from "../src/shopper-text.js";
 
 describe("fuel filters ONLY on an explicit gas/diesel request", () => {
@@ -108,5 +108,27 @@ describe("price floors and ranges in shopper text", () => {
     for (const q of ["around $200k", "over 30 ft", "towing over 6k lbs", "2024-2026 class a", "$30k to 40 ft long"]) {
       expect(priceFloorOrRange(q)).toEqual({ min: null, max: null });
     }
+  });
+});
+
+describe("shopper query constraints", () => {
+  it("keeps class, sleeps, length, tow and price from a family travel-trailer prompt", () => {
+    const q = "family travel trailer that sleeps 6, under 30 feet, under $40,000, tow with a Ford F-150";
+    const c = constraintsFromShopperQuery(q);
+    expect(c.rvTypes).toEqual(["travel_trailer"]);
+    expect(c.sleepsMin).toBe(6);
+    expect(c.lengthMaxFt).toBe(30);
+    expect(c.priceMaxUsd).toBe(40000);
+    expect(c.towVehicle?.toLowerCase()).toMatch(/f-?150/);
+  });
+
+  it("lets stated words override a mismatched structured class", () => {
+    const merged = mergeShopperQueryConstraints(
+      { rvTypes: ["class_c"], priceMaxUsd: 300000 },
+      "travel trailer under $40,000 that sleeps 6",
+    );
+    expect(merged.rvTypes).toEqual(["travel_trailer"]);
+    expect(merged.priceMaxUsd).toBe(40000);
+    expect(merged.sleepsMin).toBe(6);
   });
 });

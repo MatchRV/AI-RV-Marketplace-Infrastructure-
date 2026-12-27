@@ -133,6 +133,7 @@ describe("parseMakeModel (shopper text)", () => {
   });
   it("other brands: next word is the model unless it is a filler word", () => {
     expect(parseMakeModel("Grand Design Imagine 2500RL")).toEqual({ makes: ["Grand Design"], models: ["Imagine"] });
+    expect(parseMakeModel("Dynamax Isata 6")).toEqual({ makes: ["Dynamax"], models: ["Isata 6"] });
     expect(parseMakeModel("jayco travel trailer")).toEqual({ makes: ["Jayco"], models: [] });
   });
   it("ignores brand-like words that are not RV brands in free text", () => {

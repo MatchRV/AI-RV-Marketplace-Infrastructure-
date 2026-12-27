@@ -1,5 +1,8 @@
-import { isFloorplanUrl, unitMakeModel, type CanonicalUnit } from "@workspace/agent-core";
+import { hasPhotoLedLead, isFloorplanUrl, photoLedLead, unitMakeModel, type CanonicalUnit } from "@workspace/agent-core";
 import { usablePhotoUrl } from "./search-ready";
+import { presentListingPhotos, presentPhotoLedLead } from "./listing-photo-present";
+import { perSnapshot } from "./agent-inventory";
+import { getScreenedInventory } from "./screened-inventory";
 
 const PRICE_SOURCES = new Set(["dealer_listing", "derived_text"]);
 
@@ -33,9 +36,32 @@ export function displayMake(u: CanonicalUnit): string | null {
   return brand;
 }
 
+export function deckPhotos(u: CanonicalUnit): string[] {
+  return presentListingPhotos(u.images.filter(deckPhoto));
+}
+
+const screenedLeadById = perSnapshot(() => {
+  const map = new Map<string, string | undefined>();
+  for (const unit of getScreenedInventory().units) {
+    map.set(unit.id, presentPhotoLedLead(unit.images.filter(deckPhoto)));
+  }
+  return map;
+});
+
+export function deckLeadPhoto(u: CanonicalUnit): string | undefined {
+  const screened = getScreenedInventory().byId.get(u.id);
+  if (screened && screened.images === u.images) return screenedLeadById().get(u.id);
+  return presentPhotoLedLead(u.images.filter(deckPhoto));
+}
+
+const eligibleScreened = perSnapshot(() => getScreenedInventory().units.filter(deckEligible));
+export const deckEligibleScreenedUnits = () => eligibleScreened().slice();
+
 export function deckEligible(u: CanonicalUnit): boolean {
   return u.status === "available" && u.year > 1980 && publishedPrice(u) !== null &&
     !!u.model && !/unknown|unspecified/i.test(u.model) && displayMake(u) !== null &&
     !!u.dealer?.name && !!u.dealer.city && !!u.dealer.state &&
-    u.images.some(deckPhoto);
+    !!deckLeadPhoto(u);
 }
+
+export { hasPhotoLedLead, photoLedLead };

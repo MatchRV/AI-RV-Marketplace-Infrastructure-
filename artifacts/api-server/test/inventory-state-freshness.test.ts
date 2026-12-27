@@ -76,7 +76,7 @@ function unit(partial: Partial<CanonicalUnit> & Pick<CanonicalUnit, "id" | "titl
     outdoorKitchen: fact(null),
     boondocking: { score: null, knownInputs: [], missingInputs: [] },
     dealer,
-    images: [],
+    images: ["https://cdn.example-dealer.test/rv/exterior-front.jpg"],
     description: null,
     features: [],
     provenance: {

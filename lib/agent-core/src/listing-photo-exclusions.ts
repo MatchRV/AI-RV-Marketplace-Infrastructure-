@@ -21,6 +21,13 @@ const PLACEHOLDER_URLS = new Set([
 
 const PLACEHOLDER_PATH = /(?:^|[/_.-])(?:no[-_]?image|image[-_]?not[-_]?available|photos?[-_]?coming[-_]?soon|coming[-_]?soon|placeholder)(?:[/_.-]|$)/i;
 
+/** Ads, membership banners, fee promos, and other text-heavy dealer graphics. */
+const PROMO_PATH =
+  /(?:^|[/_.-])(?:banner|promo(?:tion)?s?|advert(?:isement)?s?|membership|rv[-_]?complete|dealer[-_]?fee|doc[-_]?fee|special[-_]?offer|sale[-_]?banner|text[-_]?overlay|watermark[-_]?banner)(?:[/_.-]|$)/i;
+
+const AMBIGUOUS_PATH =
+  /(?:matterport|dollhouse|virtual[-_]?tour|360[-_]?tour|unrelated|stock[-_]?photo|stockphoto|unit_tag|brand_photo|window[-_]?sticker|spec[-_]?sheet)/i;
+
 /** Shared stock interior reused across Interact dealers. Ranked with interiors, never used as a lead while another photo exists. */
 const STOCK_INTERIOR_URLS = new Set([
   "https://assets-cdn.interactcp.com/interactrv/images/unit_photo_20160708063307440199371.jpg",
@@ -122,7 +129,30 @@ export function isStockInteriorUrl(url: string): boolean {
   return !!url && STOCK_INTERIOR_URLS.has(keyOf(url));
 }
 
-/** Never a lead photo and never shown in the gallery: placeholders and known-broken images. */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+/** Dealer ad, membership banner, fee promo, or other text-heavy graphic. */
+export function isPromoOrBannerUrl(url: string): boolean {
+  if (!url) return false;
+  const path = pathOf(url);
+  return PROMO_PATH.test(path) || PROMO_PATH.test(url) || /\/(?:banners?|promos?|ads?)\//i.test(path)
+    || /nodealerfees?|dealerfees|feesbanners?/i.test(path) || /nodealerfees?|dealerfees|feesbanners?/i.test(url);
+}
+
+/** Not a photo of this unit: virtual-tour frames, dollhouse views, stock shots. */
+export function isAmbiguousPhotoUrl(url: string): boolean {
+  if (!url) return false;
+  const path = pathOf(url);
+  return AMBIGUOUS_PATH.test(path) || AMBIGUOUS_PATH.test(url);
+}
+
+/** Never a lead photo and never shown in the gallery: placeholders, known-broken images, ads and banners. */
 export function isUnusableLeadPhotoUrl(url: string): boolean {
-  return isPlaceholderPhotoUrl(url) || isKnownBrokenPhotoUrl(url);
+  return isPlaceholderPhotoUrl(url) || isKnownBrokenPhotoUrl(url) || isPromoOrBannerUrl(url) || isAmbiguousPhotoUrl(url);
 }

@@ -6,7 +6,7 @@ import { formatCurrency, getDealScoreInfo, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { stashPendingListing } from "@/lib/pending-search";
-import { leadListingPhoto } from "@workspace/agent-core";
+import { photoLedLead } from "@workspace/agent-core";
 
 const DEAL_PILL: Record<string, string> = {
   great_deal: "bg-emerald-100 text-emerald-900",
@@ -20,7 +20,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
   const dealInfo = getDealScoreInfo(listing.dealScore);
   const { isAuthenticated, isSaved, toggleSave, login } = useAppAuth();
   const saved = isSaved(listing.id);
-  const primaryImage = leadListingPhoto(listing.images) || null;
+  const primaryImage = photoLedLead(listing.images) || null;
   const [imgSrc, setImgSrc] = useState(primaryImage);
   const [imgLoaded, setImgLoaded] = useState(false);
 

@@ -3,7 +3,7 @@ import { isBoilerplateDescription } from "../lib/description-boilerplate";
 import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
-import { orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "../services/listing-photo-present";
 import { classifyHost } from "../lib/site-host";
 import { sanitizeLuxuryDisplayModel } from "../lib/luxury-eligibility";
 import { getLuxuryCatalogPool } from "../services/swipe-deck";
@@ -65,7 +65,7 @@ function formatListing(row: Record<string, unknown>) {
     state: row.state,
     dealerName: row.dealer_name ?? row.dealerName,
     dealerId: row.dealer_id ?? row.dealerId,
-    images: orderListingPhotos((row.images as string[]) ?? []),
+    images: presentListingPhotos((row.images as string[]) ?? []),
     daysOnMarket: Number(row.days_on_market ?? row.daysOnMarket ?? 0),
     condition: row.condition ?? "used",
     isNew: Boolean(row.is_new ?? row.isNew),

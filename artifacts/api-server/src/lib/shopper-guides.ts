@@ -5,7 +5,6 @@
  */
 import {
   evaluateTowFit,
-  leadListingPhoto,
   resolveTowVehicle,
   TOWABLE_TYPES,
   type CanonicalUnit,
@@ -14,6 +13,7 @@ import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { escapeHtml, safeJsonLd } from "./listing-seo";
 import { HUB_CSS, listHubUrls } from "./inventory-hubs";
 import { formatPublicCount, publicSnapshotStats } from "./public-snapshot";
+import { presentPhotoLedLead } from "../services/listing-photo-present";
 import {
   SHOPPER_GUIDE_BY_SLUG,
   SHOPPER_GUIDES,
@@ -130,9 +130,9 @@ export function renderShopperGuide(slug: string): string | null {
 
 export function renderShopperGuideIndex(): string {
   const stats = publicSnapshotStats();
-  const title = "RV shopping questions, answered from live dealer inventory";
+  const title = "RV shopping questions, answered from dealer listings";
   const description = clipMeta(
-    `${SHOPPER_GUIDES.length} MatchRV guides on price, tow ratings and RV types, with live counts from the ${stats.builtOn ?? "current"} inventory snapshot.`,
+    `${SHOPPER_GUIDES.length} MatchRV guides on price, tow ratings and RV types, with counts from the ${stats.builtOn ?? "current"} inventory snapshot.`,
   );
   const items = SHOPPER_GUIDES.map(
     (g) => `<li class="state-card"><h3><a href="/guides/${escapeHtml(g.slug)}">${escapeHtml(g.title)}</a></h3><p class="state-meta">${escapeHtml(g.question)}</p></li>`,
@@ -164,7 +164,7 @@ function renderGuidePage(guide: ShopperGuide, live: GuideLive): string {
   const sample = live.units.slice(0, SAMPLE_UNITS);
   const cards = sample
     .map((u) => {
-      const photo = leadListingPhoto(u.images);
+      const photo = presentPhotoLedLead(u.images);
       const price = advertisablePrice(u);
       const loc = unitLocation(u);
       return `<li class="card"><a href="${escapeHtml(unitUrl(u.id))}">${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(u.title)}" width="800" height="600" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}<div class="body"><div class="t">${escapeHtml(u.title)}</div><div class="p">${price != null ? escapeHtml(usd(price)) : "Price on request"}</div><div class="m">${escapeHtml(dealerDisplayName(u))}${loc ? ` · ${escapeHtml(loc)}` : ""}</div></div></a></li>`;

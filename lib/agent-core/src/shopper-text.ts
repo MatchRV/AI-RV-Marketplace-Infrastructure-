@@ -128,12 +128,18 @@ export function parseShopperText(query: string | undefined | null): ParsedShoppe
   if (types.length) out.rvTypes = [...new Set(types)];
   const budget = budgetFromText(q);
   if (budget != null) out.priceMaxUsd = budget;
-  const price = /under\s*\$?([\d,]+)\s*(k\b)?|\$?([\d,]+)\s*(k\b)?\s*(?:or\s*)?less|max(?:imum)?\s*price\s*\$?([\d,]+)\s*(k\b)?/.exec(q);
-  if (price) {
+  const priceRe = /under\s*\$?([\d,]+)\s*(k\b)?|\$?([\d,]+)\s*(k\b)?\s*(?:or\s*)?less|max(?:imum)?\s*price\s*\$?([\d,]+)\s*(k\b)?/g;
+  for (let price: RegExpExecArray | null; (price = priceRe.exec(q)); ) {
     const raw = price[1] || price[3] || price[5];
     const k = price[2] || price[4] || price[6];
-    let n = parseInt(raw.replace(/,/g, ""), 10) * (k ? 1000 : 1);
-    if (Number.isFinite(n) && n > 1000 && out.priceMaxUsd == null) out.priceMaxUsd = n;
+    const after = q.slice(price.index + price[0].length);
+    // "under 30 feet" is a length, not a price.
+    if (/^\s*(?:ft\.?|feet|foot|lbs?\b|pounds?\b)/.test(after)) continue;
+    const n = parseInt(raw.replace(/,/g, ""), 10) * (k ? 1000 : 1);
+    if (Number.isFinite(n) && n > 1000 && out.priceMaxUsd == null) {
+      out.priceMaxUsd = n;
+      break;
+    }
   }
   // "over $200k" / "at least $200,000" / "$200k and up" is a floor, never a ceiling. "$150k to $250k" is both.
   const floorOrRange = priceFloorOrRange(q);
@@ -294,7 +300,60 @@ export function mergeProfile(explicit: BuyerProfile, fromText: Partial<BuyerProf
 
 /** Back-compat name used by older callers. */
 export function constraintsFromQuery(query: string | undefined | null): Partial<Constraints> {
-  return parseShopperText(query).constraints;
+  return constraintsFromShopperQuery(query);
+}
+
+/**
+ * Structured constraints from a shopper's own words, including location and
+ * tow vehicle. Used by homepage search, shop catalog `q`, and agent search so
+ * a stated class, sleeps, length, tow or price limit cannot be dropped.
+ */
+export function constraintsFromShopperQuery(
+  query: string | undefined | null,
+  opts: { radiusMiles?: number } = {},
+): Partial<Constraints> {
+  if (!query?.trim()) return {};
+  const shopping = withoutTradeText(query);
+  const parsed = parseShopperText(shopping);
+  const out: Partial<Constraints> = { ...parsed.constraints };
+  const place = placeFromText(shopping);
+  if (place) out.location = { place, radiusMiles: opts.radiusMiles ?? 150 };
+  const facts = profileFactsFromText(shopping);
+  if (facts.towVehicle) out.towVehicle = facts.towVehicle;
+  if (facts.budgetMaxUsd != null && out.priceMaxUsd == null) out.priceMaxUsd = facts.budgetMaxUsd;
+  return out;
+}
+
+/** Fill missing hard constraints from the shopper's words. Stated words win when the structured field is empty. */
+export function mergeShopperQueryConstraints(
+  current: Constraints,
+  query: string | undefined | null,
+  opts: { radiusMiles?: number } = {},
+): Constraints {
+  const fromQuery = constraintsFromShopperQuery(query, opts);
+  const out: Constraints = { ...current };
+  for (const [key, value] of Object.entries(fromQuery) as Array<[keyof Constraints, Constraints[keyof Constraints]]>) {
+    if (value == null) continue;
+    const existing = out[key];
+    if (existing == null || (Array.isArray(existing) && existing.length === 0)) {
+      (out as Record<string, unknown>)[key] = value;
+    }
+  }
+  // A type, sleeps, length, tow or price the shopper stated in words is a hard filter.
+  if (fromQuery.rvTypes?.length) out.rvTypes = fromQuery.rvTypes;
+  if (fromQuery.sleepsMin != null) out.sleepsMin = fromQuery.sleepsMin;
+  if (fromQuery.lengthMaxFt != null) out.lengthMaxFt = fromQuery.lengthMaxFt;
+  if (fromQuery.lengthMinFt != null) out.lengthMinFt = fromQuery.lengthMinFt;
+  if (fromQuery.priceMaxUsd != null) out.priceMaxUsd = fromQuery.priceMaxUsd;
+  if (fromQuery.priceMinUsd != null) out.priceMinUsd = fromQuery.priceMinUsd;
+  if (fromQuery.towVehicle) out.towVehicle = fromQuery.towVehicle;
+  if (fromQuery.location?.place) {
+    out.location = {
+      place: fromQuery.location.place,
+      radiusMiles: current.location?.radiusMiles ?? fromQuery.location.radiusMiles,
+    };
+  }
+  return out;
 }
 
 // ── Sherpa welcome + first-message routing ────────────────────────────────
@@ -367,7 +426,7 @@ export function placeFromText(text: string | null | undefined): string | null {
       if (resolveSearchPlace(zip)) return zip;
     }
   }
-  const re = /\b(?:near|in|around|by|close\s+to|outside(?:\s+of)?|from)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2}(?:,\s*[A-Z]{2}\b)?)/g;
+  const re = /\b(?:near|in|around|by|close\s+to|outside(?:\s+of)?|from)\s+([A-Za-z][A-Za-z.'-]+(?:\s+[A-Za-z][A-Za-z.'-]+){0,2}(?:,\s*[A-Za-z]{2}\b)?)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const candidate = m[1].trim();

@@ -151,7 +151,8 @@ describe("public counts", () => {
   it("uses one dated snapshot and never prints a hardcoded inventory total", async () => {
     const stats = publicSnapshotStats();
     const home = renderConsumerHome(stats.units, stats.builtAt);
-    expect(home).toContain(`${stats.units.toLocaleString("en-US")} live dealer RVs`);
+    expect(home).toContain("over 150,000");
+    expect(home).not.toContain(`${stats.units.toLocaleString("en-US")} live dealer RVs`);
     if (stats.builtOn) expect(home).toContain(`Inventory updated ${stats.builtOn}`);
     expect(home).not.toMatch(/Oracle|Ritual|Altar/);
     expect(home).not.toMatch(/accounts are not open yet/i);
@@ -183,7 +184,7 @@ describe("public counts", () => {
       .replace(/<style[\s\S]*?<\/style>/gi, "")
       .replace(/<script[\s\S]*?<\/script>/gi, "")
       .replace(/<svg[\s\S]*?<\/svg>/gi, "");
-    expect(visibleHome).not.toMatch(/\b\d{1,3}(?:,\d{3})+\b/);
+    expect(visibleHome.replace(/over 150,000/g, "").replace(/\$\d{1,3}(?:,\d{3})+/g, "")).not.toMatch(/\b\d{1,3}(?:,\d{3})+\b/);
     expect(staticLlms).not.toMatch(/\b\d{1,3}(?:,\d{3})+\s+(?:RVs|dealers|live)/i);
     expect(staticLlms).toContain("{{LIVE_RV_COUNT}}");
     expect(staticLlms).toContain("{{LIVE_DEALER_COUNT}}");

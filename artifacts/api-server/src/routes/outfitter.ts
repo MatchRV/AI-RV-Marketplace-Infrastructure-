@@ -4,7 +4,7 @@ import { anthropic, isAnthropicConfigured } from "@workspace/integrations-anthro
 import { db, DB_MODE } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { getListingRows } from "../services/outfitter-inventory";
-import { orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "../services/listing-photo-present";
 import { knownSleeps } from "../lib/known-sleeps";
 
 const router: IRouter = Router();
@@ -929,28 +929,39 @@ async function getMatchedListings(
   let listings = await rerankWithAI(enrichedProfile, candidates);
 
   // ── Absolute post-rerank safety net ──
-  if (requiredType) {
-    listings = listings.filter((l) => String(l.type) === requiredType);
-  }
   const minLen = enrichedProfile.lengthFlexibility !== true
     ? (enrichedProfile.minLength as number | undefined)
     : undefined;
   const maxLen = enrichedProfile.lengthFlexibility !== true
     ? (enrichedProfile.maxLength as number | undefined)
     : undefined;
+  const minSleeps = enrichedProfile.sleepers as number | undefined;
+  const maxBudget = (enrichedProfile.maxBudget ?? enrichedProfile.budgetMaxUsd) as number | undefined;
+  const holdsStatedConstraints = (row: Record<string, unknown>) => {
+    if (requiredType && String(row.type) !== requiredType) return false;
+    if (minLen != null && (row.length == null || Number(row.length) < minLen)) return false;
+    if (maxLen != null && (row.length == null || Number(row.length) > maxLen)) return false;
+    if (minSleeps != null && (row.sleeps == null || Number(row.sleeps) < minSleeps)) return false;
+    if (maxBudget != null && (row.price == null || Number(row.price) > maxBudget)) return false;
+    return true;
+  };
+  if (requiredType) {
+    listings = listings.filter((l) => String(l.type) === requiredType);
+  }
   if (minLen != null) {
     listings = listings.filter((l) => l.length != null && Number(l.length) >= minLen);
   }
   if (maxLen != null) {
     listings = listings.filter((l) => l.length != null && Number(l.length) <= maxLen);
   }
+  listings = listings.filter(holdsStatedConstraints);
 
   if (listings.length === 0) {
     let fallback = candidates;
     if (requiredType) fallback = fallback.filter((c) => String(c.type) === requiredType);
     if (minLen != null) fallback = fallback.filter((c) => c.length != null && Number(c.length) >= minLen);
     if (maxLen != null) fallback = fallback.filter((c) => c.length != null && Number(c.length) <= maxLen);
-    listings = fallback.slice(0, 3);
+    listings = fallback.filter(holdsStatedConstraints).slice(0, 3);
   }
 
   if (listings.length === 0) {
@@ -1113,7 +1124,7 @@ router.post("/outfitter/chat", async (req, res) => {
       state: r.state,
       dealerName: r.dealer_name ?? r.dealerName,
       dealerId: r.dealer_id ?? r.dealerId,
-      images: orderListingPhotos((r.images as string[]) ?? []),
+      images: presentListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? r.daysOnMarket ?? 0),
       sleeps: knownSleeps(r.sleeps),
       length: r.length,
@@ -1132,7 +1143,7 @@ router.post("/outfitter/chat", async (req, res) => {
       distanceMiles: r.distance_miles ?? null,
     })));
     for (const rec of formattedRecommendations) {
-      rec.images = orderListingPhotos(rec.images);
+      rec.images = presentListingPhotos(rec.images);
     }
 
     res.json({
@@ -1180,7 +1191,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
       state: r.state,
       dealerName: r.dealer_name,
       dealerId: r.dealer_id,
-      images: orderListingPhotos((r.images as string[]) ?? []),
+      images: presentListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? 0),
       sleeps: knownSleeps(r.sleeps),
       length: r.length,
@@ -1198,7 +1209,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
       matchScore: r.matchScore ?? null,
     })));
     for (const listing of listings) {
-      listing.images = orderListingPhotos(listing.images);
+      listing.images = presentListingPhotos(listing.images);
     }
 
     res.json({ listings, explanation: "AI-ranked matches based on your complete profile." });

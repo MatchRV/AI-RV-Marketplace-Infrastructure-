@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DB_MODE, db, ensureDbReady, savedListingsTable, savedSearchesTable } from "@workspace/db";
 import { getSnapshotListingById } from "./snapshot-listings";
-import { orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "./listing-photo-present";
 import { dataDirAcceptsWrites, registerDataWriter } from "./data-dir-freeze";
 import { knownSleeps } from "../lib/known-sleeps";
 
@@ -135,7 +135,7 @@ function formatSnapshotListing(row: Record<string, unknown>) {
     state: row.state,
     dealerName: row.dealer_name,
     dealerId: row.dealer_id,
-    images: orderListingPhotos((row.images as string[]) ?? []),
+    images: presentListingPhotos((row.images as string[]) ?? []),
     condition: row.condition ?? "used",
     isNew: Boolean(row.is_new),
     vin: row.vin,

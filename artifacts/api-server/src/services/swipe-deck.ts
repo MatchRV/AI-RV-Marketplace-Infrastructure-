@@ -8,11 +8,12 @@
  * dealer's name — the detail view (unitDetail) reveals it.
  */
 import { createHash } from "node:crypto";
-import { brandMatches, canonicalBrand, dealerVideoUrl, isFloorplanUrl, modelMatches, orderListingPhotos, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { brandMatches, canonicalBrand, constraintsFromShopperQuery, dealerVideoUrl, listingPhotoRole, modelMatches, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { presentListingPhotos } from "./listing-photo-present";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto } from "./search-ready";
-import { deckPhoto, displayMake, deckEligible } from "./deck-eligibility";
+import { deckPhoto, displayMake, deckEligible, deckEligibleScreenedUnits, deckPhotos, deckLeadPhoto } from "./deck-eligibility";
 export { deckPhoto, displayMake, deckEligible };
 import { isBoilerplateDescription } from "../lib/description-boilerplate";
 import {
@@ -116,8 +117,9 @@ export function dealerKey(u: CanonicalUnit): string {
 
 
 export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
-  const photos = orderListingPhotos(u.images.filter(deckPhoto));
-  const preferred = photo && photos.includes(photo) && !isFloorplanUrl(photo) ? photo : photos.find((p) => !isFloorplanUrl(p));
+  const photos = deckPhotos(u);
+  const lead = deckLeadPhoto(u);
+  const preferred = photo && photos.includes(photo) && photo === lead ? photo : lead;
   const first = preferred ?? photos[0];
   const card: SwipeCard = {
     id: u.id, year: u.year, make: displayMake(u)!, model: u.model.trim(), rvType: u.rvType,
@@ -231,7 +233,7 @@ export interface DeckQuery {
   chassis?: string;
 }
 
-export function deckConstraints(q: DeckQuery): Constraints {
+export function deckConstraints(q: DeckQuery & { search?: string }): Constraints {
   const c: Constraints = { sort: "best_match" };
   const types = q.motorhomesOnly
     ? (q.rvTypes?.length ? q.rvTypes.filter((t) => MOTORHOME_TYPES.includes(t)) : MOTORHOME_TYPES)
@@ -246,6 +248,19 @@ export function deckConstraints(q: DeckQuery): Constraints {
   if (q.models?.length) c.models = q.models;
   const place = (q.place || q.zip || "").trim();
   if (place) c.location = { place, radiusMiles: q.radiusMiles || DEFAULT_DECK_RADIUS_MILES };
+  if (q.search?.trim()) {
+    const fromQuery = constraintsFromShopperQuery(q.search, { radiusMiles: q.radiusMiles || DEFAULT_DECK_RADIUS_MILES });
+    if (!c.rvTypes?.length && fromQuery.rvTypes?.length) c.rvTypes = fromQuery.rvTypes;
+    if (c.priceMaxUsd == null && fromQuery.priceMaxUsd != null) c.priceMaxUsd = fromQuery.priceMaxUsd;
+    if (c.priceMinUsd == null && fromQuery.priceMinUsd != null) c.priceMinUsd = fromQuery.priceMinUsd;
+    if (c.sleepsMin == null && fromQuery.sleepsMin != null) c.sleepsMin = fromQuery.sleepsMin;
+    if (c.lengthMaxFt == null && fromQuery.lengthMaxFt != null) c.lengthMaxFt = fromQuery.lengthMaxFt;
+    if (c.lengthMinFt == null && fromQuery.lengthMinFt != null) c.lengthMinFt = fromQuery.lengthMinFt;
+    if (!c.towVehicle && fromQuery.towVehicle) c.towVehicle = fromQuery.towVehicle;
+    if (!c.makes?.length && fromQuery.makes?.length) c.makes = fromQuery.makes;
+    if (!c.models?.length && fromQuery.models?.length) c.models = fromQuery.models;
+    if (!c.location && fromQuery.location) c.location = fromQuery.location;
+  }
   return c;
 }
 
@@ -256,7 +271,7 @@ export function deckConstraints(q: DeckQuery): Constraints {
  * the first cards further (max 2 per dealer in the first 10).
  */
 export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit[]; photoCheck?: (url: string) => Promise<boolean>; poolSize?: number; perDealerCap?: number; exclude?: Set<string> } = {}) {
-  const corpus = (opts.corpus ?? getScreenedInventory().units).filter((u) => deckEligible(u) && !opts.exclude?.has(u.id));
+  const corpus = (opts.corpus ?? catalogCache().eligible).filter((u) => !opts.exclude?.has(u.id));
   const poolSize = opts.poolSize ?? DECK_POOL_SIZE;
   const cap = opts.perDealerCap ?? DECK_PER_DEALER_CAP;
   const photoCheck = opts.photoCheck ?? checkPhoto;
@@ -279,9 +294,10 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const photos = orderListingPhotos(m.unit.images.filter(deckPhoto));
-      for (const p of photos.slice(0, 4)) if (await photoCheck(p)) return refineSwipeCard(toCard(m.unit, m.distanceMiles, p));
-      return null;
+      const lead = deckLeadPhoto(m.unit);
+      if (!lead) return null;
+      if (!(await photoCheck(lead))) return null;
+      return refineSwipeCard(toCard(m.unit, m.distanceMiles, lead));
     }));
     for (const c of checked) { if (c) cards.push(c); else photoRejected++; }
   }
@@ -314,8 +330,7 @@ const CATALOG_CACHE_MAX = 48;
  * lists — never personal state (likes, passes, excludeIds, cookies, or session ids).
  */
 const catalogCache = perSnapshot((inv) => {
-  const screened = getScreenedInventory();
-  const eligible = screened.units.filter(deckEligible);
+  const eligible = deckEligibleScreenedUnits();
   return {
     snapshotVersion: inv.snapshot.builtAt || "unknown",
     eligible,
@@ -369,9 +384,10 @@ function matchesCatalogExtra(u: CanonicalUnit, q: CatalogQuery): boolean {
   if (q.yearMax && u.year > q.yearMax) return false;
   if (q.motorhomesOnly && !isMotorhomeUnit(u)) return false;
   if (q.makes?.length && !q.makes.some((make) => unitMatchesMake(u, make))) return false;
-  if (q.models?.length && !q.models.some((model) => modelMatches(u, model) === "pass")) return false;
+  const models = q.models?.length ? q.models : (q.search ? constraintsFromShopperQuery(q.search).models : undefined);
+  if (models?.length && !models.some((model) => modelMatches(u, model) === "pass")) return false;
   if (q.search) {
-    const tokens = q.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const tokens = catalogSearchTokens(q.search);
     if (tokens.length > 0) {
       const hay = [
         String(u.year),
@@ -388,33 +404,70 @@ function matchesCatalogExtra(u: CanonicalUnit, q: CatalogQuery): boolean {
   return true;
 }
 
+const SEARCH_FILLER = new Set([
+  "a", "an", "the", "and", "or", "for", "with", "near", "in", "around", "under", "over", "less", "than",
+  "me", "my", "our", "i", "we", "family", "that", "this", "rv", "rvs", "unit", "units",
+]);
+
+function catalogSearchTokens(search: string): string[] {
+  const parsed = constraintsFromShopperQuery(search);
+  const structured = Boolean(
+    parsed.rvTypes?.length || parsed.priceMaxUsd || parsed.priceMinUsd || parsed.sleepsMin ||
+    parsed.lengthMaxFt || parsed.lengthMinFt || parsed.location?.place || parsed.towVehicle || parsed.makes?.length ||
+    parsed.models?.length,
+  );
+  if (structured) {
+    return [
+      ...(parsed.makes ?? []).map((m) => m.toLowerCase()),
+      ...(parsed.models ?? []).flatMap((m) => m.toLowerCase().split(/\s+/).filter(Boolean)),
+    ];
+  }
+  const parts = search.toLowerCase().trim().split(/\s+/);
+  const tokens: string[] = [];
+  for (const raw of parts) {
+    const tok = raw.replace(/^[^a-z0-9$]+|[^a-z0-9]+$/g, "");
+    if (!tok || SEARCH_FILLER.has(tok)) continue;
+    if (/^\$?\d/.test(tok)) {
+      const prev = tokens[tokens.length - 1];
+      if (prev && !/^\d/.test(prev) && /^\d{1,2}$/.test(tok)) tokens.push(tok);
+      continue;
+    }
+    tokens.push(tok);
+  }
+  return tokens;
+}
+
 function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: CatalogRow[]; appliedConstraints: Constraints } {
   const sort: CatalogSort = q.sort && (CATALOG_SORTS as readonly string[]).includes(q.sort) ? q.sort : "best_match";
   const constraints = deckConstraints(q);
   const place = (q.place || q.zip || "").trim();
 
   let matched: CatalogRow[];
-  if (place) {
+  if (place || constraints.location || constraints.towVehicle) {
     const outcome = runSearch(eligible, constraints, null, { skipRadiusExpand: true });
     matched = outcome.results
       .filter((m) => m.hardStatus === "pass" && matchesCatalogExtra(m.unit, q))
       .map((m) => ({ unit: m.unit, distanceMiles: m.distanceMiles, score: m.score }));
   } else {
     matched = [];
+    const types = constraints.rvTypes;
+    const priceMin = constraints.priceMinUsd ?? q.priceMinUsd;
+    const priceMax = constraints.priceMaxUsd ?? q.priceMaxUsd;
+    const lengthMin = constraints.lengthMinFt ?? q.lengthMinFt;
+    const lengthMax = constraints.lengthMaxFt ?? q.lengthMaxFt;
+    const sleepsMin = constraints.sleepsMin ?? q.sleepsMin;
     for (const u of eligible) {
-      const types = q.motorhomesOnly
-        ? (q.rvTypes?.length ? q.rvTypes.filter((t) => MOTORHOME_TYPES.includes(t)) : MOTORHOME_TYPES)
-        : q.rvTypes;
       if (types?.length && !types.includes(u.rvType)) continue;
       const p = publishedPrice(u);
       if (p == null) continue;
-      if (q.priceMinUsd && p < q.priceMinUsd) continue;
-      if (q.priceMaxUsd && p > q.priceMaxUsd) continue;
+      if (priceMin && p < priceMin) continue;
+      if (priceMax && p > priceMax) continue;
       const len = knownSpec(u.lengthFt);
-      if (q.lengthMinFt && (len == null || len < q.lengthMinFt)) continue;
-      if (q.lengthMaxFt && (len == null || len > q.lengthMaxFt)) continue;
+      if (lengthMin && (len == null || len < lengthMin)) continue;
+      if (lengthMax && (len == null || len > lengthMax)) continue;
       const sl = knownSpec(u.sleeps);
-      if (q.sleepsMin && (sl == null || sl < q.sleepsMin)) continue;
+      if (sleepsMin && (sl == null || sl < sleepsMin)) continue;
+      if (constraints.makes?.length && !constraints.makes.some((make) => unitMatchesMake(u, make))) continue;
       if (!matchesCatalogExtra(u, q)) continue;
       matched.push({ unit: u, distanceMiles: null, score: 0 });
     }
@@ -978,9 +1031,10 @@ export function outboundTarget(u: CanonicalUnit): string | null {
 
 /** Move a URL-labeled floorplan off a swipe card when another photo exists. */
 export async function refineSwipeCard(card: SwipeCard): Promise<SwipeCard> {
-  const photos = orderListingPhotos(card.photos);
-  if (!photos.length || photos[0] === card.photo) return { ...card, photos: photos.length ? photos : card.photos };
-  return { ...card, photo: photos[0], photos };
+  const photos = presentListingPhotos(card.photos);
+  const lead = photos.find((url) => listingPhotoRole(url) === "exterior" || listingPhotoRole(url) === "photo") ?? photos[0];
+  if (!photos.length || lead === card.photo) return { ...card, photos: photos.length ? photos : card.photos };
+  return { ...card, photo: lead, photos };
 }
 
 export async function refineSwipeCards(cards: SwipeCard[]): Promise<SwipeCard[]> {
@@ -1010,7 +1064,8 @@ export function unitDetail(
     };
   }
   const u = corpus.byId.get(id);
-  if (!u || !deckEligible(u)) return null;
+  // Detail pages stay reachable even when the unit has no photo-led exterior.
+  if (!u) return null;
   const description = cleanDescriptionText(u.description);
   return {
     card: toCard(u, null), dealer: { name: u.dealer.name, city: u.dealer.city, state: u.dealer.state }, hasDealerPage: outboundTarget(u) !== null,

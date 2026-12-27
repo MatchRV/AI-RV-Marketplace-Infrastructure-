@@ -158,7 +158,7 @@ function buildRestoredDeck(
 export function ShopExplorer({
   basePath,
   defaultView,
-  heading = "Browse live inventory",
+  heading = "Browse RVs",
   subheading = "Switch between paged grid and card swipe without losing your filters or your place.",
   sectionId = "shop-explorer",
   lockedMake,
@@ -625,7 +625,7 @@ export function ShopExplorer({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">
-              Live catalog
+              Dealer catalog
             </p>
             <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
               {heading}
@@ -673,7 +673,7 @@ export function ShopExplorer({
         <form
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
-          aria-label="Filter live inventory"
+          aria-label="Filter inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {sharedLuxuryLabels ? (
@@ -903,12 +903,12 @@ export function ShopExplorer({
                     ? `Showing ${startRow.toLocaleString("en-US")}–${endRow.toLocaleString("en-US")} of ${totalCount.toLocaleString("en-US")} eligible RVs`
                     : "0 matching RVs"
                   : gridLoading
-                    ? "Loading live inventory..."
+                    ? "Loading inventory..."
                     : ""
                 : swipeTotal > 0
                   ? `${swipeTotal.toLocaleString("en-US")} eligible RVs in this search`
                   : swipeLoading
-                    ? "Loading live inventory..."
+                    ? "Loading inventory..."
                     : ""}
             </p>
           </div>
@@ -1336,7 +1336,7 @@ export function ShopExplorer({
 
             {swipeLoading && (!deck || deckSig !== sig) && (
               <div className="rounded-3xl bg-[#07131D] border border-white/10 p-10 text-center">
-                <p className="text-sm text-[#A3B5C1]">Loading swipe deck from live inventory...</p>
+                <p className="text-sm text-[#A3B5C1]">Loading swipe deck...</p>
               </div>
             )}
 

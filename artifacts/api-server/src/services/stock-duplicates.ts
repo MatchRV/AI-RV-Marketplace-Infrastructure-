@@ -7,6 +7,8 @@ import type { CanonicalUnit } from "@workspace/agent-core";
  * VIN ("vin:<VIN>"), and the Oct 31 dealer page read stored it again under its stock number
  * ("stk:<dealer>:<stock>"). The snapshot builder never merged the two, so one RV can appear twice in search.
  * On the Dec 27, 2026 snapshot this is 75 pairs nationwide, 14 of them at RV Country Fife.
+ * A second pass collapses records that point at the same South Hill RV dealer unit id even when
+ * the stored stock numbers differ (unit 5220146).
  *
  * A group is collapsed only when it is safe: same dealer id, same stock number (case-insensitive), and the
  * records do not carry two different VINs. The kept record is the one with a VIN, then the one with more known
@@ -57,6 +59,40 @@ export function collapseStockDuplicates(units: CanonicalUnit[]): DuplicateCollap
     for (const u of g.slice(1)) keep = prefer(keep, u);
     for (const u of g) if (u.id !== keep.id) drop.set(u.id, keep.id);
   }
+  // Same dealer page stored twice under different stock numbers: the dealer's own unit id in the
+  // listing URL (RVUSA-style "...-i5220146") is the same, and the records do not carry two VINs.
+  // South Hill RV unit 5220146 is stored as stk:...:7155 (180SS) and vin:... (stock 6955, 180SE).
+  const byDealerUnit = new Map<string, CanonicalUnit[]>();
+  for (const u of units) {
+    if (drop.has(u.id)) continue;
+    const key = dealerUnitKey(u);
+    if (!key) continue;
+    const g = byDealerUnit.get(key);
+    if (g) g.push(u); else byDealerUnit.set(key, [u]);
+  }
+  for (const g of byDealerUnit.values()) {
+    if (g.length < 2) continue;
+    const vins = new Set(g.map((u) => (u.vin ?? "").trim().toUpperCase()).filter(Boolean));
+    if (vins.size > 1) continue;
+    let keep = g[0];
+    for (const u of g.slice(1)) keep = prefer(keep, u);
+    for (const u of g) if (u.id !== keep.id) drop.set(u.id, keep.id);
+  }
   if (drop.size === 0) return { units, droppedToKept: drop };
   return { units: units.filter((u) => !drop.has(u.id)), droppedToKept: drop };
+}
+
+/**
+ * Dealer domains whose listing URLs end in the dealer's own unit id ("-i<digits>").
+ * Limited to South Hill RV, where the audit found one unit stored twice under two stock numbers.
+ */
+const DEALER_UNIT_ID_DOMAINS = new Set(["southhillrv.com"]);
+
+function dealerUnitKey(u: CanonicalUnit): string | null {
+  const url = u.provenance?.listingUrl ?? "";
+  const m = /^https?:\/\/(?:www\.)?([^/]+)\/.*-i(\d{5,})(?:[/?#]|$)/i.exec(url);
+  if (!m) return null;
+  const host = m[1].toLowerCase();
+  if (!DEALER_UNIT_ID_DOMAINS.has(host)) return null;
+  return host + "|i" + m[2];
 }

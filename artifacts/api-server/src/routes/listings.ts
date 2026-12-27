@@ -7,6 +7,7 @@ import { orderListingPhotos } from "@workspace/agent-core";
 import { classifyHost } from "../lib/site-host";
 import { sanitizeLuxuryDisplayModel } from "../lib/luxury-eligibility";
 import { getLuxuryCatalogPool } from "../services/swipe-deck";
+import { knownSleeps } from "../lib/known-sleeps";
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 
@@ -59,7 +60,7 @@ function formatListing(row: Record<string, unknown>) {
     widthFt: row.widthFt ? Number(row.widthFt) : undefined,
     heightFt: row.heightFt ? Number(row.heightFt) : undefined,
     slides: Number(row.slides ?? 0),
-    sleeps: Number(row.sleeps ?? 2),
+    sleeps: knownSleeps(row.sleeps),
     location: row.location,
     state: row.state,
     dealerName: row.dealer_name ?? row.dealerName,
@@ -121,7 +122,7 @@ router.get("/listings", async (req, res) => {
           dealSavings: 0,
           length: unit.lengthFt.value ?? undefined,
           slides: unit.slideouts.value ?? 0,
-          sleeps: unit.sleeps.value ?? 0,
+          sleeps: knownSleeps(unit.sleeps.value),
           location: `${unit.dealer.city}, ${unit.dealer.state}`,
           state: unit.dealer.state,
           dealerName: unit.dealer.name,

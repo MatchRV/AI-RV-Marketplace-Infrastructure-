@@ -36,3 +36,26 @@ describe("listing photo order", () => {
     expect(orderListingPhotos([photo, drawing])).toEqual([photo, drawing]);
   });
 });
+
+describe("placeholder and broken lead photos", () => {
+  const building = "https://images.poulsborv.com/cdn/prod/rvs.webp";
+  const logo = "https://assets-cdn.interactcp.com/sumnerrv/images/images_202602180600095020334499.png?modified=0218202618000949";
+  const broken = "https://images.poulsborv.com/cdn/prod/1-28775187-6a47318672c4d_l.jpg";
+  const stockInterior = "https://assets-cdn.interactcp.com/interactrv/images/unit_photo_20160708063307440199371.JPG";
+
+  it("never leads with the Poulsbo building image or the Sumner logo", () => {
+    expect(orderListingPhotos([building])).toEqual([]);
+    expect(orderListingPhotos([logo, photo])).toEqual([photo]);
+    expect(orderListingPhotos([drawing, logo, stockInterior, photo])).toEqual([photo, stockInterior, drawing]);
+  });
+
+  it("skips a known-broken lead image when another photo exists", () => {
+    expect(leadListingPhoto([broken, photo])).toBe(photo);
+    expect(orderListingPhotos([broken])).toEqual([]);
+  });
+
+  it("still lets a floorplan lead only when it is the only usable image", () => {
+    expect(orderListingPhotos([logo, drawing])).toEqual([drawing]);
+    expect(orderListingPhotos([drawing, photo])).toEqual([photo, drawing]);
+  });
+});

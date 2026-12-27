@@ -14,6 +14,7 @@ import { DB_MODE, db, ensureDbReady, savedListingsTable, savedSearchesTable } fr
 import { getSnapshotListingById } from "./snapshot-listings";
 import { orderListingPhotos } from "@workspace/agent-core";
 import { dataDirAcceptsWrites, registerDataWriter } from "./data-dir-freeze";
+import { knownSleeps } from "../lib/known-sleeps";
 
 export interface SavedSearchRow {
   id: number;
@@ -129,7 +130,7 @@ function formatSnapshotListing(row: Record<string, unknown>) {
     dealSavings: 0,
     length: Number(row.length) || undefined,
     slides: Number(row.slides ?? 0),
-    sleeps: Number(row.sleeps ?? 2),
+    sleeps: knownSleeps(row.sleeps),
     location: row.location,
     state: row.state,
     dealerName: row.dealer_name,

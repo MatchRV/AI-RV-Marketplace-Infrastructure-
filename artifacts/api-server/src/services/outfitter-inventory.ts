@@ -39,7 +39,8 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     deal_savings: 0,
     length: u.lengthFt.value,
     slides: u.slideouts.value ?? 0,
-    sleeps: u.sleeps.value ?? 2,
+    // Unknown sleeps stays null (never shown as a default of 2).
+    sleeps: u.sleeps.value ?? null,
     location: `${u.dealer.city}, ${u.dealer.state}`,
     state: u.dealer.state,
     dealer_name: u.dealer.name,

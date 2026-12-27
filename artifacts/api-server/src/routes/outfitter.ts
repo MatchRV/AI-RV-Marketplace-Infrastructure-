@@ -5,6 +5,7 @@ import { db, DB_MODE } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { getListingRows } from "../services/outfitter-inventory";
 import { orderListingPhotos } from "@workspace/agent-core";
+import { knownSleeps } from "../lib/known-sleeps";
 
 const router: IRouter = Router();
 
@@ -1114,7 +1115,7 @@ router.post("/outfitter/chat", async (req, res) => {
       dealerId: r.dealer_id ?? r.dealerId,
       images: orderListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? r.daysOnMarket ?? 0),
-      sleeps: Number(r.sleeps ?? 2),
+      sleeps: knownSleeps(r.sleeps),
       length: r.length,
       condition: r.condition,
       isNew: Boolean(r.is_new ?? r.isNew),
@@ -1181,7 +1182,7 @@ router.post("/outfitter/recommendations", async (req, res) => {
       dealerId: r.dealer_id,
       images: orderListingPhotos((r.images as string[]) ?? []),
       daysOnMarket: Number(r.days_on_market ?? 0),
-      sleeps: Number(r.sleeps ?? 2),
+      sleeps: knownSleeps(r.sleeps),
       length: r.length,
       condition: r.condition,
       isNew: Boolean(r.is_new),

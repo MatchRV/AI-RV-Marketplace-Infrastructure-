@@ -81,3 +81,28 @@ describe("in-page search pool matches the shop grid", () => {
     expect(out.results.map((m) => m.unit.id)).not.toContain(noLength!.id);
   });
 });
+
+describe("South Hill dealer unit id duplicates", () => {
+  const prov = (url: string) => ({ listingUrl: url }) as any;
+  it("collapses the two records for South Hill unit 5220146 even though the stock numbers differ", () => {
+    const stk = u("stk:southhillrv.com:puyallup:7155", {
+      stockNumber: "7155", vin: null,
+      dealer: { id: "southhillrv.com:yelm", name: "South Hill RV Sales", city: "Yelm", state: "WA" } as any,
+      provenance: prov("https://www.southhillrv.com/2027-forest-river-evo-factory-select-180ss-new-travel-trailer-yelm-wa-98597-i5220146"),
+    });
+    const vin = u("vin:4X4TSJT15VT002165", {
+      stockNumber: "6955",
+      dealer: { id: "southhillrv.com:yelm", name: "South Hill RV Sales", city: "Yelm", state: "WA" } as any,
+      provenance: prov("https://www.southhillrv.com/2027-forest-river-evo-factory-select-180se-new-travel-trailer-yelm-wa-98597-i5220146"),
+    });
+    const out = collapseStockDuplicates([stk, vin]);
+    expect(out.units.map((x) => x.id)).toEqual(["vin:4X4TSJT15VT002165"]);
+    expect(out.droppedToKept.get(stk.id)).toBe(vin.id);
+  });
+
+  it("does not collapse South Hill records for different dealer unit ids", () => {
+    const a = u("stk:southhillrv.com:yelm:1", { stockNumber: "1", vin: null, dealer: { id: "southhillrv.com:yelm" } as any, provenance: prov("https://www.southhillrv.com/a-i1111111") });
+    const b = u("stk:southhillrv.com:yelm:2", { stockNumber: "2", vin: null, dealer: { id: "southhillrv.com:yelm" } as any, provenance: prov("https://www.southhillrv.com/b-i2222222") });
+    expect(collapseStockDuplicates([a, b]).units).toHaveLength(2);
+  });
+});

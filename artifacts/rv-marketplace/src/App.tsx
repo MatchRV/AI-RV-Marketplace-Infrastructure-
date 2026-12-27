@@ -271,7 +271,15 @@ function AppRouter() {
       <Route path="/loki" component={LuxuryLoki} />
       <Route path="/prevost" component={LuxuryCampaignLanding} />
       <Route path="/tiffin-diesel" component={LuxuryCampaignLanding} />
+      <Route path="/newmar-diesel" component={LuxuryCampaignLanding} />
+      <Route path="/foretravel" component={LuxuryCampaignLanding} />
+      <Route path="/entegra" component={LuxuryCampaignLanding} />
+      <Route path="/american-coach" component={LuxuryCampaignLanding} />
       <Route path="/marathon" component={LuxuryCampaignLanding} />
+      <Route path="/liberty" component={LuxuryCampaignLanding} />
+      <Route path="/millennium" component={LuxuryCampaignLanding} />
+      <Route path="/featherlite" component={LuxuryCampaignLanding} />
+      <Route path="/emerald" component={LuxuryCampaignLanding} />
       <Route path="/newell" component={LuxuryCampaignLanding} />
       <Route path="/luxury-guides" component={LuxuryGuides} />
       <Route path="/luxury-guides/prevost-conversion-comparison" component={LuxuryGuides} />

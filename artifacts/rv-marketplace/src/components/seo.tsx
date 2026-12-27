@@ -76,6 +76,7 @@ export function SEO({ title, description, canonical, ogImage, jsonLd, noIndex, b
   useEffect(() => {
     if (typeof document === "undefined" || allSchemas.length === 0) return;
     document.getElementById("matchrv-luxury-ssr-jsonld")?.remove();
+    document.getElementById("matchrv-luxury-faq-jsonld")?.remove();
   }, [allSchemas.length]);
 
   return (

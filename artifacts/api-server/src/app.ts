@@ -25,14 +25,24 @@ import { decideListingRequest } from "./lib/listing-public-id";
 import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
-import { renderLuxuryPage, renderLuxuryServicePage, LUXURY_SERVICE_PAGES } from "./lib/luxury-seo";
+import {
+  renderLuxuryPage,
+  renderLuxuryServicePage,
+  renderLuxuryNotFoundPage,
+  renderLuxuryLlmsTxt,
+  renderLuxuryLlmsFullTxt,
+  renderLuxuryMarkdown,
+  luxuryBrandHubForUnit,
+  LUXURY_SERVICE_PAGES,
+} from "./lib/luxury-seo";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
   renderUnitSitemapPage,
+  renderLuxuryUnitSitemap,
   renderHubSitemap,
 } from "./lib/sitemap";
-import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host";
+import { classifyHost, isLuxuryMarkdownPath, LUXURY_ORIGIN, migrationTarget, type SiteSurface } from "./lib/site-host";
 import { createLiveListingCount, inventorySummaryForHost } from "./lib/home-inventory-summary";
 import type { SitemapSite } from "./lib/sitemap-core-urls";
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
@@ -194,19 +204,42 @@ Sitemap: ${origin}/sitemap.xml
   res.type("text/plain; charset=utf-8").send(body);
 });
 
-app.get("/llms.txt", async (_req: Request, res: Response) => {
+app.get("/llms.txt", async (req: Request, res: Response) => {
+  res.setHeader("Vary", "Host");
   try {
+    const hostKind = classifyHost(req.hostname);
+    if (hostKind === "luxury") {
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.type("text/plain; charset=utf-8").send(renderLuxuryLlmsTxt());
+      return;
+    }
     const body = await renderLiveLlmsTxt();
     if (body == null) {
       res.status(404).type("text/plain").send("llms.txt not found");
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=60");
-    const guides = classifyHost(_req.hostname)==="dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n- [Luxury motorhome shopping](https://luxury.matchrv.com/)\n- [Newmar motorhomes](https://newmar.matchrv.com/)\n";
+    const guides = hostKind === "dealer" ? "" : "\n## Tiffin shopping on MatchRV\n- [Find a Tiffin](https://tiffin.matchrv.com/)\n- [Model directory](https://tiffin.matchrv.com/models)\n- [Compare Tiffin and Newmar](https://tiffin.matchrv.com/compare/tiffin-vs-newmar)\n- [Luxury motorhome shopping](https://luxury.matchrv.com/)\n- [Newmar motorhomes](https://newmar.matchrv.com/)\n";
     res.type("text/plain; charset=utf-8").send(body + guides);
   } catch (err) {
     console.error("[llms] render failed:", err);
     res.status(503).type("text/plain").send("llms.txt unavailable");
+  }
+});
+
+app.get("/llms-full.txt", (req: Request, res: Response) => {
+  res.setHeader("Vary", "Host");
+  if (classifyHost(req.hostname) !== "luxury") {
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.status(404).type("text/plain; charset=utf-8").send("llms-full.txt not found");
+    return;
+  }
+  try {
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.type("text/plain; charset=utf-8").send(renderLuxuryLlmsFullTxt());
+  } catch (err) {
+    console.error("[llms-full] render failed:", err);
+    res.status(503).type("text/plain").send("llms-full.txt unavailable");
   }
 });
 
@@ -596,6 +629,20 @@ app.get("/sitemaps/units-:page.xml", (req: Request, res: Response) => {
   }
 });
 
+app.get("/sitemaps/luxury-units.xml", (req: Request, res: Response) => {
+  res.setHeader("Vary", "Host");
+  if (requestSitemapSite(req) !== "luxury") {
+    res.status(404).type("text/plain").send("sitemap page not found");
+    return;
+  }
+  try {
+    res.type("application/xml").send(renderLuxuryUnitSitemap());
+  } catch (err) {
+    console.error("[sitemap] luxury units failed:", err);
+    res.status(503).type("text/plain").send("sitemap unavailable");
+  }
+});
+
 app.get("/sitemaps/hubs.xml", (req: Request, res: Response) => {
   if (requestSitemapSite(req) !== "consumer") {
     res.status(404).type("text/plain").send("sitemap page not found");
@@ -658,12 +705,59 @@ app.get(/^\/listing\/(.+)$/, (req: Request, res: Response, next: NextFunction) =
     res.redirect(301, variant ? `${decision.redirect}.md` : decision.redirect);
     return;
   }
+  const luxHost = luxuryHost(req);
+  const targetId = decision.unitId ?? decode(variant ? raw.slice(0, -3) : raw);
+  if (luxHost === "luxury") {
+    let luxuryEntry = null;
+    try {
+      luxuryEntry = getLuxuryCatalogPool().byId.get(targetId) ?? null;
+    } catch {
+      /* fall through */
+    }
+    if (!luxuryEntry) {
+      res.vary("Accept");
+      res.redirect(301, `https://matchrv.com${req.path}${requestSearch(req)}`);
+      return;
+    }
+    sendMarkdown(res, 200, renderListingMarkdown(luxuryEntry.unit), listingCanonicalUrl(luxuryEntry.unit.id, LUXURY_ORIGIN));
+    return;
+  }
   const unit = decision.unitId ? getInventory().byId.get(decision.unitId) ?? null : null;
   if (!unit) {
     sendMarkdown(res, 404, renderNotFoundMarkdown("listing"), null);
     return;
   }
   sendMarkdown(res, 200, renderListingMarkdown(unit), listingCanonicalUrl(unit.id));
+});
+
+// Clean Markdown mirrors for MatchRV Luxury pages (.md paths or Accept: text/markdown).
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    next();
+    return;
+  }
+  const isLuxHost = classifyHost(req.hostname) === "luxury";
+  const mdVariant = isLuxuryMarkdownPath(req.path) || (isLuxHost && req.path === "/index.md");
+  const normalized = req.path.replace(/\/+$/, "") || "/";
+  const wantsLuxMd =
+    mdVariant ||
+    (isLuxHost &&
+      prefersMarkdown(req.get("accept")) &&
+      (normalized === "/" || Object.prototype.hasOwnProperty.call(LUXURY_SERVICE_PAGES, normalized)));
+  if (!wantsLuxMd) {
+    if (isLuxHost && (normalized === "/" || Object.prototype.hasOwnProperty.call(LUXURY_SERVICE_PAGES, normalized))) {
+      res.vary("Accept");
+    }
+    next();
+    return;
+  }
+  const rendered = renderLuxuryMarkdown(req.path);
+  if (!rendered) {
+    sendMarkdown(res, 404, renderNotFoundMarkdown("page"), null);
+    return;
+  }
+  res.vary("Host");
+  sendMarkdown(res, 200, rendered.body, rendered.canonical);
 });
 
 app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction) => {
@@ -815,7 +909,7 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
   const indexHtml = demo
     ? shellTemplate.replace(
         "</head>",
-        '  <meta name="matchrv-mode" content="demo">\n  </head>',
+        '  <meta name="matchrv-mode" content="snapshot">\n  </head>',
       )
     : shellTemplate;
   // The dealer visibility homepage works with both database and snapshot deployments.
@@ -923,12 +1017,48 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
           /* ignore */
         }
       }
-      const html = injectListingIntoShell(indexHtml, unit ? unitWithLeadPhotos(unit) : unit, decision.unitId ?? unitId);
+      const leadUnit = unit ? unitWithLeadPhotos(unit) : unit;
+      const html = injectListingIntoShell(
+        indexHtml,
+        leadUnit,
+        decision.unitId ?? unitId,
+        luxury === "luxury"
+          ? {
+              origin: LUXURY_ORIGIN,
+              siteName: "MatchRV Luxury",
+              stripSitewideJsonLd: true,
+              brandHub: leadUnit ? luxuryBrandHubForUnit(leadUnit) : null,
+            }
+          : undefined,
+      );
       // Unknown id: still return the SPA shell (client route works) with noindex;
       // use 404 status so crawlers don't index ghosts.
       // Sold/removed: 410 Gone (page still renders with a link to its category).
       await sendPage(html, !unit ? 404 : isGoneListing(unit) ? 410 : 200);
       return;
+    }
+
+    // Missing data/document extensions (.txt, .xml, .json, .md) must 404 rather than
+    // serving the 200 HTML SPA shell as a soft 404.
+    if (luxury === "luxury" && /\.(txt|xml|json|md|csv|yml|yaml|rss|atom)$/i.test(req.path)) {
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.status(404).type("text/plain; charset=utf-8").send("not found");
+      return;
+    }
+
+    // On luxury.matchrv.com, any path outside the valid
+    // branded client routes returns a real HTTP 404 with noindex.
+    if (luxury) {
+      const normalized = req.path.replace(/\/+$/, "") || "/";
+      const validLuxuryClientRoute =
+        normalized === "/" ||
+        normalized === "/compare" ||
+        /^\/(saved|searches|account|sign-in|sign-up|messages)(\/|$)/.test(normalized);
+      if (!validLuxuryClientRoute) {
+        res.setHeader("X-Robots-Tag", "noindex");
+        await sendPage(renderLuxuryNotFoundPage(demo ? indexHtml : shellTemplate, luxury), 404);
+        return;
+      }
     }
 
     // The swipe deck is a pilot surface: keep it out of search indexes for now.

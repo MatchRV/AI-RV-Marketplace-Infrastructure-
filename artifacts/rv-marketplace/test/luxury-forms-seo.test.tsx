@@ -58,10 +58,33 @@ describe("Luxury buyer guides, campaign landing pages, and visible FAQPage JSON-
     expect(schemas.some((s) => s["@type"] === "BreadcrumbList")).toBe(true);
   });
 
-  const campaigns: Array<{ path: "/prevost" | "/tiffin-diesel" | "/marathon" | "/newell"; headline: string }> = [
+  const campaigns: Array<{
+    path:
+      | "/prevost"
+      | "/tiffin-diesel"
+      | "/newmar-diesel"
+      | "/foretravel"
+      | "/entegra"
+      | "/american-coach"
+      | "/marathon"
+      | "/liberty"
+      | "/millennium"
+      | "/featherlite"
+      | "/emerald"
+      | "/newell";
+    headline: string;
+  }> = [
     { path: "/prevost", headline: "Verified Prevost Conversions for Sale" },
     { path: "/tiffin-diesel", headline: "Tiffin Class A Diesel Pushers for Sale" },
+    { path: "/newmar-diesel", headline: "Newmar Class A Diesel Pushers for Sale" },
+    { path: "/foretravel", headline: "Foretravel Motorcoaches for Sale" },
+    { path: "/entegra", headline: "Entegra Coach Diesel Pushers for Sale" },
+    { path: "/american-coach", headline: "American Coach Diesel Motorhomes for Sale" },
     { path: "/marathon", headline: "Marathon Coach Conversions for Sale" },
+    { path: "/liberty", headline: "Liberty Coach Prevost Conversions for Sale" },
+    { path: "/millennium", headline: "Millennium Luxury Coaches for Sale" },
+    { path: "/featherlite", headline: "Featherlite Coaches Prevost Conversions for Sale" },
+    { path: "/emerald", headline: "Emerald Luxury Coaches for Sale" },
     { path: "/newell", headline: "Newell Coach Motorcoaches for Sale" },
   ];
 

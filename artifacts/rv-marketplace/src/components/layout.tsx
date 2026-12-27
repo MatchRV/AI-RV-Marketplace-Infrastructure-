@@ -18,7 +18,7 @@ import { classifyHost, CONSUMER_ORIGIN } from "@/lib/site-host";
  */
 const DEMO_MODE =
   typeof document !== "undefined" &&
-  document.querySelector('meta[name="matchrv-mode"][content="demo"]') !== null;
+  document.querySelector('meta[name="matchrv-mode"][content="snapshot"], meta[name="matchrv-mode"][content="demo"]') !== null;
 
 /** On the Tiffin subdomain, marketplace chrome leaves for matchrv.com. `/` stays the Tiffin shopper. */
 function onTiffinHost(): boolean {

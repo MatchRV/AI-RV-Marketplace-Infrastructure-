@@ -6,8 +6,11 @@ import { coreUrlsFor } from "./sitemap-core-urls";
 import { CONSUMER_ORIGIN, DEALER_ORIGIN, TIFFIN_ORIGIN, LUXURY_ORIGIN, NEWMAR_ORIGIN } from "./site-host";
 import type { SitemapSite } from "./sitemap-core-urls";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
+import { getLuxuryCatalogPool } from "../services/swipe-deck";
 import { isIndexableUnit } from "./unit-insights";
 import { listIndexableHubUrls } from "./inventory-hubs";
+
+const MALFORMED_CONVERTER_TITLE_RX = /\b(primary\s+menu|request\s+more\s+information)\b/i;
 
 const SITE = CONSUMER_ORIGIN;
 /** Sitemap protocol soft limit is 50k; stay under for safety. */
@@ -60,6 +63,28 @@ export function unitSitemapPageCount(): number {
   return Math.max(1, Math.ceil(n / UNITS_PER_SITEMAP));
 }
 
+function luxurySitemapUnits() {
+  try {
+    return getLuxuryCatalogPool().entries.filter(
+      (e) =>
+        e.unit.status !== "removed" &&
+        e.unit.status !== "sold" &&
+        !MALFORMED_CONVERTER_TITLE_RX.test(e.unit.title ?? ""),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function luxuryUnitLastmod(): string {
+  let max = "";
+  for (const e of luxurySitemapUnits()) {
+    const d = dayOf(e.unit.provenance?.lastSeenAt);
+    if (d && d > max) max = d;
+  }
+  return max || snapshotDay();
+}
+
 export function renderSitemapIndex(site: SitemapSite = "consumer"): string {
   const origin = site === "dealer" ? DEALER_ORIGIN : site === "tiffin" ? TIFFIN_ORIGIN : site === "luxury" ? LUXURY_ORIGIN : site === "newmar" ? NEWMAR_ORIGIN : SITE;
   const entries: string[] = [];
@@ -67,6 +92,12 @@ export function renderSitemapIndex(site: SitemapSite = "consumer"): string {
     <loc>${origin}/sitemaps/core.xml</loc>
     <lastmod>${today()}</lastmod>
   </sitemap>`);
+  if (site === "luxury" && luxurySitemapUnits().length > 0) {
+    entries.push(`  <sitemap>
+    <loc>${origin}/sitemaps/luxury-units.xml</loc>
+    <lastmod>${luxuryUnitLastmod()}</lastmod>
+  </sitemap>`);
+  }
   if (site === "consumer") {
     entries.push(`  <sitemap>
     <loc>${origin}/sitemaps/hubs.xml</loc>
@@ -137,6 +168,27 @@ export function renderUnitSitemapPage(page: number): string | null {
   const urls = slice.map((u) => {
     const lastmod = dayOf(u.provenance.lastSeenAt) ?? today();
     const loc = unitSitemapLoc(u.id);
+    return `  <url>
+    <loc>${escapeXml(loc)}</loc>
+    <lastmod>${escapeXml(lastmod)}</lastmod>
+  </url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join("\n")}
+</urlset>
+`;
+}
+
+export function luxuryUnitSitemapLoc(unitId: string): string {
+  return `${LUXURY_ORIGIN}/listing/${encodeURI(publicListingId(unitId))}`;
+}
+
+export function renderLuxuryUnitSitemap(): string {
+  const entries = luxurySitemapUnits();
+  const urls = entries.map((e) => {
+    const lastmod = dayOf(e.unit.provenance?.lastSeenAt) ?? snapshotDay();
+    const loc = luxuryUnitSitemapLoc(e.unit.id);
     return `  <url>
     <loc>${escapeXml(loc)}</loc>
     <lastmod>${escapeXml(lastmod)}</lastmod>

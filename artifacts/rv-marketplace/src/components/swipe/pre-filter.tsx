@@ -107,7 +107,7 @@ export function PreFilter({ initial, onStart, busy }: { initial: DeckFilter; onS
         <span className="text-sm font-bold" style={{ color: NAVY }} data-testid="swipe-radius-value">{radiusLabel(radiusMiles)}</span>
       </div>
       <input id="swipe-radius" type="range" min={0} max={RADIUS_STOPS.length - 1} step={1} value={radiusStopIndex(radiusMiles)}
-        aria-valuetext={radiusLabel(radiusMiles)} className="w-full" style={{ accentColor: NAVY }}
+        aria-valuetext={radiusLabel(radiusMiles)} className="w-full h-11" style={{ accentColor: NAVY }}
         onChange={(e) => setRadiusMiles(RADIUS_STOPS[Number(e.target.value)] ?? radiusMiles)} />
       <div className="flex justify-between text-xs text-slate-500"><span>5 miles</span><span>Nationwide</span></div>
       {locError && <p className="mt-2 text-sm text-rose-700">{locError}</p>}

@@ -124,12 +124,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </nav>
 
             <div className="hidden md:flex items-center gap-3">
-              <button onClick={() => setIsSearchOpen(true)} className="text-white/50 hover:text-white transition-colors p-2" aria-label="Search">
+              <button onClick={() => setIsSearchOpen(true)} className="min-h-11 min-w-11 inline-flex items-center justify-center text-white/50 hover:text-white transition-colors" aria-label="Search">
                 <Search className="w-5 h-5" />
               </button>
               <ChromeLink href="/saved">
                 <button className={cn(
-                  "transition-colors p-2 relative",
+                  "min-h-11 min-w-11 inline-flex items-center justify-center transition-colors relative",
                   location === "/saved" ? "text-[#2DE2D2]" : "text-white/50 hover:text-white"
                 )} aria-label="Saved listings">
                   <Heart className="w-5 h-5" />
@@ -143,7 +143,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <div className="h-6 w-px bg-white/15 mx-1" />
               {!isAuthenticated && !DEMO_MODE && (
                 <Link href={onTiffinHost() ? "/?view=swipe" : "/swipe"}>
-                  <button className="bg-[#2DE2D2] text-[#040B12] px-5 py-2 rounded-xl font-bold text-sm hover:brightness-110 active:scale-95 transition-all">
+                  <button className="min-h-11 bg-[#2DE2D2] text-[#040B12] px-5 py-2 rounded-xl font-bold text-sm hover:brightness-110 active:scale-95 transition-all">
                     Start Swiping
                   </button>
                 </Link>
@@ -227,7 +227,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
               ) : (
-                <button className="hidden lg:flex items-center gap-2 text-white/70 font-bold text-sm hover:text-[#00CED1] transition-colors" onClick={login}>
+                <button className="hidden lg:flex min-h-11 items-center gap-2 text-white/70 font-bold text-sm hover:text-[#00CED1] transition-colors" onClick={login}>
                   <User className="w-4 h-4" /> Sign In
                 </button>
               )}
@@ -235,11 +235,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
             {/* Mobile header right: search + hamburger */}
             <div className="md:hidden flex items-center gap-1">
-              <button onClick={() => setIsSearchOpen(true)} className="p-2.5 text-white/60" aria-label="Search">
+              <button onClick={() => setIsSearchOpen(true)} className="min-h-11 min-w-11 inline-flex items-center justify-center text-white/60" aria-label="Search">
                 <Search className="w-5 h-5" />
               </button>
               <button
-                className="p-2.5 text-white/60"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center text-white/60"
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                 aria-label="Menu"
               >
@@ -476,7 +476,7 @@ function OutfitterFAB() {
   useEffect(() => { setIsOpen(false); }, [location]);
   useEffect(() => { if (messages.length > 1) setShowSuggestions(false); }, [messages]);
 
-  if (location === "/outfitter" || location.startsWith("/dealers")) return null;
+  if (location === "/outfitter" || location.startsWith("/dealers") || location.startsWith("/listing/")) return null;
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -498,12 +498,12 @@ function OutfitterFAB() {
         <button
           onClick={() => setIsOpen(true)}
           aria-label="Open RV Outfitter"
-          className="fixed bottom-[4.75rem] right-4 md:bottom-8 md:right-6 z-40 flex items-center gap-2.5 bg-[#0B1117] text-white pl-3.5 pr-5 py-3 rounded shadow-2xl hover:bg-[#002829] hover:scale-[1.03] active:scale-95 transition-all"
+          className="fixed bottom-[5.25rem] right-3 md:bottom-8 md:right-6 z-40 flex min-h-11 min-w-11 items-center justify-center gap-2.5 bg-[#0B1117] text-white p-3 md:pl-3.5 md:pr-5 md:py-3 rounded-full md:rounded shadow-2xl hover:bg-[#002829] hover:scale-[1.03] active:scale-95 transition-all"
         >
           <div className="w-7 h-7 rounded-full bg-[#00CED1]/20 flex items-center justify-center flex-shrink-0">
             <Zap className="w-4 h-4 text-[#00CED1]" />
           </div>
-          <div className="flex flex-col items-start leading-none">
+          <div className="hidden md:flex flex-col items-start leading-none">
             <span className="text-[11px] text-[#00CED1] font-black tracking-tight">Ask me anything!</span>
             <span className="text-[10px] text-white/60 mt-0.5">I'm your RV outfitter</span>
           </div>

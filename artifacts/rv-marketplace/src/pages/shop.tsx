@@ -113,7 +113,7 @@ export function Shop() {
               id="shop-search"
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="Bunkhouse trailer under $40,000 near Austin"
+              placeholder="Bunkhouse trailer under $40,000"
               className="flex-1 rounded-2xl bg-[#07131D] border border-white/15 px-4 py-4 text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
             />
             <button
@@ -123,7 +123,7 @@ export function Shop() {
               <Search className="w-5 h-5" /> Search
             </button>
           </form>
-          <div className="mt-8">
+          <div className="mt-8 shop-coverage">
             <InventoryCoverage />
           </div>
         </div>

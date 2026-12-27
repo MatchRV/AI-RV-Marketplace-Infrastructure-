@@ -16,7 +16,7 @@ export function PrivacyNotice({ inline = false }: { inline?: boolean }) {
     <div
       role="region"
       aria-label="Privacy notice"
-      className={`${inline ? "mx-3 my-3 sm:mx-auto" : "fixed inset-x-3 bottom-3 z-[60] mx-auto"} max-w-3xl rounded-xl border border-white/15 bg-[#040B12] p-4 text-sm text-white shadow-2xl sm:flex sm:items-center sm:gap-4`}
+      className={`${inline ? "mx-3 my-3 sm:mx-auto" : "relative z-[60] mx-3 my-3 sm:mx-auto"} max-w-3xl rounded-xl border border-white/15 bg-[#040B12] p-4 text-sm text-white shadow-2xl sm:flex sm:items-center sm:gap-4`}
     >
       <p className="flex-1 leading-relaxed text-[#D7E2EA]">
         We use cookies and similar tools (Google Analytics, Microsoft Clarity, PostHog) to see how the site is used.

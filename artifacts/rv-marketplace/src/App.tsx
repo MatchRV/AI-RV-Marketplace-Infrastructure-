@@ -253,7 +253,7 @@ function AppRouter() {
       <PageViewTracker />
       <ReturnVisitDetector />
       <AgentBridge />
-      {inlinePrivacy && <PrivacyNotice inline />}
+      {inlinePrivacy ? <PrivacyNotice inline /> : <PrivacyNotice />}
       <Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
       <HostGate>
       <Switch>
@@ -370,7 +370,6 @@ function AppRouter() {
     </Switch>
       </HostGate>
       </Suspense>
-      {!inlinePrivacy && <PrivacyNotice />}
     </>
   );
 }

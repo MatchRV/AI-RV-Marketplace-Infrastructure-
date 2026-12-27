@@ -94,7 +94,7 @@ describe("matchrv.com/ home", () => {
     expect(res.status).toBe(200);
     expect(res.body).toContain("Find your next RV.");
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
-    expect(res.body).toContain('placeholder="Travel trailer under $40,000 near Tacoma"');
+    expect(res.body).toContain('placeholder="Travel trailer under $40,000"');
     expect(res.body).toContain(">Search RVs</button>");
     expect(res.body).toContain('href="/shop" data-cta="browse_all">Browse all RVs</a>');
     expect(res.body).not.toContain("Unlock the New Way");

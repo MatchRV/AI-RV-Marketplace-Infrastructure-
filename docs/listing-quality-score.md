@@ -1,104 +1,81 @@
 # Listing quality score
 
-Deterministic score out of 100, computed by `scoreListingQuality` in `lib/agent-core/src/listing-quality.ts`. The function reads a canonical unit and does not change stored images, prices, or specs.
+Deterministic score out of 100. The rules match the Washington listing-standard rubric from Dec 27, 2026. `scoreListingQuality` reads a canonical unit and does not change stored images, prices, specs, or descriptions.
 
-An invalid primary photo stays a hard exclusion from photo-led results (cards, featured, swipe, homepage, and MCP/AI results) even when the score is high. Direct listing pages still open, with honest photo status.
+## Photo quality — 30
 
-## Verified fields
+| Part | Points | Rule |
+| --- | ---: | --- |
+| Lead | 20 | 20 when the lead label is `exterior`, otherwise 0 |
+| Gallery | 10 | Extra usable gallery images after the lead: 6+ = 10, 3–5 = 7, 1–2 = 4, 0 = 0 |
 
-A fact earns credit only when `value` is present and `source` is:
+Invalid lead labels, which hard-exclude the unit from photo-led views regardless of score: `broken`, `placeholder_building`, `placeholder_logo`, `placeholder_noimage`, `ad`, `floorplan`, `interior`, `stock_photo`, `unrelated`, `covered`. An empty image list is `broken`.
 
-- `dealer_listing`, or
-- `manufacturer_spec` with a `sourceUrl`
+A gallery image is usable unless its URL is a floorplan or a known placeholder or ad.
 
-These sources earn no credit: `derived_text`, `derived_model_code`, `computed`, `learned`, `reference_table`, or a null source. Missing values earn no credit.
+This pipeline labels leads from the URL. It does not fetch or decode images. A visual-review label can be passed in and then overrides the URL label. An unlabeled unit photo that is not an interior, floorplan, ad, or placeholder is scored as `exterior`. That is a limitation: the URL does not show the camera angle. The Washington audit labeled leads by visual review, so a URL-only score will not match every visual label.
 
-Freshness uses the snapshot `builtAt` time, not the current clock, so the same snapshot always scores the same way.
-
-## Real photo quality — 30
-
-URL classification only. No image is fetched or decoded.
-
-| Evidence | Points |
-| --- | --- |
-| Photo-led lead is an exterior or unlabeled unit photo of this listing | 16 |
-| That lead URL is labeled exterior | +6 |
-| That lead is an unlabeled unit photo (angle not stated in the URL) | +3 |
-| At least 3 usable unit photos (exterior, unlabeled, or interior) | 5 |
-| At least one floorplan kept in the gallery | 3 |
-
-No lead photo scores 0 for the lead rows. Floorplan-only galleries can still earn the floorplan point. Ads, logos, banners, placeholders, shared dealer banners, and known-broken URLs are not usable photos.
-
-Dealer URLs rarely label a front-corner hero. An unlabeled unit photo can lead. A URL-labeled interior, floorplan, ad, or banner cannot.
+Concern kept as the rubric states it: an invalid lead does not by itself zero the gallery points. The hard exclusion stays separate.
 
 ## Specification completeness — 25
 
-| Verified field | Points |
-| --- | --- |
-| Sleeps | 5 |
+Credit only a value whose source is `dealer_listing` or `manufacturer_spec` and whose confidence is `high` or `medium`. `derived_text` earns no credit. A public default is not a sourced value: missing sleeps is not 2, and a missing slide count is not 0.
+
+| Field | Points |
+| --- | ---: |
+| Sleeps | 6 |
 | Length | 5 |
-| GVWR or dry weight | 5 |
-| Slideouts | 3 |
-| Condition `new` or `used` | 3 |
-| Fresh water | 2 |
-| Hitch weight on towables, or fuel type on motorhomes | 2 |
+| Dry weight or GVWR | 5 |
+| Slides | 4 |
+| Type | 3 |
+| Condition new or used | 2 |
+
+Listing detail returns `specProvenance` for length, sleeps, dry weight, GVWR, and slides: the source and the listing page when one is stored.
 
 ## AI-search readability — 20
 
-| Evidence | Points |
-| --- | --- |
-| Year, make, model, and type present as structured fields | 6 |
-| VIN or stock number present | 4 |
-| Dealer name, city, and state present | 4 |
-| Title includes year and make | 3 |
-| Description or features available as text | 3 |
+| Field | Points |
+| --- | ---: |
+| Year, make, model, and type | 4 |
+| Verified sleeps | 4 |
+| Verified length | 3 |
+| Verified dry weight or GVWR | 3 |
+| Verified slides | 2 |
+| Numeric price of at least $1,000 | 2 |
+| Dealer listing URL in provenance | 2 |
 
 ## Pricing transparency — 10
 
-| Evidence | Points |
-| --- | --- |
-| Asking price verified and greater than 0 | 7 |
-| MSRP verified and greater than 0 | 3 |
-
-No payment estimate is scored or invented.
+| Rule | Points |
+| --- | ---: |
+| Numeric price of at least $1,000 | 7 |
+| Price source is `dealer_listing` | 1 |
+| No price-mismatch flag | 2 |
 
 ## Inventory freshness — 10
 
-Measured from `provenance.lastSeenAt` to the snapshot `builtAt`.
+Age is days from `verifiedAt`, or `lastSeenAt` if verified is missing, to the as-of time.
 
-| Age | Points |
-| --- | --- |
-| 14 days or newer, or last-seen after the build time | 10 |
-| 45 days or newer | 6 |
-| 90 days or newer | 3 |
-| Older, missing, unreadable, sold, or removed | 0 |
+| Rule | Points |
+| --- | ---: |
+| Within 7 days | 10 |
+| 8–14 days | 7 |
+| 15–30 days | 4 |
+| Over 30 days, no date, unknown status, or sold/gone | 0 |
+
+The Washington audit measured age to the Dec 27, 2026, 12:47 PM PT API pull. Snapshot scorecards measure age to the snapshot `builtAt`, so the same snapshot always scores the same way. That as-of choice is the one difference from the audit clock.
 
 ## Description quality — 5
 
-| Evidence | Points |
-| --- | --- |
-| Description at least 120 characters | 2 |
-| At least two sentences of 12+ characters | 1 |
-| At least three feature strings | 1 |
-| Description mentions floorplan, sleeps, length, bunk, or slide | 1 |
+HTML is stripped first. A customer-review description earns 0 and is not shown as the listing description.
 
-## Photo status on the listing page
+| Rule | Points |
+| --- | ---: |
+| Description present and not a customer review | 1 |
+| First 220 characters include the year, the make, the model, and a type word | 2 |
+| At least 140 characters, not a stock template line, and not the same text on 3 or more units | 1 |
+| Same non-thin text, and at least 160 characters | 1 |
 
-The listing API returns the presented gallery and a `photoStatus` object:
+## Hard exclusion
 
-- `verified`: usable unit photos shown
-- `floorplans`: floorplans shown and labeled
-- `unavailable`: source image URLs that were excluded
-- `leadValid`: whether a photo-led lead exists
-
-Source image arrays on the unit record are left unchanged.
-
-## Scorecards
-
-`pnpm --filter @workspace/api-server exec tsx scripts/listing-quality-scorecard.ts` writes:
-
-- `docs/scorecards/wa-98444-listing-quality.md`
-- `docs/scorecards/wa-98444-listing-quality.csv`
-- `docs/scorecards/nationwide-listing-quality.md`
-
-Washington covers dealers within 40 miles of ZIP 98444, using dealer coordinates and the Census ZCTA centroid. Dealers with no coordinates are counted and left out of the radius.
+`hardExcluded` is true when the lead is invalid, including an empty image list. Photo-led cards, featured, swipe, and MCP/AI results stay closed to that unit. The score can still be computed. Direct listing pages still open.

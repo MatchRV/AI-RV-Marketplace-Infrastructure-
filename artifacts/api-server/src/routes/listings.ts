@@ -4,7 +4,7 @@ import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
 import { presentListingPhotos, presentPhotoLedLead } from "../services/listing-photo-present";
-import { isFloorplanUrl } from "@workspace/agent-core";
+import { isFloorplanUrl, listingDescription } from "@workspace/agent-core";
 import { classifyHost } from "../lib/site-host";
 import { sanitizeLuxuryDisplayModel } from "../lib/luxury-eligibility";
 import { getLuxuryCatalogPool } from "../services/swipe-deck";
@@ -72,7 +72,7 @@ function formatListing(row: Record<string, unknown>) {
     length: length,
     widthFt: row.widthFt ? Number(row.widthFt) : undefined,
     heightFt: row.heightFt ? Number(row.heightFt) : undefined,
-    slides: Number(row.slides ?? 0),
+    slides: row.slides == null || row.slides === "" ? null : Number(row.slides),
     sleeps: knownSleeps(row.sleeps),
     location: row.location,
     state: row.state,
@@ -135,7 +135,7 @@ router.get("/listings", async (req, res) => {
           dealScore: "fair_deal",
           dealSavings: 0,
           length: unit.lengthFt.value ?? undefined,
-          slides: unit.slideouts.value ?? 0,
+          slides: unit.slideouts.value ?? null,
           sleeps: knownSleeps(unit.sleeps.value),
           location: `${unit.dealer.city}, ${unit.dealer.state}`,
           state: unit.dealer.state,
@@ -333,7 +333,14 @@ router.get("/listings/:id", async (req, res) => {
     const luxuryOnly = classifyHost(req.hostname) === "luxury" || req.query.luxury === "1";
     const toSnapshotDetail = (row: Record<string, unknown>) => ({
       ...formatListing(row),
-      description: isBoilerplateDescription(row.description as string | null) ? null : row.description,
+      description: isBoilerplateDescription(row.description as string | null) ? null : listingDescription(row.description as string | null),
+      specProvenance: {
+        length: { source: row.length_source ?? null, sourceUrl: row.length_source_url ?? row.listing_url ?? null },
+        sleeps: { source: row.sleeps_source ?? null, sourceUrl: row.sleeps_source_url ?? row.listing_url ?? null },
+        dryWeight: { source: row.dry_weight_source ?? null, sourceUrl: row.dry_weight_source_url ?? row.listing_url ?? null },
+        gvwr: { source: row.gvwr_source ?? null, sourceUrl: row.gvwr_source_url ?? row.listing_url ?? null },
+        slides: { source: row.slides_source ?? null, sourceUrl: row.listing_url ?? null },
+      },
       features: (row.features as string[]) ?? [],
       dryWeight: row.dry_weight,
       gvwr: row.gvwr,
@@ -453,7 +460,7 @@ router.get("/listings/:id", async (req, res) => {
     const base = formatListing(row);
     const detail = {
       ...base,
-      description: row.description,
+      description: listingDescription(row.description as string | null),
       features: (row.features as string[]) ?? [],
       dryWeight: row.dryWeight,
       gvwr: row.gvwr,

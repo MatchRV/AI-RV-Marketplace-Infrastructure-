@@ -58,7 +58,7 @@ function emptyAcc(unit: CanonicalUnit): Acc {
 
 function add(acc: Acc, unit: CanonicalUnit, builtAt: string) {
   const photos = presentListingPhotos(unit.images);
-  const score = scoreListingQuality(unit, { builtAt, photos });
+  const score = scoreListingQuality(unit, { asOf: builtAt, photos });
   acc.units += 1;
   acc.score += score.total;
   acc.photo += score.photoQuality;
@@ -67,7 +67,7 @@ function add(acc: Acc, unit: CanonicalUnit, builtAt: string) {
   acc.pricing += score.pricingTransparency;
   acc.freshness += score.inventoryFreshness;
   acc.description += score.descriptionQuality;
-  if (score.photoLedEligible) acc.validLead += 1;
+  if (!score.hardExcluded) acc.validLead += 1;
   for (const error of listingQualityErrors(unit, score)) {
     acc.errors.set(error, (acc.errors.get(error) ?? 0) + 1);
   }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { listingQualityErrors, scoreListingQuality } from "../src/listing-quality.js";
+import { looksLikeCustomerReview } from "../src/customer-review.js";
+import { scoreListingQuality, urlLeadLabel } from "../src/listing-quality.js";
 import type { CanonicalUnit, Fact } from "../src/types.js";
 
-const builtAt = "2026-11-10T00:00:00.000Z";
+const asOf = "2026-12-27T20:47:00.000Z";
 
-function fact<T>(value: T | null, source: Fact<T>["source"] = "dealer_listing"): Fact<T> {
+function fact(value: number | null, source: Fact<number>["source"] = "dealer_listing"): Fact<number> {
   return { value, source: value == null ? null : source, confidence: value == null ? null : "high" };
 }
 
@@ -13,7 +14,7 @@ function unit(overrides: Partial<CanonicalUnit> = {}): CanonicalUnit {
     id: "vin:TEST",
     vin: "1TESTVIN000000001",
     stockNumber: "A1",
-    title: "2024 Example Trailer 26BH",
+    title: "2024 Example Trailer",
     year: 2024,
     make: "Example",
     model: "Trailer",
@@ -33,83 +34,87 @@ function unit(overrides: Partial<CanonicalUnit> = {}): CanonicalUnit {
     freshWaterGal: fact(40),
     greyWaterGal: fact(30),
     blackWaterGal: fact(30),
-    bunkhouse: fact(true),
+    bunkhouse: { value: true, source: "dealer_listing", confidence: "high" },
     entryDoors: fact(1),
-    solar: fact("none"),
-    lithiumBattery: fact(false),
-    generator: fact(false),
-    fourSeason: fact(false),
-    outdoorKitchen: fact(false),
+    solar: { value: "none", source: "dealer_listing", confidence: "high" },
+    lithiumBattery: { value: false, source: "dealer_listing", confidence: "high" },
+    generator: { value: false, source: "dealer_listing", confidence: "high" },
+    fourSeason: { value: false, source: "dealer_listing", confidence: "high" },
+    outdoorKitchen: { value: false, source: "dealer_listing", confidence: "high" },
     boondocking: { score: null, knownInputs: [], missingInputs: [] },
     dealer: { id: "example:tacoma", name: "Example RV", city: "Tacoma", state: "WA", lat: 47.2, lng: -122.4, website: null },
     images: [
       "https://cdn.example.com/rv/exterior-front.jpg",
-      "https://cdn.example.com/rv/interior-kitchen.jpg",
       "https://cdn.example.com/rv/unit-side.jpg",
-      "https://cdn.example.com/rv/floorplan.png",
+      "https://cdn.example.com/rv/unit-rear.jpg",
+      "https://cdn.example.com/rv/unit-other.jpg",
     ],
-    description: "This 2024 Example Trailer sleeps six and is 28 feet long. The floorplan has a rear bunk, one slide, and a front kitchen for family trips.",
-    features: ["Rear bunk", "Outdoor kitchen", "Power awning"],
+    description: "2024 Example Trailer travel trailer with a rear bunk, a front kitchen, and a full bath for weekend trips. The living area has a convertible dinette and overhead cabinets along both walls.",
+    features: ["Rear bunk"],
     provenance: {
       sourceKind: "dealer_website_snapshot",
       dealerDomain: "example.com",
-      firstSeenAt: "2026-11-01T00:00:00.000Z",
-      lastSeenAt: "2026-11-09T00:00:00.000Z",
+      firstSeenAt: "2026-12-20T00:00:00.000Z",
+      lastSeenAt: "2026-12-26T00:00:00.000Z",
+      listingUrl: "https://example.com/rv/1",
     },
     ...overrides,
   };
 }
 
 describe("listing quality score", () => {
-  it("awards a full score only from verified fields and a real photo gallery", () => {
-    const score = scoreListingQuality(unit(), { builtAt });
-    expect(score.total).toBe(100);
-    expect(score.photoLedEligible).toBe(true);
-    expect(score.evidence).toHaveLength(6);
+  it("follows the Washington rubric point table", () => {
+    const score = scoreListingQuality(unit(), { asOf });
+    expect(score.photoQuality).toBe(27);
+    expect(score.specificationCompleteness).toBe(25);
+    expect(score.aiSearchReadability).toBe(20);
+    expect(score.pricingTransparency).toBe(10);
+    expect(score.inventoryFreshness).toBe(10);
+    expect(score.descriptionQuality).toBe(5);
+    expect(score.total).toBe(97);
+    expect(score.hardExcluded).toBe(false);
   });
 
-  it("gives no credit for missing or unverified specs and price", () => {
+  it("gives no spec credit for derived or missing values, including a displayed default", () => {
     const score = scoreListingQuality(unit({
-      sleeps: fact(6, "derived_text"),
+      sleeps: fact(2, "derived_text"),
+      slideouts: fact(null),
       lengthFt: fact(null),
-      priceUsd: fact(19995, "derived_text"),
-      msrpUsd: fact(null),
-      condition: "unknown",
-    }), { builtAt });
-    expect(score.specificationCompleteness).toBe(5 + 3 + 2 + 2);
-    expect(score.pricingTransparency).toBe(0);
-    expect(listingQualityErrors(unit({ sleeps: fact(6, "derived_text"), priceUsd: fact(null) }), score)).toEqual(
-      expect.arrayContaining(["missing_sleeps", "missing_price"]),
-    );
+    }), { asOf });
+    expect(score.specificationCompleteness).toBe(5 + 3 + 2);
+    expect(score.errors).toEqual(expect.arrayContaining(["sleeps_unverified", "slides_unverified", "length_missing"]));
   });
 
-  it("keeps an invalid lead photo as a hard exclusion even when other fields score", () => {
-    const floorplanOnly = unit({
-      images: ["https://cdn.example.com/rv/floorplan.png"],
-    });
-    const score = scoreListingQuality(floorplanOnly, { builtAt });
-    expect(score.photoLedEligible).toBe(false);
-    expect(score.photoQuality).toBe(3);
-    expect(score.total).toBeGreaterThan(50);
-    expect(listingQualityErrors(floorplanOnly, score)).toContain("invalid_lead_photo");
+  it("hard-excludes an empty image list and a floorplan lead without changing the score math", () => {
+    const empty = scoreListingQuality(unit({ images: [] }), { asOf });
+    expect(empty.hardExcluded).toBe(true);
+    expect(empty.leadLabel).toBe("broken");
+    expect(empty.photoQuality).toBe(0);
+
+    const floorplan = scoreListingQuality(unit({ images: ["https://cdn.example.com/rv/floorplan.png"] }), { asOf });
+    expect(floorplan.hardExcluded).toBe(true);
+    expect(floorplan.photoQuality).toBe(0);
+    expect(floorplan.total).toBeGreaterThan(40);
   });
 
-  it("does not mutate the source image list", () => {
+  it("scores a customer-review description as zero and does not treat it as unit copy", () => {
+    expect(looksLikeCustomerReview("We bought this trailer and highly recommend the salesman.")).toBe(true);
+    const score = scoreListingQuality(unit({
+      description: "We bought this trailer and highly recommend the salesman. Great experience.",
+    }), { asOf });
+    expect(score.descriptionQuality).toBe(0);
+    expect(score.errors).toContain("description_is_review");
+  });
+
+  it("does not mutate the source record", () => {
     const source = unit();
     const images = source.images.slice();
-    scoreListingQuality(source, { builtAt, photos: ["https://cdn.example.com/rv/exterior-front.jpg"] });
+    scoreListingQuality(source, { asOf });
     expect(source.images).toEqual(images);
+    expect(source.sleeps.value).toBe(6);
   });
 
-  it("scores stale listings as zero freshness", () => {
-    const score = scoreListingQuality(unit({
-      provenance: {
-        sourceKind: "dealer_website_snapshot",
-        dealerDomain: "example.com",
-        firstSeenAt: "2026-01-01T00:00:00.000Z",
-        lastSeenAt: "2026-01-01T00:00:00.000Z",
-      },
-    }), { builtAt });
-    expect(score.inventoryFreshness).toBe(0);
+  it("labels an empty lead URL as broken", () => {
+    expect(urlLeadLabel(undefined)).toBe("broken");
   });
 });

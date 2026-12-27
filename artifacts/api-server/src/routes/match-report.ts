@@ -91,7 +91,7 @@ function normalize(l: Listing) {
     dealSavings: Number(l.dealSavings ?? 0),
     length: l.length != null ? Number(l.length) : null,
     sleeps: l.sleeps,
-    slides: l.slides ?? 0,
+    slides: l.slides ?? null,
     location: l.location,
     state: l.state,
     dealerName: l.dealerName,

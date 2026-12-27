@@ -23,6 +23,7 @@ import {
   unknown,
 } from "./enrich.js";
 import { resolvePlace, scanForCity } from "./geo.js";
+import { looksLikeCustomerReview } from "./customer-review.js";
 import { lookupDealer } from "./dealer-registry.js";
 
 /** Shape of one value in MatchRV-scraper/data/*.json (dealer-site scrape). */
@@ -177,7 +178,10 @@ function cleanDescription(v: unknown): string | null {
   // Scrapes truncate mid-word; trim to the last full sentence when possible.
   const t = s.replace(/\s+/g, " ").slice(0, 1200);
   const lastStop = t.lastIndexOf(". ");
-  return (lastStop > 200 ? t.slice(0, lastStop + 1) : t).trim();
+  const cleaned = (lastStop > 200 ? t.slice(0, lastStop + 1) : t).trim();
+  // A customer review is not a unit description. Leave the raw scrape untouched.
+  if (looksLikeCustomerReview(cleaned)) return null;
+  return cleaned;
 }
 
 // ── Dealer resolution ──────────────────────────────────────────────────────
@@ -349,6 +353,7 @@ export function normalizeRecord(
       dealerDomain: dealer.id.split(":")[0],
       firstSeenAt: firstSeen,
       lastSeenAt: lastSeen,
+      ...(toStr(rec.url) ? { listingUrl: toStr(rec.url)! } : {}),
     },
   };
 

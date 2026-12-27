@@ -18,7 +18,7 @@
  * coordinates; preserve empty photos and null coordinates without fabrication.
  */
 
-import type { CanonicalUnit } from "@workspace/agent-core";
+import { listingDescription, type CanonicalUnit } from "@workspace/agent-core";
 import { perSnapshot } from "./agent-inventory";
 
 /** A row shaped like `SELECT * FROM listings` returns it. */
@@ -38,9 +38,19 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     market_value: u.priceUsd.value ?? 0,
     deal_savings: 0,
     length: u.lengthFt.value,
-    slides: u.slideouts.value ?? 0,
-    // Unknown sleeps stays null (never shown as a default of 2).
+    // Unknown slides and sleeps stay null. A missing count is not 0 slides or 2 sleeps.
+    slides: u.slideouts.value ?? null,
     sleeps: u.sleeps.value ?? null,
+    length_source: u.lengthFt.source,
+    length_source_url: u.lengthFt.sourceUrl ?? u.provenance.listingUrl ?? null,
+    sleeps_source: u.sleeps.source,
+    sleeps_source_url: u.sleeps.sourceUrl ?? u.provenance.listingUrl ?? null,
+    dry_weight_source: u.dryWeightLbs.source,
+    dry_weight_source_url: u.dryWeightLbs.sourceUrl ?? u.provenance.listingUrl ?? null,
+    gvwr_source: u.gvwrLbs.source,
+    gvwr_source_url: u.gvwrLbs.sourceUrl ?? u.provenance.listingUrl ?? null,
+    slides_source: u.slideouts.source,
+    listing_url: u.provenance.listingUrl ?? null,
     location: `${u.dealer.city}, ${u.dealer.state}`,
     state: u.dealer.state,
     dealer_name: u.dealer.name,
@@ -49,7 +59,7 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     condition: u.condition,
     is_new: u.condition === "new",
     vin: u.vin,
-    description: u.description,
+    description: listingDescription(u.description),
     features: u.features,
     bunkhouse: u.bunkhouse.value,
     dry_weight: u.dryWeightLbs.value,

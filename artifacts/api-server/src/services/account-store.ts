@@ -129,7 +129,7 @@ function formatSnapshotListing(row: Record<string, unknown>) {
     dealScore: "fair_deal",
     dealSavings: 0,
     length: Number(row.length) || undefined,
-    slides: Number(row.slides ?? 0),
+    slides: row.slides == null || row.slides === "" ? null : Number(row.slides),
     sleeps: knownSleeps(row.sleeps),
     location: row.location,
     state: row.state,

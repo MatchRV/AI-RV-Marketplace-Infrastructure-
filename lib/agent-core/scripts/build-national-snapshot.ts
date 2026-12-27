@@ -143,6 +143,13 @@ const acceptUnit = (dom: string, u: CanonicalUnit, r: Rec, info: DealerInfo | un
     u.dealer = { ...u.dealer, id: `${dom}:${city.toLowerCase().replace(/\s+/g, "-")}`, name: chainStoreName(info.name, city), city, state: locState ?? info.state, lat: null, lng: null, website: `https://${dom}` };
   }
   u.provenance.dealerDomain = dom;
+  const listingUrl = [r.source_detail_url, r.url].find((value) => typeof value === "string" && /^https?:\/\//.test(value));
+  if (listingUrl) {
+    u.provenance.listingUrl = listingUrl;
+    for (const field of [u.lengthFt, u.dryWeightLbs, u.gvwrLbs, u.sleeps, u.slideouts]) {
+      if (field.value !== null && !field.sourceUrl) field.sourceUrl = listingUrl;
+    }
+  }
   if (isMotorized(u)) Object.assign(u, powertrainFacts(r.clean ?? {}));
   if (!usable(u)) return false;
   fresh.push(u);

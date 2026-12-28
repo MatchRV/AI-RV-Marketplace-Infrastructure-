@@ -18,6 +18,7 @@ import {
   ConstraintError,
   evaluateTowFit,
   evaluateUnit,
+  mergeShopperQueryConstraints,
   prepareDealerContactInput,
   resolveTowVehicle,
   runSearch,
@@ -67,6 +68,7 @@ function handleEngineError(res: Response, err: unknown): void {
 
 const searchBody = z.object({
   constraints: constraintsSchema,
+  query: z.string().max(500).optional(),
   limit: z.number().int().min(1).max(24).optional(),
 });
 
@@ -110,9 +112,13 @@ router.post("/agent/search", async (req: Request, res: Response) => {
   const parsed = searchBody.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed.error);
   try {
+    const constraints = mergeShopperQueryConstraints(
+      cleanConstraints(parsed.data.constraints),
+      parsed.data.query,
+    );
     const outcome = await timedAgentOp(
       "search",
-      () => searchReadyInventory(cleanConstraints(parsed.data.constraints), Math.max(parsed.data.limit ?? 5, 12)),
+      () => searchReadyInventory(constraints, Math.max(parsed.data.limit ?? 5, 12)),
       (o) => o.results.length === 0,
     );
     const limit = parsed.data.limit ?? 5;

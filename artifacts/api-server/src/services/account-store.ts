@@ -12,8 +12,9 @@ import { dirname, resolve } from "node:path";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DB_MODE, db, ensureDbReady, savedListingsTable, savedSearchesTable } from "@workspace/db";
 import { getSnapshotListingById } from "./snapshot-listings";
-import { orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "./listing-photo-present";
 import { dataDirAcceptsWrites, registerDataWriter } from "./data-dir-freeze";
+import { knownSleeps } from "../lib/known-sleeps";
 
 export interface SavedSearchRow {
   id: number;
@@ -128,13 +129,13 @@ function formatSnapshotListing(row: Record<string, unknown>) {
     dealScore: "fair_deal",
     dealSavings: 0,
     length: Number(row.length) || undefined,
-    slides: Number(row.slides ?? 0),
-    sleeps: Number(row.sleeps ?? 2),
+    slides: row.slides == null || row.slides === "" ? null : Number(row.slides),
+    sleeps: knownSleeps(row.sleeps),
     location: row.location,
     state: row.state,
     dealerName: row.dealer_name,
     dealerId: row.dealer_id,
-    images: orderListingPhotos((row.images as string[]) ?? []),
+    images: presentListingPhotos((row.images as string[]) ?? []),
     condition: row.condition ?? "used",
     isNew: Boolean(row.is_new),
     vin: row.vin,

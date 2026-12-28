@@ -57,6 +57,12 @@ export interface Listing {
   dealerName: string;
   dealerId: number;
   images: string[];
+  photoStatus?: {
+    verified: number;
+    floorplans: number;
+    unavailable: number;
+    leadValid: boolean;
+  };
   daysOnMarket: number;
   sleeps: number;
   condition: string;

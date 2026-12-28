@@ -599,7 +599,7 @@ function PickCard({ pick, pickNumber, onContact }: { pick: Pick; pickNumber: num
 
           {/* Specs */}
           <div className="flex flex-wrap gap-3 mb-5 text-xs text-[#3b4949]">
-            <span className="inline-flex items-center gap-1.5 bg-[#eef5f4] px-3 py-1.5 rounded"><Bed className="w-3.5 h-3.5" /> Sleeps {l.sleeps}</span>
+            <span className="inline-flex items-center gap-1.5 bg-[#eef5f4] px-3 py-1.5 rounded"><Bed className="w-3.5 h-3.5" /> {Number(l.sleeps) > 0 ? `Sleeps ${l.sleeps}` : "Sleeps unknown"}</span>
             {l.length && <span className="inline-flex items-center gap-1.5 bg-[#eef5f4] px-3 py-1.5 rounded"><Ruler className="w-3.5 h-3.5" /> {l.length}ft</span>}
             <span className="inline-flex items-center gap-1.5 bg-[#eef5f4] px-3 py-1.5 rounded"><MapPin className="w-3.5 h-3.5" /> {l.location}</span>
             <span className="inline-flex items-center gap-1.5 bg-[#eef5f4] px-3 py-1.5 rounded"><Calendar className="w-3.5 h-3.5" /> {l.daysOnMarket}d on market</span>

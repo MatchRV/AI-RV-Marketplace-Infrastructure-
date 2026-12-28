@@ -322,8 +322,13 @@ export function parseMakeModel(text: string): ParsedMakeModel {
       if (!makes.includes(brand)) makes.push(brand);
       // Generic model: the next word after the brand, unless it is a filler word.
       if (!SERIES[brand]) {
-        const after = q.slice(end).trim().split(" ")[0] ?? "";
-        if (after && after.length >= 3 && !MODEL_STOPWORDS.has(after) && /^[a-z][a-z0-9-]*$/.test(after) && (!canonicalBrand(after) || canonicalBrand(after) === brand)) models.push(after.replace(/^\w/, (c) => c.toUpperCase()));
+        const afterWords = q.slice(end).trim().split(" ");
+        const after = afterWords[0] ?? "";
+        if (after && after.length >= 3 && !MODEL_STOPWORDS.has(after) && /^[a-z][a-z0-9-]*$/.test(after) && (!canonicalBrand(after) || canonicalBrand(after) === brand)) {
+          const seriesNo = afterWords[1] ?? "";
+          const model = /^\d{1,2}$/.test(seriesNo) ? `${after} ${seriesNo}` : after;
+          models.push(model.replace(/^\w/, (c) => c.toUpperCase()));
+        }
       }
     }
   }

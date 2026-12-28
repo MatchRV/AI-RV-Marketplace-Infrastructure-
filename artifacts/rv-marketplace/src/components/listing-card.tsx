@@ -6,7 +6,7 @@ import { formatCurrency, getDealScoreInfo, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { stashPendingListing } from "@/lib/pending-search";
-import { leadListingPhoto } from "@workspace/agent-core";
+import { photoLedLead } from "@workspace/agent-core";
 
 const DEAL_PILL: Record<string, string> = {
   great_deal: "bg-emerald-100 text-emerald-900",
@@ -20,7 +20,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
   const dealInfo = getDealScoreInfo(listing.dealScore);
   const { isAuthenticated, isSaved, toggleSave, login } = useAppAuth();
   const saved = isSaved(listing.id);
-  const primaryImage = leadListingPhoto(listing.images) || null;
+  const primaryImage = photoLedLead(listing.images) || null;
   const [imgSrc, setImgSrc] = useState(primaryImage);
   const [imgLoaded, setImgLoaded] = useState(false);
 
@@ -113,7 +113,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
           <div className="grid grid-cols-3 gap-2 mb-4">
             {[
               { icon: <Maximize2 className="w-3.5 h-3.5" />, val: listing.length ? `${listing.length}'` : "—" },
-              { icon: <BedDouble className="w-3.5 h-3.5" />, val: `Sleeps ${listing.sleeps}` },
+              { icon: <BedDouble className="w-3.5 h-3.5" />, val: Number(listing.sleeps) > 0 ? `Sleeps ${listing.sleeps}` : "Sleeps unknown" },
               { icon: <Calendar className="w-3.5 h-3.5" />, val: String(listing.year) },
             ].map((s, i) => (
               <div key={i} className="flex flex-col items-center gap-1 p-2 rounded-xl bg-[#eef5f4] text-[#3b4949]">

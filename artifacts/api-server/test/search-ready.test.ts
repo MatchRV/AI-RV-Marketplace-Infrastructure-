@@ -5,7 +5,7 @@ import { getInventory } from "../src/services/agent-inventory";
 
 describe("search readiness gate", () => {
   it("requires actual identity, photos and published key specifications", () => {
-    const unit=readyUnits()[0];
+    const unit=readyUnits().find(isSearchReady)!;
     expect(isSearchReady(unit)).toBe(true);
     expect(isSearchReady({...unit,images:[]})).toBe(false);
     expect(isSearchReady({...unit,model:"Unknown"})).toBe(false);
@@ -21,7 +21,7 @@ describe("search readiness gate", () => {
     expect(isSearchReady({ ...unit, rvType: "class_c" as const, gvwrLbs: noWeight, dryWeightLbs: noWeight })).toBe(true);
     expect(isSearchReady({ ...unit, rvType: "travel_trailer" as const, gvwrLbs: noWeight, dryWeightLbs: noWeight })).toBe(false);
     expect(isSearchReady({ ...unit, rvType: "fifth_wheel" as const, gvwrLbs: noWeight, dryWeightLbs: noWeight })).toBe(false);
-    expect(SEARCHABLE_UNITS_NOTE).toMatch(/towables/i);
+    expect(SEARCHABLE_UNITS_NOTE).toMatch(/same listable listings as the \/shop grid/i);
     expect(SEARCHABLE_UNITS_NOTE).toMatch(/not the ChatGPT/i);
     const llms = readFileSync(new URL("../../rv-marketplace/public/llms.txt", import.meta.url), "utf8");
     expect(llms).toContain("{{LIVE_RV_COUNT}}");

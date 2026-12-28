@@ -1,4 +1,5 @@
 import type { CanonicalUnit, InventoryIndex } from "@workspace/agent-core";
+import { collapseStockDuplicates } from "./stock-duplicates";
 
 export const PRICE_FLOOR_REASON = "price_below_class_floor";
 export const STALE_LISTING_REASON = "stale_listing";
@@ -126,10 +127,14 @@ export function screenMcpInventory(original: InventoryIndex, opts: {
     }
     return issues.length === 0;
   });
+  // Same dealer + same stock number stored twice (stock-number id and VIN id): list it once.
+  // byId keeps every screened record so a dropped duplicate id still opens on its own page.
+  const deduped = collapseStockDuplicates(units);
   return {
     ...original,
-    units,
+    units: deduped.units,
     byId: new Map(units.map(unit => [unit.id, unit])),
+    duplicateUnitsCollapsed: deduped.droppedToKept.size,
     quarantined,
     inventoryQuality: {
       originalUnits: original.units.length,

@@ -45,10 +45,10 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "best-travel-trailers-under-30000",
     title: "Best travel trailers under $30,000",
-    description: "Travel trailers listed at or under $30,000 from live dealer inventory, with counts, price range and listing links.",
+    description: "Travel trailers listed at or under $30,000 from dealer listings, with counts, price range and listing links.",
     question: "What are the best travel trailers under $30K?",
     answer:
-      "The best travel trailer under $30,000 is a unit whose asking price, length, weight and sleeping layout fit how you camp and what you tow. MatchRV does not rank one floorplan as best for everyone. Below are travel trailers dealers currently list at or under $30,000, with the live count and price range from this inventory snapshot.",
+      "The best travel trailer under $30,000 is a unit whose asking price, length, weight and sleeping layout fit how you camp and what you tow. MatchRV does not rank one floorplan as best for everyone. Below are travel trailers dealers currently list at or under $30,000, with the count and price range from this inventory snapshot.",
     filter: { kind: "type_price", rvType: "travel_trailer", maxPrice: 30_000 },
     hubLinks: [
       { href: "/travel-trailers-for-sale", label: "Travel trailers for sale" },
@@ -63,7 +63,7 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "best-travel-trailers-under-20000",
     title: "Best travel trailers under $20,000",
-    description: "Travel trailers listed at or under $20,000 from live dealer inventory, with counts, price range and listing links.",
+    description: "Travel trailers listed at or under $20,000 from dealer listings, with counts, price range and listing links.",
     question: "What are the best travel trailers under $20K?",
     answer:
       "Travel trailers under $20,000 are usually older or smaller units. The right one is the listing whose price, weight and layout fit your trip and tow vehicle. MatchRV lists current dealer units at or under $20,000 from this snapshot; it does not pick a single winner.",
@@ -179,7 +179,7 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "class-a-vs-fifth-wheel-full-time",
     title: "Class A vs fifth wheel for full-time living",
-    description: "How a Class A motorhome and a fifth wheel differ for full-time living, with live inventory counts and price ranges.",
+    description: "How a Class A motorhome and a fifth wheel differ for full-time living, with inventory counts and price ranges.",
     question: "Class A vs fifth wheel for full-time living?",
     answer:
       "A Class A is a motorhome you drive. A fifth wheel is a trailer that needs a pickup with a bed hitch. For full-time living, choose a Class A if you want to move without hitching and can park a long coach. Choose a fifth wheel if you already have a capable truck and want a lower asking price for similar living space. Confirm storage, tank sizes and insulation on the exact unit.",
@@ -196,7 +196,7 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "class-b-vs-class-c",
     title: "Class B vs Class C",
-    description: "Class B camper vans vs Class C motorhomes, with live inventory counts, price ranges and listing links.",
+    description: "Class B camper vans vs Class C motorhomes, with inventory counts, price ranges and listing links.",
     question: "What is the difference between a Class B and a Class C?",
     answer:
       "A Class B is a camper van: smaller, easier to park, and usually sleeps fewer people. A Class C is a motorhome built on a cutaway van or truck chassis, with a cab-over bunk and more living space. Choose a Class B for two people and tight campsites. Choose a Class C when you need more beds and storage.",
@@ -207,13 +207,13 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
     ],
     faqs: [
       { q: "Which is easier to drive?", a: "A Class B drives more like a large van. A Class C is taller and longer, with a cab-over area. Test-drive the exact unit." },
-      { q: "Which costs less?", a: "Asking prices vary by year and condition. Compare live listings below rather than a single average." },
+      { q: "Which costs less?", a: "Asking prices vary by year and condition. Compare the listings below rather than a single average." },
     ],
   },
   {
     slug: "best-bunkhouse-travel-trailers-for-families",
     title: "Best bunkhouse travel trailers for families",
-    description: "Bunkhouse travel trailers in live dealer inventory, with counts, price range and listing links.",
+    description: "Bunkhouse travel trailers in dealer listings, with counts, price range and listing links.",
     question: "What are the best bunkhouse travel trailers for families?",
     answer:
       "A bunkhouse travel trailer has extra beds, usually stacked bunks, so kids can sleep apart from the main bed. The best one for a family is the listing that sleeps everyone, fits the tow vehicle, and has a layout you can live with on rain days. MatchRV lists current bunkhouse travel trailers from dealer inventory; it does not rank one model as best for every family.",
@@ -230,7 +230,7 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "best-rvs-for-couples",
     title: "Best RVs for couples",
-    description: "Smaller RVs that sleep two to four, from live dealer inventory, with counts, price range and listing links.",
+    description: "Smaller RVs that sleep two to four, from dealer listings, with counts, price range and listing links.",
     question: "What are the best RVs for couples?",
     answer:
       "Couples usually want a shorter RV with a real bed, a usable kitchen and a bathroom, without unused bunks. Travel trailers, smaller fifth wheels, Class B vans and compact Class C motorhomes can all work. MatchRV lists current units that sleep two to four and are not bunkhouses. The right pick depends on whether you will tow or drive.",
@@ -247,10 +247,10 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "travel-trailer-vs-fifth-wheel",
     title: "Travel trailer vs fifth wheel",
-    description: "Travel trailer vs fifth wheel: hitch, truck needs, living space, with live inventory counts and price ranges.",
+    description: "Travel trailer vs fifth wheel: hitch, truck needs, living space, with inventory counts and price ranges.",
     question: "Travel trailer or fifth wheel?",
     answer:
-      "A travel trailer hitches to a bumper or weight-distribution hitch and can be towed by a wider range of vehicles. A fifth wheel sits over the truck bed on a pin hitch, usually tows more steadily, and needs a pickup. Fifth wheels often list higher and need a stronger truck. Compare live counts and prices below, then check tow fit for the exact trailer.",
+      "A travel trailer hitches to a bumper or weight-distribution hitch and can be towed by a wider range of vehicles. A fifth wheel sits over the truck bed on a pin hitch, usually tows more steadily, and needs a pickup. Fifth wheels often list higher and need a stronger truck. Compare counts and prices below, then check tow fit for the exact trailer.",
     filter: { kind: "types", rvTypes: ["travel_trailer", "fifth_wheel"] },
     hubLinks: [
       { href: "/travel-trailers-for-sale", label: "Travel trailers for sale" },
@@ -264,10 +264,10 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
   {
     slug: "how-much-does-an-rv-cost",
     title: "How much does an RV cost?",
-    description: "Current asking-price ranges for travel trailers, fifth wheels and motorhomes from the live MatchRV inventory snapshot.",
+    description: "Current asking-price ranges for travel trailers, fifth wheels and motorhomes from the MatchRV inventory snapshot.",
     question: "How much does an RV cost?",
     answer:
-      "RV asking prices vary widely by type, year and condition. MatchRV does not publish a single average as the price of an RV. The ranges below are the lowest and highest dealer asking prices in this inventory snapshot, plus live listing counts. Tax, fees, insurance, storage and a tow vehicle are extra.",
+      "RV asking prices vary widely by type, year and condition. MatchRV does not publish a single average as the price of an RV. The ranges below are the lowest and highest dealer asking prices in this inventory snapshot, plus listing counts. Tax, fees, insurance, storage and a tow vehicle are extra.",
     filter: { kind: "all_priced" },
     hubLinks: [
       { href: "/rvs-for-sale", label: "All RVs for sale" },

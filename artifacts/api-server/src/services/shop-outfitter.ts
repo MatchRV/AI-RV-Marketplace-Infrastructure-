@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import { constraintsSchema, mergeConstraints, type Constraints } from "@workspace/agent-core";
+import { constraintsSchema, mergeConstraints, mergeShopperQueryConstraints, type Constraints } from "@workspace/agent-core";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { searchReadyInventory } from "./search-ready";
 
@@ -14,9 +14,10 @@ export const shopSearchSchema = z.object({
   summary: z.string().min(1).max(300),
 });
 
-export async function executeShopSearch(raw: unknown, current: Constraints) {
+export async function executeShopSearch(raw: unknown, current: Constraints, shopperWords?: string) {
   const decision = shopSearchSchema.parse(raw);
-  const next = mergeConstraints(current, decision.constraints as Constraints, decision.mode);
+  const merged = mergeConstraints(current, decision.constraints as Constraints, decision.mode);
+  const next = mergeShopperQueryConstraints(merged, shopperWords);
   // Same readiness gate and inventory engine as the MCP/WebMCP tools.
   const outcome = await searchReadyInventory(next, 3);
   const results = outcome.results.filter(m => m.hardStatus !== "fail").slice(0, 3);
@@ -43,7 +44,7 @@ For search_inventory provide only the changed constraints with mode refine; use 
   }, { timeout: 60_000, maxRetries: 0 });
   const tool = response.content.find(b => b.type === "tool_use");
   if (!tool || tool.type !== "tool_use") throw new Error("Outfitter did not return a usable response.");
-  if (tool.name === "search_inventory") return executeShopSearch(tool.input, input.constraints as Constraints);
+  if (tool.name === "search_inventory") return executeShopSearch(tool.input, input.constraints as Constraints, input.messages.at(-1)?.content);
   if (tool.name !== "answer_question") throw new Error("Unsupported Outfitter action.");
   return { message: z.object({message:z.string().min(1).max(4000)}).parse(tool.input).message, search: null, summary: null };
 }
@@ -77,7 +78,7 @@ async function askGeminiShopOutfitter(input: z.infer<typeof shopChatSchema>) {
   const answer = payload.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("");
   if (!answer) throw new Error("Gemini Outfitter returned no answer.");
   const decision = geminiDecisionSchema.parse(JSON.parse(answer));
-  if (decision.action === "search_inventory") return executeShopSearch(decision, input.constraints as Constraints);
+  if (decision.action === "search_inventory") return executeShopSearch(decision, input.constraints as Constraints, input.messages.at(-1)?.content);
   if (!decision.message) throw new Error("Gemini Outfitter returned no answer.");
   return { message: decision.message, search: null, summary: null };
 }

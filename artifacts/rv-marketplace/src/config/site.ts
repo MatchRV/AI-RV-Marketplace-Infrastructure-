@@ -53,8 +53,9 @@ export const INVENTORY = {
 
 /** Shown until the live listings total arrives, and when that request fails. */
 export const RV_COUNT_PLACEHOLDER = "\u2014";
-export const RV_COUNT_LIVE_STATUS = "RV count is live from MatchRV inventory.";
-export const RV_COUNT_UNAVAILABLE_STATUS = "Live RV count is unavailable right now.";
+export const RV_COUNT_PUBLIC = "over 150,000";
+export const RV_COUNT_LIVE_STATUS = "Over 150,000 RVs from dealer websites.";
+export const RV_COUNT_UNAVAILABLE_STATUS = "Over 150,000 RVs from dealer websites.";
 
 const numberFormat = new Intl.NumberFormat("en-US");
 export const formatCount = (value: number) => numberFormat.format(value);

@@ -26,6 +26,7 @@ import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeRecord, normalizeRvType, type RawScrapeRecord } from "../src/normalize.js";
+import { orderListingPhotos } from "../src/listing-photos.js";
 import type { CanonicalUnit, Fact } from "../src/types.js";
 import { MANUFACTURER_SPEC_RECORDS } from "../src/manufacturer-spec-records.js";
 import { titleModelYear } from "../src/listing-reconcile.js";
@@ -549,6 +550,8 @@ for (const u of units) { if (seenIds.has(u.id)) { u.id = `${u.id}~${bare(u.prove
 
 const MAX_IMAGES = 5, MAX_FEATURES = 15, MAX_DESCRIPTION = 500;
 for (const u of units) {
+  // Classify at ingest: drop placeholders/banners/broken URLs and lead with a real unit photo.
+  u.images = orderListingPhotos(u.images);
   if (u.images.length > MAX_IMAGES) u.images = u.images.slice(0, MAX_IMAGES);
   if (u.features.length > MAX_FEATURES) u.features = u.features.slice(0, MAX_FEATURES);
   if (u.description && u.description.length > MAX_DESCRIPTION) u.description = u.description.slice(0, MAX_DESCRIPTION).trimEnd() + "…";

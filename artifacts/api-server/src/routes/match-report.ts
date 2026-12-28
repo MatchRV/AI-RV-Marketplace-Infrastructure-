@@ -3,7 +3,7 @@ import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { db, listingsTable, matchReportLeadsTable } from "@workspace/db";
 import { and, gte, lte, inArray, isNull, or, sql, desc, asc, eq } from "drizzle-orm";
 import { notifyLead } from "../lib/notify-lead";
-import { orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "../services/listing-photo-present";
 
 const router: IRouter = Router();
 
@@ -91,12 +91,12 @@ function normalize(l: Listing) {
     dealSavings: Number(l.dealSavings ?? 0),
     length: l.length != null ? Number(l.length) : null,
     sleeps: l.sleeps,
-    slides: l.slides ?? 0,
+    slides: l.slides ?? null,
     location: l.location,
     state: l.state,
     dealerName: l.dealerName,
     dealerId: l.dealerId,
-    images: orderListingPhotos(l.images ?? []),
+    images: presentListingPhotos(l.images ?? []),
     daysOnMarket: l.daysOnMarket ?? 0,
     condition: l.condition,
     isNew: l.isNew,
@@ -194,7 +194,7 @@ async function fetchCandidates(q: QuizAnswers, priceMin: number, priceMax: numbe
 
   const listings = rows.map(normalize);
   for (const listing of listings) {
-    listing.images = orderListingPhotos(listing.images ?? []);
+    listing.images = presentListingPhotos(listing.images ?? []);
   }
   return listings;
 }

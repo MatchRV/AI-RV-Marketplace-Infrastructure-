@@ -24,3 +24,6 @@ export * from "./manufacturer-spec-records.js";
 export * from "./walkthrough.js";
 export * from "./listing-public-id.js";
 export * from "./listing-photos.js";
+export * from "./listing-photo-exclusions.js";
+export * from "./listing-quality.js";
+export * from "./customer-review.js";

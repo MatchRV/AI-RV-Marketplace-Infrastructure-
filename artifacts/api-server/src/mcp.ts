@@ -58,6 +58,7 @@ import { SHOPPER_HTML, SHOPPER_URI } from "./ui/shopper";
 import { RV_CARDS_HTML, RV_CARDS_MIME, RV_CARDS_URI } from "./ui/rv-cards";
 import { buildCardsPayload, CARDS_META_KEY, photoOrigins, type RvCardsPayload } from "./lib/rv-cards";
 import { unitWithLeadPhotos } from "./lib/photo-look";
+import { listingHasPhotoLedLead, photoLedInventoryUnits } from "./services/listing-photo-present";
 import { observeMcpFetch } from "./services/product-analytics";
 import { boundClientId, currentAttribution } from "./services/attribution";
 import { mcpLeadContext } from "./services/lead-mcp";
@@ -442,8 +443,9 @@ function mergeConstraints(...parts: Array<Partial<Constraints> | Constraints | u
 function candidateUnits(_locationPlace: string | undefined): CanonicalUnit[] {
   // Flag off: the memoized screened snapshot (builtAt clock, applied once).
   // Flag on: a fresh index read, screened again. No dealer fetch.
-  if (inventoryFreshnessRecheckEnabled()) return recheckForRecommend().units;
-  return getInventory().units;
+  // Photo-led cards also require a real exterior of that same unit.
+  const units = inventoryFreshnessRecheckEnabled() ? recheckForRecommend().units : photoLedInventoryUnits();
+  return inventoryFreshnessRecheckEnabled() ? units.filter((unit) => listingHasPhotoLedLead(unit.images)) : units;
 }
 
 const LATER_STEPS = new Set(["use", "activities", "vacation", "who_going", "buyers", "trade", "towing", "storage", "trips", "area"]);

@@ -4,7 +4,7 @@ import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { AppShowcase } from "@/components/app-showcase";
 import { useGetListings } from "@workspace/api-client-react";
-import { leadListingPhoto } from "@workspace/agent-core";
+import { photoLedLead } from "@workspace/agent-core";
 import { trackEvent } from "@/lib/analytics";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
 import { useInventoryTotal } from "@/hooks/use-inventory-total";
@@ -66,17 +66,17 @@ const FAQS = [
   {
     question: "How is MatchRV different from traditional RV listing websites?",
     answer:
-      "Traditional classified sites hand you tens of thousands of unsorted listings and make you open dozens of tabs to check weights, sleeping capacity, and fair pricing. MatchRV structures live dealer inventory so you can describe your trip in plain English, swipe or browse in a clean grid, verify tow fit against your truck, compare finalists side by side, and ask the dealer directly.",
+      "Traditional classified sites hand you tens of thousands of unsorted listings and make you open dozens of tabs to check weights, sleeping capacity, and fair pricing. MatchRV structures dealer listings so you can describe your trip in plain English, swipe or browse in a clean grid, verify tow fit against your truck, compare finalists side by side, and ask the dealer directly.",
   },
   {
     question: "What is inside the new MatchRV mobile app?",
     answer:
-      "The MatchRV app brings the full dark-first shopping flow to iOS and Android: Swipe and Grid discovery over live nationwide dealer inventory, Ask AI plain-language deck curation, Saved favorites with side-by-side spec comparison, Tow-Fit weight checks, and direct dealer inquiry tracking with price-drop alerts.",
+      "The MatchRV app brings the full dark-first shopping flow to iOS and Android: Swipe and Grid discovery over nationwide dealer listings, Ask AI plain-language deck curation, Saved favorites with side-by-side spec comparison, Tow-Fit weight checks, and direct dealer inquiry tracking with price-drop alerts.",
   },
   {
     question: "Is MatchRV free for RV shoppers?",
     answer:
-      "Yes — searching live inventory, swiping, using AI Outfitter, checking tow fit, comparing units, and getting a Match Report are all free for shoppers with no account required to browse.",
+      "Yes — searching dealer listings, swiping, using AI Outfitter, checking tow fit, comparing units, and getting a Match Report are all free for shoppers with no account required to browse.",
   },
   {
     question: "How does MatchRV handle missing specs or tow weights?",
@@ -86,7 +86,7 @@ const FAQS = [
   {
     question: "Can I use MatchRV inside ChatGPT or Claude too?",
     answer:
-      "Yes. MatchRV publishes a public Model Context Protocol (MCP) server at matchrv.com/mcp so you can search live dealer inventory, compare RVs, and run tow-fit checks inside AI assistants like ChatGPT and Claude, or right here on matchrv.com.",
+      "Yes. MatchRV publishes a public Model Context Protocol (MCP) server at matchrv.com/mcp so you can search dealer listings, compare RVs, and run tow-fit checks inside AI assistants like ChatGPT and Claude, or right here on matchrv.com.",
   },
   {
     question: "What happens when I ask a dealer about an RV on MatchRV?",
@@ -143,7 +143,7 @@ function HomepageListingCard({
     location?: string;
   };
 }) {
-  const hasImage = listing.images && listing.images.length > 0;
+  const hasImage = Boolean(photoLedLead(listing.images));
   const badgeLabel =
     listing.dealScore === "great_deal"
       ? "Great Value"
@@ -159,7 +159,7 @@ function HomepageListingCard({
         <div className="relative aspect-[4/3] overflow-hidden bg-[#0E2231]">
           {hasImage ? (
             <img
-              src={leadListingPhoto(listing.images)}
+              src={photoLedLead(listing.images)}
               alt={listing.title}
               width={400}
               height={300}
@@ -253,7 +253,7 @@ export function Home() {
     operatingSystem: "iOS, Android, Web",
     url: "https://matchrv.com/",
     description:
-      "Swipe or browse nationwide live RV inventory, ask AI in plain words, verify tow-vehicle weight fit, compare saved RVs side by side, and message dealers directly.",
+      "Swipe or browse nationwide RV listings from dealer websites, ask AI in plain words, verify tow-vehicle weight fit, compare saved RVs side by side, and message dealers directly.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -264,8 +264,8 @@ export function Home() {
   return (
     <Layout>
       <SEO
-        title="Search, Swipe & Compare Live RV Inventory"
-        description="Search live nationwide dealer RV inventory in your own words. Preview the new MatchRV app, swipe or browse by type and state, verify tow fit, compare RVs side by side, and ask the dealer directly."
+        title="Search, Swipe & Compare RV Listings"
+        description="Search nationwide RV listings from dealer websites in your own words. Preview the new MatchRV app, swipe or browse by type and state, verify tow fit, compare RVs side by side, and ask the dealer directly."
         canonical="https://matchrv.com/"
         jsonLd={appSchema}
         faqs={FAQS}
@@ -282,9 +282,9 @@ export function Home() {
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#04211F] border border-[#086A63] text-[#8FF5EA] font-app-mono text-xs uppercase tracking-wider">
                   <span className="w-2 h-2 bg-[#2DE2D2] rounded-full animate-pulse" />
                   <strong data-rv-count="total">
-                    {liveTotal.value == null ? RV_COUNT_PLACEHOLDER : formatCount(liveTotal.value)}
+                    over 150,000
                   </strong>
-                  <span>live dealer RVs</span>
+                  <span>RVs from dealer websites</span>
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0A1A27] border border-white/12 text-[#FFB561] font-app-mono text-xs uppercase tracking-wider">
                   <Smartphone className="w-3.5 h-3.5" /> New MatchRV App Experience
@@ -303,7 +303,7 @@ export function Home() {
 
               <p className="text-base sm:text-xl text-[#A3B5C1] max-w-2xl leading-relaxed mb-7">
                 RV shopping rebuilt from the hitch up. Describe your trip, who’s coming, and what you tow — MatchRV
-                turns live nationwide dealer stock into a fast, honest shortlist on the web and in the new MatchRV app.
+                turns nationwide dealer listings into a fast, honest shortlist on the web and in the new MatchRV app.
               </p>
 
               {/* Plain-English AI Search Bar */}
@@ -418,7 +418,7 @@ export function Home() {
                 icon: Sparkles,
                 title: "Ask AI in Plain Words",
                 accent: "#8FF5EA",
-                desc: "Type what you actually need (“bunkhouse under 30 ft for an F-150”) and let AI curate your shortlist from live inventory.",
+                desc: "Type what you actually need (“bunkhouse under 30 ft for an F-150”) and let AI curate your shortlist from dealer listings.",
                 href: "/outfitter",
                 cta: "Open AI Outfitter",
               },
@@ -572,7 +572,7 @@ export function Home() {
             <div className="rounded-3xl bg-[#0A1A27] border border-white/10 p-8 sm:p-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
               <div>
                 <p className="font-app-display font-bold text-xl text-[#EAF2F5] mb-1">
-                  Explore live nationwide RV stock
+                  Explore nationwide RV listings
                 </p>
                 <p className="text-sm text-[#A3B5C1]">
                   Open the swipe deck, browse by state, or ask MatchRV AI to pull units that match your exact budget and tow vehicle.

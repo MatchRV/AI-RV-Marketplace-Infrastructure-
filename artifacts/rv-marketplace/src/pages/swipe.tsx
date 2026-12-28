@@ -187,11 +187,11 @@ export function Swipe() {
           {deck && phase === "deck" && <span data-testid="deck-progress" className="text-sm font-bold" style={{ color: NAVY }}>{position} / {targetLimit}</span>}
         </div>
         <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 py-2">
-          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase("compare")}>Compare your likes</button>
-          <button type="button" className="rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
+          <button type="button" className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase("compare")}>Compare your likes</button>
+          <button type="button" className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
         </div>
         <div className="max-w-md mx-auto px-4 pb-2">
-          <button type="button" className="text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
+          <button type="button" className="min-h-11 text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>
       </header>
 

@@ -85,8 +85,8 @@ describe("dealer website conversion and public routes", () => {
     expect(html).toContain("Swipe to find");
     expect(html).not.toMatch(/tinder|dating/i);
   });
-  it("leaves RV counts blank until the live listings total arrives", () => {
-    const placeholder = `<dd data-rv-count="total">${RV_COUNT_PLACEHOLDER}</dd>`;
+  it("uses the owner-approved public RV count wording", () => {
+    const placeholder = `<dd data-rv-count="total">over 150,000</dd>`;
     const status = `<span data-rv-count-status="total">${RV_COUNT_UNAVAILABLE_STATUS}</span>`;
     for (const [path, component] of [["/", <DealerHome/>], ["/shop", <Shop/>], ["/mcp-setup", <McpSetup/>]] as const) {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -101,7 +101,6 @@ describe("dealer website conversion and public routes", () => {
       expect(html).toContain(status);
       expect(html).not.toMatch(/131[,_]?718/);
       expect(html).not.toMatch(/79[,_]?198/);
-      expect(html).not.toContain("150,000");
       expect(html).not.toContain("128,174");
       expect(html).not.toContain("129,000");
     }

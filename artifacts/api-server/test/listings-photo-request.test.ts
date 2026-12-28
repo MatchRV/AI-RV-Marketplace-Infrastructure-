@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isFloorplanUrl, orderListingPhotos } from "@workspace/agent-core";
+import { presentListingPhotos } from "../src/services/listing-photo-present";
 
 const listingsSource = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/routes/listings.ts"),
@@ -80,7 +81,7 @@ describe("listings routes do not decode photos", () => {
       for (const listing of listBody.listings) {
         const raw = getSnapshotListingById(String(listing.id));
         const source = Array.isArray(raw?.images) ? raw!.images as string[] : listing.images;
-        expect(listing.images).toEqual(orderListingPhotos(source));
+        expect(listing.images).toEqual(presentListingPhotos(source));
         if (listing.images.length > 1) {
           expect(isFloorplanUrl(listing.images[0])).toBe(false);
         }
@@ -88,8 +89,12 @@ describe("listings routes do not decode photos", () => {
 
       const detail = await originalFetch(`http://127.0.0.1:${port}/api/listings/${encodeURIComponent(listingId)}`);
       expect(detail.status).toBe(200);
-      const detailBody = await detail.json() as { images: string[] };
-      expect(detailBody.images).toEqual(orderListingPhotos(rawImages));
+      const detailBody = await detail.json() as { images: string[]; photoStatus?: { verified: number; floorplans: number; unavailable: number; leadValid: boolean } };
+      expect(detailBody.images).toEqual(presentListingPhotos(rawImages));
+      expect(detailBody.photoStatus).toBeTruthy();
+      expect(detailBody.photoStatus!.verified + detailBody.photoStatus!.floorplans).toBe(detailBody.images.length);
+      expect(detailBody.photoStatus!.unavailable).toBe(Math.max(0, rawImages.length - detailBody.images.length));
+      expect(getSnapshotListingById(listingId)?.images).toEqual(rawImages);
       if (detailBody.images.length > 1) {
         expect(isFloorplanUrl(detailBody.images[0])).toBe(false);
       }

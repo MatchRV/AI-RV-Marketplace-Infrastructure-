@@ -15,8 +15,8 @@ import { useInventoryTotal } from "@/hooks/use-inventory-total";
  * `<strong data-rv-count="{type}">—</strong>`.
  */
 function RvCount({ value }: { value: number | null }) {
-  if (value == null) return <dd data-rv-count="total">{RV_COUNT_PLACEHOLDER}</dd>;
-  return <dd data-rv-count="total">{formatCount(value)}</dd>;
+  void value;
+  return <dd data-rv-count="total">over 150,000</dd>;
 }
 
 /** Network size: RVs (live listings total), plus dated dealer, store, and state coverage. */

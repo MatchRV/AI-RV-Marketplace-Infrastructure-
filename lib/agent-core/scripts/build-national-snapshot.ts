@@ -17,6 +17,7 @@ import type { CanonicalUnit, Fact } from "../src/types.js";
 import { fact } from "../src/enrich.js";
 import { emptyPowertrain, isMotorized } from "../src/motorhome.js";
 import { chainStoreName } from "../src/enrich-snapshot.js";
+import { orderListingPhotos } from "../src/listing-photos.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT = resolve(here, "../data/inventory.snapshot.json");
@@ -142,6 +143,13 @@ const acceptUnit = (dom: string, u: CanonicalUnit, r: Rec, info: DealerInfo | un
     u.dealer = { ...u.dealer, id: `${dom}:${city.toLowerCase().replace(/\s+/g, "-")}`, name: chainStoreName(info.name, city), city, state: locState ?? info.state, lat: null, lng: null, website: `https://${dom}` };
   }
   u.provenance.dealerDomain = dom;
+  const listingUrl = [r.source_detail_url, r.url].find((value) => typeof value === "string" && /^https?:\/\//.test(value));
+  if (listingUrl) {
+    u.provenance.listingUrl = listingUrl;
+    for (const field of [u.lengthFt, u.dryWeightLbs, u.gvwrLbs, u.sleeps, u.slideouts]) {
+      if (field.value !== null && !field.sourceUrl) field.sourceUrl = listingUrl;
+    }
+  }
   if (isMotorized(u)) Object.assign(u, powertrainFacts(r.clean ?? {}));
   if (!usable(u)) return false;
   fresh.push(u);
@@ -270,6 +278,8 @@ console.log(`coverage: length ${known("lengthFt")}  sleeps ${known("sleeps")}  d
 // bulk fields so ~85k units fit a 2GB instance (images were 30% of the file).
 const MAX_IMAGES = 5, MAX_FEATURES = 15, MAX_DESCRIPTION = 500;
 for (const u of units) {
+  // Classify at ingest: drop placeholders/banners/broken URLs and lead with a real unit photo.
+  u.images = orderListingPhotos(u.images);
   if (u.images.length > MAX_IMAGES) u.images = u.images.slice(0, MAX_IMAGES);
   if (u.features.length > MAX_FEATURES) u.features = u.features.slice(0, MAX_FEATURES);
   if (u.description && u.description.length > MAX_DESCRIPTION) u.description = u.description.slice(0, MAX_DESCRIPTION).trimEnd() + "…";

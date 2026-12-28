@@ -158,7 +158,7 @@ function buildRestoredDeck(
 export function ShopExplorer({
   basePath,
   defaultView,
-  heading = "Browse live inventory",
+  heading = "Browse RVs",
   subheading = "Switch between paged grid and card swipe without losing your filters or your place.",
   sectionId = "shop-explorer",
   lockedMake,
@@ -625,7 +625,7 @@ export function ShopExplorer({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">
-              Live catalog
+              Dealer catalog
             </p>
             <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
               {heading}
@@ -673,7 +673,7 @@ export function ShopExplorer({
         <form
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
-          aria-label="Filter live inventory"
+          aria-label="Filter inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {sharedLuxuryLabels ? (
@@ -691,7 +691,7 @@ export function ShopExplorer({
                   slideFilter ? (
                     <div>
                       <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
-                      <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                      <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
                         {LUXURY_SLIDE_OPTIONS.map((opt) => (
                           <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
                         ))}
@@ -711,7 +711,7 @@ export function ShopExplorer({
                 {brandChoices && (
                   <div>
                     <label htmlFor={`${sectionId}-brand`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Brand</label>
-                    <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                    <select id={`${sectionId}-brand`} data-testid="filter-brand" value={filters.make} onChange={e => updateFilterPatch({ make: e.target.value, series: "" })} className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
                       <option value={lockedMake ?? ""}>{brandScopeLabel}</option>
                       {brandChoices.map(name => <option key={name} value={name}>{name}</option>)}
                     </select>
@@ -720,7 +720,7 @@ export function ShopExplorer({
                 {slideFilter && (
                   <div>
                     <label htmlFor={`${sectionId}-slides`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">Slides</label>
-                    <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
+                    <select id={`${sectionId}-slides`} data-testid="filter-slides" value={filters.slides ?? ""} onChange={e => updateFilterPatch({ slides: e.target.value ? Number(e.target.value) : null })} className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5]">
                       {LUXURY_SLIDE_OPTIONS.map((opt) => (
                         <option key={opt.value || "any"} value={opt.value}>{opt.label}</option>
                       ))}
@@ -737,7 +737,7 @@ export function ShopExplorer({
                       data-testid="filter-series"
                       value={filters.series}
                       onChange={(e) => updateFilterPatch({ series: e.target.value })}
-                      className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                      className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                     >
                       <option value="">All series</option>
                       {(seriesOptions ?? []).map((name) => (
@@ -757,7 +757,7 @@ export function ShopExplorer({
                     data-testid="filter-type"
                     value={filters.rvType}
                     onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
-                    className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                   >
                     <option value="">All RV types</option>
                     {RV_TYPE_OPTIONS.map(([val, label]) => (
@@ -778,7 +778,7 @@ export function ShopExplorer({
                     data-testid="filter-condition"
                     value={filters.condition}
                     onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
-                    className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                    className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                   >
                     <option value="">New &amp; Used</option>
                     <option value="new">New only</option>
@@ -797,7 +797,7 @@ export function ShopExplorer({
                 data-testid="filter-sort"
                 value={filters.sort}
                 onChange={(e) => updateFilterPatch({ sort: e.target.value as ShopSort })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
               >
                 {(luxuryMode ? LUXURY_SORT_OPTIONS : SHOP_SORT_OPTIONS.filter((o) => o.value !== "priced_first")).map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -817,7 +817,7 @@ export function ShopExplorer({
                 value={placeDraft}
                 onChange={(e) => setPlaceDraft(e.target.value)}
                 placeholder="Austin, TX or 78701"
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
+                className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
               />
             </div>
 
@@ -831,13 +831,13 @@ export function ShopExplorer({
                   data-testid="filter-q"
                   value={searchDraft}
                   onChange={(e) => setSearchDraft(e.target.value)}
-                  placeholder={hideTypeFilter ? "36LA, rear bath..." : "Jayco, Airstream..."}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
+                  placeholder={hideTypeFilter ? "36LA, rear bath" : "Jayco or model"}
+                  className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
                 />
                 <button
                   type="submit"
                   data-testid="filter-apply"
-                  className="shrink-0 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-3.5 py-2.5 text-sm inline-flex items-center gap-1 hover:brightness-110 transition-all"
+                  className="shrink-0 min-h-11 min-w-11 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-3.5 py-2.5 text-sm inline-flex items-center justify-center gap-1 hover:brightness-110 transition-all"
                   aria-label="Apply filters"
                 >
                   <Search className="w-4 h-4" />
@@ -852,7 +852,7 @@ export function ShopExplorer({
                 type="button"
                 data-testid="toggle-more-filters"
                 onClick={() => setFiltersExpanded((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]/60"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]/60"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#2DE2D2]" />
                 {hideTypeFilter
@@ -903,12 +903,12 @@ export function ShopExplorer({
                     ? `Showing ${startRow.toLocaleString("en-US")}–${endRow.toLocaleString("en-US")} of ${totalCount.toLocaleString("en-US")} eligible RVs`
                     : "0 matching RVs"
                   : gridLoading
-                    ? "Loading live inventory..."
+                    ? "Loading inventory..."
                     : ""
                 : swipeTotal > 0
                   ? `${swipeTotal.toLocaleString("en-US")} eligible RVs in this search`
                   : swipeLoading
-                    ? "Loading live inventory..."
+                    ? "Loading inventory..."
                     : ""}
             </p>
           </div>
@@ -1192,7 +1192,7 @@ export function ShopExplorer({
                             {place && (
                               <p className="mt-auto pt-3 flex items-center gap-1.5 text-xs text-[#A3B5C1]">
                                 <MapPin className="w-3.5 h-3.5 text-[#2DE2D2] shrink-0" />
-                                <span className="truncate">{place}</span>
+                                <span className="break-words">{place}</span>
                               </p>
                             )}
                           </div>
@@ -1225,7 +1225,7 @@ export function ShopExplorer({
                             type="button"
                             onClick={() => handleOpenDetailSheet(card)}
                             data-testid="card-quick-details"
-                            className="text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA]"
+                            className="min-h-11 text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA]"
                           >
                             Quick details &amp; dealer
                           </button>
@@ -1234,7 +1234,7 @@ export function ShopExplorer({
                               type="button"
                               data-testid="card-compare"
                               onClick={() => onCompare(card)}
-                              className="text-xs font-bold text-[#EAF2F5] hover:text-[#2DE2D2]"
+                              className="min-h-11 text-xs font-bold text-[#EAF2F5] hover:text-[#2DE2D2]"
                             >
                               {compareIds.includes(card.id) ? "In compare" : "Compare"}
                             </button>
@@ -1336,7 +1336,7 @@ export function ShopExplorer({
 
             {swipeLoading && (!deck || deckSig !== sig) && (
               <div className="rounded-3xl bg-[#07131D] border border-white/10 p-10 text-center">
-                <p className="text-sm text-[#A3B5C1]">Loading swipe deck from live inventory...</p>
+                <p className="text-sm text-[#A3B5C1]">Loading swipe deck...</p>
               </div>
             )}
 

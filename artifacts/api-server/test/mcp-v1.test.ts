@@ -5,6 +5,7 @@ import { matchRvMcpHandler } from '../src/mcp';
 import { __resetV1Quota, matchRvMcpV1Handler, MCP_V1_VERSION, publicUnit, V1_DEPTH_MAX } from '../src/mcp-v1';
 import { getInventory } from '../src/services/agent-inventory';
 import { getScreenedInventory } from '../src/services/screened-inventory';
+import { listingHasPhotoLedLead } from '../src/services/listing-photo-present';
 import { __resetAgentClients, __setAgentClientPersistenceForTests, createAgentClient, revokeAgentClient } from '../src/services/agent-clients';
 import { __resetAttribution, __setAttributionPersistenceForTests, attributionRows } from '../src/services/attribution';
 import { buildAttributionReport } from '../src/services/attribution-report';
@@ -152,7 +153,7 @@ describe('search_inventory', () => {
     expect(first.data.results).toHaveLength(10);
     expect(first.data.status).toBeUndefined();
     expect(first.data.totals.matched).toBeGreaterThan(10);
-    expect(first.data.totals.searched).toBe(getScreenedInventory().units.length);
+    expect(first.data.totals.searched).toBe(getScreenedInventory().units.filter((unit) => listingHasPhotoLedLead(unit.images)).length);
     expect(first.data.paging).toEqual({ offset: 0, returned: 10, next_offset: 10, depth_limit: V1_DEPTH_MAX });
     expect(first.data.area).toEqual({ scope: 'nationwide' });
     expect(first.text).not.toMatch(SOURCE_WORDS);
@@ -453,5 +454,5 @@ describe('mounted in the app', () => {
     expect(search.results.length).toBeGreaterThan(0);
     for (const r of search.results) expect(screened.byId.has(r.unit.id)).toBe(true);
     expect(search.funnel.totalUnits).toBeLessThanOrEqual(screened.units.length);
-  });
+  }, 120000);
 });

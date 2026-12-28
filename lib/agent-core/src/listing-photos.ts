@@ -8,7 +8,24 @@
  * A floorplan stays in the gallery, after the photos. It leads only when the
  * listing has no other image. When the URL itself says exterior or interior,
  * the exterior shot is preferred.
+ *
+ * Dealer building images, logos, ads, banners, "no photo" placeholders and
+ * images an offline check recorded as broken are dropped entirely, so they
+ * never lead and never appear in the gallery. A shared stock interior is
+ * ranked with interiors. If nothing usable is left, the result is empty and
+ * the card shows its existing no-photo state. URL checks only: nothing is
+ * fetched or decoded.
+ *
+ * Photo-led surfaces (cards, swipe, homepage, agent results) require a real
+ * unit photo: an exterior or an unlabeled camera shot of the RV. Interiors
+ * and floorplans stay in the detail gallery. A floorplan-only listing can
+ * still open on its detail page.
  */
+
+import {
+  isStockInteriorUrl,
+  isUnusableLeadPhotoUrl,
+} from "./listing-photo-exclusions.js";
 
 const FLOORPLAN_URL =
   /unit_tech_drawing|tech[_-]?draw(?:ing)?s?|floor[-_ ]?plans?|floorplans?/i;
@@ -37,6 +54,7 @@ export function isFloorplanUrl(url: string): boolean {
 
 export function listingPhotoRole(url: string): ListingPhotoRole {
   if (isFloorplanUrl(url)) return "floorplan";
+  if (isStockInteriorUrl(url)) return "interior";
   const path = pathOf(url);
   if (EXTERIOR_URL.test(path)) return "exterior";
   if (INTERIOR_URL.test(path)) return "interior";
@@ -53,11 +71,12 @@ const ROLE_RANK: Record<ListingPhotoRole, number> = {
 /**
  * Photos first (exterior, then unlabeled, then interior), floorplans last.
  * Stable within each group so the dealer's order is otherwise preserved.
- * A floorplan-only gallery is returned unchanged.
+ * A floorplan-only gallery is returned unchanged. Placeholders, ads, banners
+ * and known-broken images are removed first.
  */
 export function orderListingPhotos(urls: readonly string[] | null | undefined): string[] {
   if (!urls?.length) return [];
-  const items = urls.filter((u): u is string => typeof u === "string" && u.length > 0);
+  const items = urls.filter((u): u is string => typeof u === "string" && u.length > 0 && !isUnusableLeadPhotoUrl(u));
   if (items.length <= 1) return items.slice();
   const ranked = items.map((url, index) => ({ url, index, rank: ROLE_RANK[listingPhotoRole(url)] }));
   ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
@@ -67,4 +86,22 @@ export function orderListingPhotos(urls: readonly string[] | null | undefined): 
 /** First image after floorplans are moved behind photos. */
 export function leadListingPhoto(urls: readonly string[] | null | undefined): string | undefined {
   return orderListingPhotos(urls)[0];
+}
+
+/**
+ * Lead for photo-led cards. Must be a real unit photo of this listing:
+ * exterior or unlabeled camera shot. Interiors, floorplans, ads and banners
+ * never lead here. Returns undefined when no such photo exists.
+ */
+export function photoLedLead(urls: readonly string[] | null | undefined): string | undefined {
+  for (const url of orderListingPhotos(urls)) {
+    const role = listingPhotoRole(url);
+    if (role === "exterior" || role === "photo") return url;
+  }
+  return undefined;
+}
+
+/** True when a photo-led card can show this listing. */
+export function hasPhotoLedLead(urls: readonly string[] | null | undefined): boolean {
+  return photoLedLead(urls) !== undefined;
 }

@@ -9,6 +9,7 @@
 import { isFloorplanUrl, listingPhotoRole, orderListingPhotos } from "@workspace/agent-core";
 import { decodeJpeg, type DecodedImage } from "./jpeg-decode";
 import { decodePng } from "./png-decode";
+import { presentListingPhotos } from "../services/listing-photo-present";
 
 export type PhotoLook = "photo" | "diagram" | "unknown";
 
@@ -140,7 +141,7 @@ export async function inspectPhotoLook(url: string): Promise<PhotoLook> {
 export function orderListingPhotosForRequest(
   urls: readonly string[] | null | undefined,
 ): string[] {
-  return orderListingPhotos(urls);
+  return presentListingPhotos(urls);
 }
 
 /** @deprecated Request paths must use URL order. Kept so a missed caller cannot decode. */

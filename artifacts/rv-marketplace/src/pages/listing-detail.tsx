@@ -24,6 +24,7 @@ import { getAnalyticsSessionId, trackEvent, trackLead } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { buildLeadBuyerProfile, recordBuyerIntent } from "@/lib/buyer-intent";
 import { cleanListingImages } from "@/lib/listing-images";
+import { isFloorplanUrl } from "@workspace/agent-core";
 import { useAppAuth } from "@/contexts/auth-context";
 import { clerkSignInConfigured } from "@/lib/clerk-config";
 import { setListingChatContext } from "@/lib/listing-chat-context";
@@ -632,16 +633,25 @@ export function ListingDetail() {
 
                 {/* Photo count */}
                 <div className="absolute bottom-4 right-4 bg-black/60 backdrop-blur text-white px-3 py-1.5 rounded-xl text-xs font-bold">
-                  {safePhoto + 1} / {photos.length}
+                  {isFloorplanUrl(photos[safePhoto]) ? "Floorplan · " : ""}{safePhoto + 1} / {photos.length}
                 </div>
               </div>
             ) : (
               <div className="rounded-[2rem] overflow-hidden relative bg-[#eef5f4] aspect-[16/10] flex flex-col items-center justify-center text-center px-6">
                 <ImageOff className="w-10 h-10 text-[#6b7a7a] mb-3" />
-                <div className="font-bold text-[#161d1d]">Photos coming soon</div>
-                <div className="text-sm text-[#3b4949] mt-1 max-w-xs">Contact the dealer for current photos of this RV.</div>
+                <div className="font-bold text-[#161d1d]">Photos unavailable</div>
+                <div className="text-sm text-[#3b4949] mt-1 max-w-xs">This listing does not have a usable photo of the RV. Contact the dealer for current photos.</div>
               </div>
             )}
+
+            {listing.photoStatus ? (
+              <p className="text-sm text-[#3b4949]">
+                {listing.photoStatus.verified} verified photo{listing.photoStatus.verified === 1 ? "" : "s"}
+                {listing.photoStatus.floorplans > 0 ? ` · ${listing.photoStatus.floorplans} floorplan${listing.photoStatus.floorplans === 1 ? "" : "s"}` : ""}
+                {listing.photoStatus.unavailable > 0 ? ` · ${listing.photoStatus.unavailable} unavailable` : ""}
+                {listing.photoStatus.leadValid ? "" : " · no valid lead photo"}
+              </p>
+            ) : null}
 
             {/* Thumbnail strip */}
             {photos.length > 1 && (
@@ -657,7 +667,8 @@ export function ListingDetail() {
                       i === safePhoto ? "border-[#0B1117] scale-105" : "border-transparent opacity-60 hover:opacity-100"
                     }`}
                   >
-                    <img src={src} alt="" width={80} height={56} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                    <img src={src} alt={isFloorplanUrl(src) ? "Floorplan" : ""} width={80} height={56} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                    {isFloorplanUrl(src) ? <span className="sr-only">Floorplan</span> : null}
                   </button>
                 ))}
               </div>

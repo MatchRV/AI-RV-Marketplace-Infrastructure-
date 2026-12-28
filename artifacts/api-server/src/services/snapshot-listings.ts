@@ -6,12 +6,21 @@
 import { resolveCatalogUnitId } from "../lib/listing-public-id";
 import { perSnapshot } from "./agent-inventory";
 import { getListingRows, type ListingRow } from "./outfitter-inventory";
+import { listingHasPhotoLedLead, presentListingPhotos } from "./listing-photo-present";
 
 export type ListingQuery = Record<string, string | undefined>;
 
+const photoLedRowIds = perSnapshot((inv) => {
+  const ids = new Set<string>();
+  for (const row of getListingRows(inv)) {
+    const images = row.images;
+    if (Array.isArray(images) && listingHasPhotoLedLead(images as string[])) ids.add(String(row.id));
+  }
+  return ids;
+});
+
 function hasPhotos(row: ListingRow): boolean {
-  const images = row.images;
-  return Array.isArray(images) && images.length > 0;
+  return photoLedRowIds().has(String(row.id));
 }
 
 function matchesQuery(row: ListingRow, q: ListingQuery): boolean {

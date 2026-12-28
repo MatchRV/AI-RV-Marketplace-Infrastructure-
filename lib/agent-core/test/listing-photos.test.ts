@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFloorplanUrl, leadListingPhoto, listingPhotoRole, orderListingPhotos } from "../src/listing-photos.js";
+import { isFloorplanUrl, leadListingPhoto, listingPhotoRole, orderListingPhotos, photoLedLead } from "../src/listing-photos.js";
 
 const photo = "https://assets-cdn.interactcp.com/dealer/unit_photo/unit_photo_1.jpg";
 const interior = "https://cdn.example.com/rv/interior-kitchen.jpg";
@@ -34,5 +34,49 @@ describe("listing photo order", () => {
 
   it("does not treat an ordinary photo URL as a floorplan", () => {
     expect(orderListingPhotos([photo, drawing])).toEqual([photo, drawing]);
+  });
+});
+
+describe("placeholder and broken lead photos", () => {
+  const building = "https://images.poulsborv.com/cdn/prod/rvs.webp";
+  const logo = "https://assets-cdn.interactcp.com/sumnerrv/images/images_202602180600095020334499.png?modified=0218202618000949";
+  const broken = "https://images.poulsborv.com/cdn/prod/1-28775187-6a47318672c4d_l.jpg";
+  const stockInterior = "https://assets-cdn.interactcp.com/interactrv/images/unit_photo_20160708063307440199371.JPG";
+
+  it("never leads with the Poulsbo building image or the Sumner logo", () => {
+    expect(orderListingPhotos([building])).toEqual([]);
+    expect(orderListingPhotos([logo, photo])).toEqual([photo]);
+    expect(orderListingPhotos([drawing, logo, stockInterior, photo])).toEqual([photo, stockInterior, drawing]);
+  });
+
+  it("skips a known-broken lead image when another photo exists", () => {
+    expect(leadListingPhoto([broken, photo])).toBe(photo);
+    expect(orderListingPhotos([broken])).toEqual([]);
+  });
+
+  it("still lets a floorplan lead only when it is the only usable image", () => {
+    expect(orderListingPhotos([logo, drawing])).toEqual([drawing]);
+    expect(orderListingPhotos([drawing, photo])).toEqual([photo, drawing]);
+  });
+
+  it("does not use a floorplan, banner, or fee promo as a photo-led card lead", () => {
+    const banner = "https://cdn.example.com/dealer/rv-complete-membership-banner.jpg";
+    const fee = "https://cdn.example.com/dealer/dealer-fee-promo.jpg";
+    expect(photoLedLead([drawing, photo])).toBe(photo);
+    expect(photoLedLead([drawing])).toBeUndefined();
+    expect(photoLedLead([banner, photo])).toBe(photo);
+    expect(photoLedLead([fee])).toBeUndefined();
+    const tag = "https://assets-cdn.interactcp.com/interactrv/unit_tag/tag_49.png";
+    expect(photoLedLead([drawing, tag, photo])).toBe(photo);
+    expect(photoLedLead([tag])).toBeUndefined();
+    const stock = "https://assets-cdn.interactcp.com/interactrv/unit_photo/imgh_1024x768-wm_stockphoto-m0813202618405080/unit_photo_1.png";
+    const feeBanner = "https://www.ridecdn.com/www.dhrvcenter.com/unit/1122/nodealerfeesbanners-118.jpeg";
+    expect(photoLedLead([stock, photo])).toBe(photo);
+    expect(photoLedLead([feeBanner, photo])).toBe(photo);
+    expect(photoLedLead([feeBanner])).toBeUndefined();
+    const brand = "https://assets-cdn.interactcp.com/interactrv/brand_photo/brand_photo_1.png";
+    expect(photoLedLead([brand, photo])).toBe(photo);
+    expect(photoLedLead([brand])).toBeUndefined();
+    expect(orderListingPhotos([drawing])).toEqual([drawing]);
   });
 });

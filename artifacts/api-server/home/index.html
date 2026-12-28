@@ -23,13 +23,16 @@
 <link rel="preload" href="/home-assets/bricolage-grotesque.ttf" as="font" type="font/ttf" crossorigin>
 <!--MATCHRV_HOME_JSONLD-->
 <style>
+@font-face { font-family: "Bricolage Fallback"; src: local("Arial"), local("Liberation Sans"); ascent-override: 93%; descent-override: 27%; line-gap-override: 0%; size-adjust: 100.56%; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); ascent-override: 96.88%; descent-override: 24.12%; line-gap-override: 0%; size-adjust: 104.68%; }
+@font-face { font-family: "JetBrains Fallback"; src: local("Courier New"), local("Liberation Mono"); ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; size-adjust: 100%; }
 @font-face { font-family: "Bricolage Grotesque"; src: url(/home-assets/bricolage-grotesque.ttf) format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Inter"; src: url(/home-assets/inter.ttf) format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url(/home-assets/jetbrains-mono.ttf) format("truetype"); font-weight: 400; font-display: swap; }
 :root {
   --ink: #040B12; --ink2: #07131D; --card: #0B171D; --line: rgba(255,255,255,.10);
   --fg: #EAF2F5; --muted: #B4C4CE; --aqua: #2DE2D2; --aqua-hi: #45F0EA; --amber: #FFB561; --violet: #7D72E0;
-  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --display: "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif; --body: "Inter", "Inter Fallback", system-ui, sans-serif; --mono: "JetBrains Mono", "JetBrains Fallback", ui-monospace, monospace;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -81,7 +84,7 @@ h1 { font: 800 clamp(32px, 6vw, 52px)/1.08 var(--display); letter-spacing: -.02e
 .featured .lead2 { margin: 0 0 20px; color: #C3D0D6; }
 .cards { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .rv-card { display: block; background: linear-gradient(180deg, var(--card), var(--ink2)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.rv-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #0a141b; }
+.rv-card img, .rv-card .ph { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #0a141b; }
 .rv-card .body { padding: 14px 16px 16px; }
 .rv-card .t { font: 700 17px/1.3 var(--display); color: #E3ECEE; overflow-wrap: anywhere; }
 .rv-card .p { margin-top: 6px; color: var(--aqua); font-weight: 700; }
@@ -194,7 +197,16 @@ footer nav { margin: 0; display: block; }
   <section class="featured" aria-labelledby="featured-h">
     <h2 id="featured-h">RVs for sale</h2>
     <p class="lead2">A mix of current dealer listings. Open a card for photos, specs, and a dealer inquiry.</p>
-    <div class="cards" id="home-cards"></div>
+    <div class="cards" id="home-cards" aria-busy="true">
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+      <div class="rv-card" aria-hidden="true"><span class="ph"></span><div class="body"><div class="t">&nbsp;</div><div class="p">&nbsp;</div><div class="m">&nbsp;</div></div></div>
+    </div>
   </section>
 
   <section class="plain" id="how-it-works" aria-labelledby="how-h">
@@ -240,11 +252,33 @@ footer nav { margin: 0; display: block; }
   var cards = document.getElementById("home-cards");
   if (!cards) return;
   var types = ["travel_trailer", "fifth_wheel", "class_c", "class_a", "toy_hauler", "class_b", "popup_camper", "truck_camper"];
-  Promise.all(types.map(function (type) {
-    return fetch("/api/swipe/catalog?limit=16&type=" + encodeURIComponent(type), { credentials: "omit" })
-      .then(function (res) { return res.ok ? res.json() : null; })
-      .catch(function () { return null; });
-  })).then(function (pages) {
+  function showPhoto(img) {
+    var src = img.getAttribute("data-src");
+    if (!src) return;
+    img.removeAttribute("data-src");
+    img.src = src;
+  }
+  function watchPhotos() {
+    var photos = cards.querySelectorAll("img[data-src]");
+    if (!("IntersectionObserver" in window)) {
+      for (var i = 0; i < photos.length; i++) showPhoto(photos[i]);
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        showPhoto(entry.target);
+        io.unobserve(entry.target);
+      });
+    }, { rootMargin: "40px 0px" });
+    for (var j = 0; j < photos.length; j++) io.observe(photos[j]);
+  }
+  function loadCards() {
+    Promise.all(types.map(function (type) {
+      return fetch("/api/swipe/catalog?limit=16&type=" + encodeURIComponent(type), { credentials: "omit" })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .catch(function () { return null; });
+    })).then(function (pages) {
       var seenMake = {};
       var seenModel = {};
       var picked = [];
@@ -263,34 +297,54 @@ footer nav { margin: 0; display: block; }
           break;
         }
       });
+      if (!picked.length) {
+        cards.innerHTML = "";
+        cards.removeAttribute("aria-busy");
+        return;
+      }
       cards.innerHTML = picked.slice(0, 8).map(function (item) {
         var title = [item.year, item.make, item.model].filter(Boolean).join(" ");
         var price = item.priceUsd ? ("$" + Number(item.priceUsd).toLocaleString("en-US")) : "Price on request";
         var loc = [item.city, item.state].filter(Boolean).join(", ");
         var href = "/listing/" + encodeURIComponent(item.id);
-        return '<a class="rv-card" href="' + href + '"><img src="' + String(item.photo).replace(/"/g, "") + '" alt="' + title.replace(/"/g, "") + '" width="400" height="300" loading="lazy" decoding="async" referrerpolicy="no-referrer"><div class="body"><div class="t">' + title + '</div><div class="p">' + price + '</div><div class="m">' + loc + '</div></div></a>';
+        return '<a class="rv-card" href="' + href + '"><img data-src="' + String(item.photo).replace(/"/g, "") + '" alt="' + title.replace(/"/g, "") + '" width="400" height="300" decoding="async" referrerpolicy="no-referrer"><div class="body"><div class="t">' + title + '</div><div class="p">' + price + '</div><div class="m">' + loc + '</div></div></a>';
       }).join("");
-    })
-    .catch(function () {});
+      cards.removeAttribute("aria-busy");
+      watchPhotos();
+    }).catch(function () {
+      cards.innerHTML = "";
+      cards.removeAttribute("aria-busy");
+    });
+  }
+  function start() {
+    if (window.requestIdleCallback) requestIdleCallback(loadCards, { timeout: 1200 });
+    else setTimeout(loadCards, 200);
+  }
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start);
 })();
 </script>
 
 <script>
 (function () {
-  try {
-    if (navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1") return;
-    var sid = sessionStorage.getItem("orv_session_id");
-    if (!sid) { sid = Date.now() + "-" + Math.random().toString(36).slice(2, 9); sessionStorage.setItem("orv_session_id", sid); }
-    var send = function (body) {
-      body.source = "website"; body.session_id = sid;
-      fetch("/api/analytics/product", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(function () {});
-    };
-    send({ event: "website_page_view", path: "/" });
-    document.addEventListener("click", function (e) {
-      var a = e.target && e.target.closest ? e.target.closest("a[data-cta]") : null;
-      if (a) send({ event: "website_cta_click", cta: a.getAttribute("data-cta"), surface: "home", path: "/" });
-    }, true);
-  } catch (err) { /* measurement must never break the page */ }
+  function measure() {
+    try {
+      if (navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1") return;
+      var sid = sessionStorage.getItem("orv_session_id");
+      if (!sid) { sid = Date.now() + "-" + Math.random().toString(36).slice(2, 9); sessionStorage.setItem("orv_session_id", sid); }
+      var send = function (body) {
+        body.source = "website"; body.session_id = sid;
+        fetch("/api/analytics/product", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(function () {});
+      };
+      send({ event: "website_page_view", path: "/" });
+      document.addEventListener("click", function (e) {
+        var a = e.target && e.target.closest ? e.target.closest("a[data-cta]") : null;
+        if (a) send({ event: "website_cta_click", cta: a.getAttribute("data-cta"), surface: "home", path: "/" });
+      }, true);
+    } catch (err) { /* measurement must never break the page */ }
+  }
+  if (window.requestIdleCallback) requestIdleCallback(measure, { timeout: 2000 });
+  else setTimeout(measure, 0);
 })();
 </script>
 </body>

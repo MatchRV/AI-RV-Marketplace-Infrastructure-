@@ -74,7 +74,10 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
     place = nearestZip(b.lat, b.lng) ?? undefined;
     if (!place) { res.status(422).json({ error: "location_outside_coverage", guidance: "Enter a US city or ZIP instead." }); return; }
   }
-  if (!place) { res.status(422).json({ error: "location_required", guidance: "Enter a city or ZIP, or choose Near me." }); return; }
+  // Chat can show a small nationwide sample before a shopper shares a location.
+  // A supplied but invalid location must never fall back to nationwide.
+  const preview = b.preview === true;
+  if (!place && (!preview || b.zip || b.place || !(rvType || makes.length))) { res.status(422).json({ error: "location_required", guidance: "Enter a city or ZIP, or choose Near me." }); return; }
   try {
     const radius = deckRadius(b.radiusMiles);
     const sleeps = typeof b.sleepsMin === "number" && Number.isInteger(b.sleepsMin) && b.sleepsMin >= 1 && b.sleepsMin <= 12 ? b.sleepsMin : undefined;
@@ -84,9 +87,10 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
       rvTypes: rvType ? [rvType] : undefined,
       priceMinUsd: priceMin, priceMaxUsd: priceMax, lengthMinFt: lengthMin, lengthMaxFt: lengthMax,
       place, radiusMiles: radius, sleepsMin: sleeps,
-    }, { exclude });
+    }, { exclude, ...(preview ? { poolSize: 3, perDealerCap: 1 } : {}) });
     res.setHeader("Cache-Control", "no-store");
     res.json({ cards: pool.cards, zip: pool.appliedConstraints.location?.place ?? null, radiusMiles: pool.appliedConstraints.location?.radiusMiles ?? null, matched: pool.stats.matched });
+    if (preview) return;
     try {
       captureProductEvent({
         event: "website_search_results",
@@ -100,7 +104,7 @@ router.post("/swipe/deck", async (req: Request, res: Response) => {
       /* analytics must not change the deck response */
     }
   } catch (err) {
-    if (err instanceof ConstraintError) { res.status(422).json({ error: "unknown_location", guidance: "That ZIP code isn't in our table. Try a nearby ZIP." }); return; }
+    if (err instanceof ConstraintError) { res.status(422).json({ error: "unknown_location", guidance: "We couldn't match that location. Try a five-digit ZIP or a city and state." }); return; }
     console.error("[swipe] deck failed:", err);
     res.status(500).json({ error: "internal_error" });
   }

@@ -10,6 +10,10 @@ export function RvOverview({ type, specs }: { type: string; specs: Spec[] }) {
   const grey = values.get("grey water");
   const black = values.get("black water");
   const garage = values.get("garage (as listed)");
+  const power = [...values].flatMap(([label, value]) => {
+    const match = /^(lithium battery|generator|solar|inverter) \((as listed|listed option)\)$/.exec(label);
+    return match ? [value + " " + match[1]] : [];
+  });
   const category = type.replace(/[_-]/g, " ").toLowerCase();
   const motorhome = /class [abc]|motorhome|camper van/.test(category);
   const missing = [
@@ -35,6 +39,7 @@ export function RvOverview({ type, specs }: { type: string; specs: Spec[] }) {
     <div className="text-sm leading-relaxed text-slate-700 space-y-2" data-testid="rv-overview">
       {facts.length > 0 && <p>This RV {new Intl.ListFormat("en-US").format(facts)}.</p>}
       {garage && <p>The dealer lists a {garage} garage. Check usable space against your equipment.</p>}
+      {power.length > 0 && <p>The dealer mentions {new Intl.ListFormat("en-US").format(power)}. Confirm which items are installed on this RV.</p>}
       {tanks.length > 0 && <p>Listed tank capacities include {tanks.join(", ")} water.</p>}
       {missing.length > 0 && <p><strong>Still to confirm</strong> · {missing.join(", ")}</p>}
       <p><strong>Ask the dealer</strong> · {question}</p>

@@ -12,7 +12,7 @@ import { trackSwipe } from "@/lib/swipe-analytics";
 import { getAnalyticsSessionId } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { loadLikes, parseSwipeSearch, saveLikes } from "@/lib/swipe-session";
-import { RV_TYPE_LABELS, radiusLabel, continueDeck, isComplete, skipBroken, startDeck, swipe, type DeckState, type SwipeCard } from "@/lib/swipe-deck";
+import { RADIUS_STOPS, initialTravelRadius, RV_TYPE_LABELS, radiusLabel, continueDeck, isComplete, skipBroken, startDeck, swipe, type DeckState, type SwipeCard } from "@/lib/swipe-deck";
 import { SwipeWordmark } from "@/components/swipe/swipe-wordmark";
 
 const BASE = import.meta.env.BASE_URL || "/";
@@ -68,6 +68,16 @@ export function Swipe() {
     return body;
   };
 
+  const radius = initialTravelRadius(filter.radiusMiles);
+  const farther = RADIUS_STOPS.find(m => m > radius);
+  const alternatives: [string, Partial<DeckFilter>][] = [];
+  if (farther) alternatives.push(["Search " + radiusLabel(farther), { radiusMiles: farther }]);
+  if (filter.lengthMinFt || filter.lengthMaxFt) alternatives.push(["Remove length limits", { lengthMinFt: null, lengthMaxFt: null }]);
+  if (filter.sleepsMin) alternatives.push(["Remove sleeping capacity minimum", { sleepsMin: undefined }]);
+  if (filter.priceMinUsd) alternatives.push(["Remove minimum price", { priceMinUsd: null }]);
+  if (filter.makes?.length) alternatives.push(["Include all brands", { makes: [] }]);
+  if (filter.fuelType) alternatives.push(["Include all fuel types", { fuelType: undefined }]);
+
   const load = async (f: DeckFilter) => {
     setFilter(f); setDeck(null); setError(null); setPhase("loading"); completed.current = false; setHasMore(false);
     const saved = loadLikes(localStorage);
@@ -81,7 +91,7 @@ export function Swipe() {
       const s = startDeck(cards, data.radiusMiles ?? 150, saved);
       s.roundLimit = s.pool.length;
       for (const c of cards) excluded.current.add(c.id);
-      if (!hintAlreadySeen()) setHintOpen(true);
+      setHintOpen(!isComplete(s) && !hintAlreadySeen());
       setZipUsed(data.zip ?? null);
       setMatchCount(data.matched ?? cards.length);
       setHasMore((data.matched ?? 0) > cards.length);
@@ -92,6 +102,13 @@ export function Swipe() {
       setError("We couldn't load RVs right now. Please try again."); setPhase("filter");
     }
   };
+
+  const startedFromChat = useRef(false);
+  useEffect(() => {
+    if (startedFromChat.current || new URLSearchParams(search).get("start") !== "1") return;
+    startedFromChat.current = true;
+    if ((filter.zip || filter.place) && (filter.rvType || filter.makes?.length)) void load(filter);
+  }, [search]);
 
   useEffect(() => {
     if (phase !== "deck" || !deck?.current) return;
@@ -181,7 +198,18 @@ export function Swipe() {
 
         {phase === "empty" && (
           <div className="rounded-3xl bg-white p-6 text-center" style={{ border: "1px solid #DDE4EE" }}>
-            <p className="font-bold" style={{ color: NAVY }}>No new RVs with a listed price and working photo to show for these filters{zipUsed ? ` near ${zipUsed}` : ""}.</p>
+            <p role="status" className="font-bold" style={{ color: NAVY }}>
+              No new {filter.rvType ? RV_TYPE_LABELS[filter.rvType] : "RV"} listings with a price and photo match these filters.
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              {[filter.place || filter.zip || zipUsed || "Your location", radiusLabel(radius),
+                filter.priceMaxUsd && "Up to $" + filter.priceMaxUsd.toLocaleString("en-US")].filter(Boolean).join(" · ")}
+            </p>
+            {!!deck?.liked.length && <p className="mt-2 text-sm">Your liked RVs are saved separately.</p>}
+            {alternatives.length > 0 && <div className="mt-4 grid gap-2">
+              <p className="text-sm">Try one change and keep your other filters.</p>
+              {alternatives.map(([label, patch]) => <button key={label} type="button" className="min-h-11 rounded-full border font-bold" onClick={() => load({ ...filter, ...patch })}>{label}</button>)}
+            </div>}
             <button type="button" onClick={() => setPhase("filter")} className="mt-4 rounded-full px-5 py-3 font-bold" style={{ background: NAVY, color: TEAL }}>Change filters</button>
           </div>
         )}

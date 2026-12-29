@@ -22,6 +22,34 @@ export function additionalSpecs(u: CanonicalUnit) {
     }
     if (sizes.size === 1) rows.push({ label: "Garage (as listed)", value: [...sizes][0], source: "derived_text" });
   }
+  // These are references in the dealer's copy, not verified installations.
+  // Keep option lists distinct and suppress conflicting or prep-only mentions.
+  const copy = cleanDescriptionText(u.description);
+  if (copy) {
+    const ratings = [
+      ["Lithium battery", /\b(\d{2,4})\s*ah\s+lithium(?:[ -]ion)?\s+(?:battery|batteries|system)\b/gi, " Ah", 20, 3000],
+      ["Solar", /\b(\d{2,4})\s*[- ]?w(?:atts?)?\s+(?:roof(?:top)?\s+)?solar\b/gi, " W", 20, 5000],
+      ["Inverter", /\b(\d{3,4})\s*[- ]?w(?:atts?)?\s+(?:pure sine(?: wave)?\s+)?inverter\b/gi, " W", 100, 9999],
+      ["Generator", /\b(\d{1,2}(?:\.\d+)?)\s*kw\s+(?:onan\s+)?(?:(?:lp|gas|propane|diesel)\s+)?generator\b/gi, " kW", 1, 30],
+    ] as const;
+    for (const [name, pattern, suffix, min, max] of ratings) {
+      const values = new Set<number>();
+      let option = false;
+      for (const match of copy.matchAll(pattern)) {
+        const before = copy.slice(0, match.index).split(/[;!\n]|\.\s/).pop() ?? "";
+        const after = copy.slice(match.index! + match[0].length, match.index! + match[0].length + 36);
+        if (/\b(?:no|without|not|prep(?:ped)? for|up to|requires|ready for|available with)\s*$/i.test(before) ||
+            /^\s*[- ]?(?:panel[s]?\s+)?(?:prep|ready|not included|sold separately|capable)/i.test(after) ||
+            /[.\d,/-]$/.test(before)) continue;
+        option ||= /\b(?:optional|options?)\b/i.test(before) || /^\s+option/i.test(after);
+        values.add(Number(match[1]));
+      }
+      const [value] = values;
+      if (values.size === 1 && value >= min && value <= max) {
+        rows.push({ label: name + (option ? " (listed option)" : " (as listed)"), value: value + suffix, source: "derived_text" });
+      }
+    }
+  }
   add("Entry doors", u.entryDoors);
   const pt = u.powertrain;
   add("Fuel", pt?.fuelType);

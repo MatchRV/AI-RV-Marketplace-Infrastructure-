@@ -5,6 +5,7 @@ import { Button } from "./ui-elements";
 import { cn, formatCurrency, formatRvType } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
 import { SearchOverlay } from "./search-overlay";
+import { OutfitterReply } from "@/components/outfitter-reply";
 import { useChatSession } from "@/hooks/use-chat-session";
 import { useSpeechToText } from "@/hooks/use-speech-to-text";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
@@ -467,7 +468,7 @@ function OutfitterFAB() {
   const [input, setInput] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(true);
 
-  const { messages, sendMessage, isTyping, recommendations, noMatch, expansionSuggestions, messagesContainerRef } = useChatSession();
+  const { messages, sendMessage, isTyping, profile, recommendations, noMatch, expansionSuggestions, messagesContainerRef } = useChatSession();
   const { isAuthenticated, login } = useAppAuth();
   const { status: micStatus, toggle: toggleMic } = useSpeechToText({
     onResult: (transcript) => setInput((prev) => prev ? `${prev} ${transcript}` : transcript),
@@ -554,7 +555,9 @@ function OutfitterFAB() {
                       ? "bg-[#0B1117] text-white rounded-br-sm"
                       : "bg-white border border-[#E2E8F0] text-[#161d1d] rounded-bl-sm shadow-sm"
                   )}>
-                    {msg.content}
+                    {msg.role === "assistant" ? (
+                      <OutfitterReply text={msg.content} profile={profile} latest={i === messages.length - 1 && !isTyping && !noMatch && !(isAuthenticated && recommendations.length)} />
+                    ) : msg.content}
                   </div>
                 </div>
               ))}

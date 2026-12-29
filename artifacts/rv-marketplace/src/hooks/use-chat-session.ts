@@ -34,7 +34,7 @@ export function useChatSession() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      content: "Hey there! I'm your RV Outfitter.\n\nI'll ask what kind of RV you're picturing, then a rough price range. After that you can keep working with me, or try swiping through RVs yourself and compare your favorites at https://matchrv.com/swipe. The deck already exists. I won't build one here."
+      content: "I'm your RV Outfitter. What kind of RV are you looking for? I'll ask for a rough price range next, or you can start with https://matchrv.com/swipe."
     }
   ]);
   const [sessionId, setSessionId] = useState<string>(`session_${Math.random().toString(36).substr(2, 9)}`);

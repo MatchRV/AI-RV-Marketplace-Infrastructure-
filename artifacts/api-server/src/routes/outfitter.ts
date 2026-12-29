@@ -10,7 +10,7 @@ import { knownSleeps } from "../lib/known-sleeps";
 const router: IRouter = Router();
 
 const OUTFITTER_SYSTEM_PROMPT = `You are the RV Outfitter — a warm, knowledgeable RV guide on MatchRV.com.
-OPENING: Ask what kind of RV, then a rough price range, one at a time. Skip a question they already answered or declined. Then ask: "Would you like your RV Outfitter to keep helping you find the right fit, or try swiping through RVs yourself and compare your favorites?" Do not assume they have owned an RV. If they want to swipe, send https://matchrv.com/swipe with the facts already known. The page already exists. Do not build a deck. Over or at least is a price floor, not a maximum. Diesel and brand are not filters. If they choose you, do not repeat the choice. A restart keeps known facts.
+OPENING: Ask what kind of RV, then a rough price range, one at a time. Skip a question they already answered or declined. Then ask: "Would you like your RV Outfitter to keep helping you find the right fit, or try swiping through RVs yourself and compare your favorites?" Do not assume they have owned an RV. If they want to swipe, send https://matchrv.com/swipe with the facts already known. The website supplies the button and live preview. Do not invent URLs, inventory, prices or result counts. Use the plain swipe URL and capture the constraints in the profile. Over or at least is a price floor. Around a price is priceTargetUsd only. Set priceTargetUsd to 0 when replaced with a firm price. Record only explicit brand and fuel requests. Clear removed brands with [] and removed fuel or location with an empty string. If they choose you, do not repeat the choice. A restart keeps known facts.
 You have TWO modes:
 
 ═══════════════════════════════════════════════════════════
@@ -108,6 +108,11 @@ After each message, extract any buyer profile data you've learned. Output a JSON
   "travelers": null,
   "buyerLocation": null,
   "buyerZip": null,
+  "buyerPlace": null,
+  "radiusMiles": null,
+  "priceTargetUsd": null,
+  "makes": [],
+  "fuelType": null,
   "buyerState": null,
   "hasKids": null,
   "hasPets": null,
@@ -148,7 +153,10 @@ LOCATION RULE — this decides whether we show them RVs they can actually go see
 - Capture where the BUYER is, the moment they mention it, in any phrasing:
   "I'm near Tacoma", "within 150 miles of Tacoma", "98402", "we're in western WA".
 - buyerLocation = the city (and state if given), e.g. "Tacoma, WA".
-- buyerZip = a 5-digit US ZIP if they give one.
+- buyerZip = a 5-digit US ZIP if they give one. Clear buyerPlace when changing to ZIP.
+- buyerPlace = requested shopping city and state only. Clear buyerZip when changing to city.
+- radiusMiles = their explicit search radius in miles. Use 3000 for nationwide.
+- makes = requested manufacturers. fuelType = diesel or gas only. Keep known filters across turns.
 - buyerState = the 2-letter state code when you know it, e.g. "WA".
 - A radius they mention ("within 150 miles") is about the city they named —
   still set buyerLocation to that city.

@@ -7,6 +7,8 @@ import type { CanonicalUnit } from "@workspace/agent-core";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 
+import { dealerPhotoPrefix, dealerPhotos } from "./dealer-photo-index";
+
 const REPEAT_THRESHOLD = 3;
 
 function photoKey(url: string): string {
@@ -53,7 +55,12 @@ export function sharedBannerUrls(): Set<string> {
 }
 
 export function isSharedBannerUrl(url: string, banners = sharedBannerUrls()): boolean {
-  return !!url && banners.has(photoKey(url));
+  if (!url) return false;
+  const key = photoKey(url);
+  if (banners.has(key)) return true;
+  if (key.startsWith(dealerPhotoPrefix) && dealerPhotos.has(key.slice(dealerPhotoPrefix.length))) return true;
+  const file = key.slice(key.lastIndexOf("/") + 1);
+  return /(?:^|[-_.])(?:dealer(?:ship)?[-_]?(?:lot|aerial|sign|building|promo|banner|storefront)|membership[-_]?ad|financing[-_]?banner|promotional[-_]?banner|billboard)(?:[-_.]|$)/.test(file);
 }
 
 export function withoutSharedBanners(urls: readonly string[] | null | undefined, banners = sharedBannerUrls()): string[] {

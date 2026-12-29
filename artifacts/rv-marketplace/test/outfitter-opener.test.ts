@@ -5,14 +5,13 @@ import { describe, expect, it } from "vitest";
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8");
 
 describe("website Outfitter offers the existing swipe page", () => {
-  it("the first chat message and the page chrome name https://matchrv.com/swipe and do not offer to build a deck", () => {
+  it("the greeting links to inventory in both chat surfaces without implementation chatter", () => {
     const opener = read("../src/hooks/use-chat-session.ts");
     const page = read("../src/pages/outfitter.tsx");
-    for (const src of [opener, page]) {
-      expect(src).toContain("https://matchrv.com/swipe");
-      expect(src).toMatch(/already exists/);
-    }
-    expect(opener).toMatch(/won't build one here|do not offer to build|never offer to build/i);
+    const floating = read("../src/components/layout.tsx");
+    for (const src of [floating, page]) expect(src).toContain("<OutfitterReply");
+    expect(opener).toContain("https://matchrv.com/swipe");
+    expect(opener).not.toMatch(/already exists|build a deck|build one here/i);
     expect(opener).toMatch(/what kind of RV/i);
     expect(opener).toMatch(/rough price range/i);
   });

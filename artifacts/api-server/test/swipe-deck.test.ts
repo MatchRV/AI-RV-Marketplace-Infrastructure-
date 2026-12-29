@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type { CanonicalUnit } from "@workspace/agent-core";
@@ -7,6 +7,7 @@ import { getScreenedInventory } from "../src/services/screened-inventory";
 import { inventoryQualityIssues } from "../src/services/mcp-inventory-quality";
 import { outboundSummary, resetOutboundClicks } from "../src/services/outbound-clicks";
 import { lookupZipCentroid, nearestZip } from "../src/services/zip-centroids";
+import * as searchReady from "../src/services/search-ready";
 import swipeRouter from "../src/routes/swipe";
 
 const inv = () => getScreenedInventory();
@@ -129,6 +130,31 @@ describe("near me and outbound redirect", () => {
     await new Promise((r) => server.once("listening", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
+  it("previews at most three real Class C units and keeps ordinary decks local", async () => {
+    const photo = vi.spyOn(searchReady, "checkPhoto").mockResolvedValue(true);
+    const post = (body: object) => fetch(base + "/api/swipe/deck", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rvType: "class_c", priceMaxUsd: 110000, ...body }),
+    });
+    try {
+      expect((await post({})).status).toBe(422);
+      expect((await post({ preview: true, zip: "invalid" })).status).toBe(422);
+      for (const location of [{}, { zip: "98444", radiusMiles: 150 }]) {
+        const response = await post({ preview: true, ...location });
+        expect(response.status).toBe(200);
+        const { cards } = await response.json() as { cards: Array<{ rvType: string; priceUsd: number; distanceMiles: number }> };
+        expect(cards.length).toBeGreaterThan(0);
+        expect(cards.length).toBeLessThanOrEqual(3);
+        for (const card of cards) {
+          expect(card.rvType).toBe("class_c");
+          expect(card.priceUsd).toBeLessThanOrEqual(110000);
+          if (location.zip) expect(card.distanceMiles).toBeLessThanOrEqual(150);
+        }
+      }
+    } finally {
+      photo.mockRestore();
+    }
+  }, 120000);
   it("GET /api/out logs the click and 302s to the dealer page with utm_source=matchrv", async () => {
     const u = inv().units.find((x) => deckEligible(x) && x.provenance.listingUrl)!;
     const r = await fetch(`${base}/api/out?unit=${encodeURIComponent(u.id)}&from=swipe`, { redirect: "manual" });

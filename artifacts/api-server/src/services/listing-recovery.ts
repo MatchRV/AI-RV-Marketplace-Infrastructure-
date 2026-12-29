@@ -1,4 +1,4 @@
-import type { CanonicalUnit } from "@workspace/agent-core";
+import { buildCorpus, extractSpecsFromText, type CanonicalUnit } from "@workspace/agent-core";
 import { cleanDescriptionText } from "../lib/description-boilerplate";
 
 const fields = ["lengthFt", "sleeps", "slideouts", "dryWeightLbs", "gvwrLbs", "hitchWeightLbs",
@@ -37,9 +37,25 @@ const labels = [
 ] as const;
 
 export function fillLabeledSpecs(u: CanonicalUnit) {
-  if (!u.description || !/\bsleeps\b|water.{0,16}:|slide.{0,6}:|(?:exterior|overall) length/i.test(u.description)) return;
-  const text = cleanDescriptionText(u.description);
+  const labelsOnly = (u.features ?? []).filter(s => typeof s === "string" &&
+    /^(?:sleeps|(?:number of )?slide[ -]?outs?|(?:fresh|gr[ae]y|black) water|(?:exterior|overall) length)\b/i.test(s.trim()));
+  const relevant = /\bsleeps\b|water.{0,16}:|slide.{0,6}:|(?:exterior|overall) length/i;
+  if (!labelsOnly.length && !relevant.test(u.description ?? "")) return;
+  const description = cleanDescriptionText(u.description);
+  const text = [description, ...labelsOnly].filter(Boolean).join("\n");
   if (!text) return;
+  if (u.lengthFt?.value == null && /\b(?:exterior|overall) length\b/i.test(text)) {
+    const lengths = new Set<number>();
+    for (const line of text.split(/\n|[;!]|\.\s/)) {
+      if (!/\b(?:exterior|overall) length\b/i.test(line) || /\b(?:bed|awning|garage|box|body|slide|sofa|dinette|shower|to|or)\b/i.test(line)) continue;
+      for (const part of line.split(/(?=\b(?:exterior|overall) length\b)/i)) {
+        if (!/^(?:exterior|overall) length\b/i.test(part)) continue;
+        const ft = extractSpecsFromText(buildCorpus(null, part, [])).lengthFt;
+        if (ft != null) lengths.add(ft);
+      }
+    }
+    if (lengths.size === 1) u.lengthFt = { value: [...lengths][0], source: "derived_text", confidence: "medium", sourceUrl: u.provenance?.listingUrl };
+  }
   for (const [key, pattern, min, max] of labels) {
     if (u[key]?.value != null) continue;
     const values = new Set(Array.from(text.matchAll(pattern), m => Number(m[1])));

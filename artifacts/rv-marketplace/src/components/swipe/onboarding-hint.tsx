@@ -22,18 +22,20 @@ export function OnboardingHint({ open, onClose }: { open: boolean; onClose: () =
   if (!open) return null;
   const motion = reduce ? "" : "animate-bounce";
   return (
-    <div role="dialog" aria-labelledby="swipe-hint-title" className="absolute inset-0 z-30 flex flex-col justify-between rounded-3xl p-4" style={{ background: "rgba(11,31,58,.9)" }}>
-      <p id="swipe-hint-title" className="text-white font-extrabold text-lg">How swiping works</p>
-      <div className="flex items-center justify-between">
-        <span className="flex flex-col items-center text-white font-bold text-center">
-          <ArrowLeft size={40} className={motion} color="#fff" />Swipe left<br />to pass
+    <div role="status" aria-labelledby="swipe-hint-title" className="mb-3 rounded-3xl p-3" style={{ background: "rgba(11,31,58,.92)", border: "1px solid rgba(45,226,210,.35)" }}>
+      <div className="flex items-start justify-between gap-3">
+        <p id="swipe-hint-title" className="text-white font-extrabold text-base">How swiping works</p>
+        <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-full px-4 text-sm font-extrabold" style={{ background: TEAL, color: "#0B1F3A" }}>Skip</button>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2 text-white font-bold text-sm">
+          <ArrowLeft size={22} className={motion} color="#fff" />Swipe left to pass
         </span>
-        <span className="flex flex-col items-center font-bold text-center" style={{ color: TEAL }}>
-          <ArrowRight size={40} className={motion} color={TEAL} /><span className="text-white">Swipe right<br />to like</span>
+        <span className="flex items-center gap-2 font-bold text-sm" style={{ color: TEAL }}>
+          <ArrowRight size={22} className={motion} color={TEAL} /><span className="text-white">Swipe right to like</span>
         </span>
       </div>
-      <p className="text-white text-sm">Compare your likes and Change filters stay at the top. Your likes stay when the filters change.</p>
-      <button type="button" onClick={onClose} className="rounded-full py-3 font-extrabold" style={{ background: TEAL, color: "#0B1F3A" }}>Skip</button>
+      <p className="mt-2 text-white text-sm">The first card stays visible. Compare your likes and Change filters stay at the top.</p>
     </div>
   );
 }

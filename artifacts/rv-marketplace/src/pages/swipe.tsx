@@ -79,6 +79,7 @@ export function Swipe() {
       setMatchedTotal(typeof data.matched === "number" ? data.matched : s.pool.length);
       setDeck(s);
       setPhase(isComplete(s) ? "empty" : "deck");
+      window.scrollTo(0, 0);
     } catch {
       setError("We couldn't load RVs right now. Please try again."); setPhase("filter");
     }
@@ -197,9 +198,7 @@ export function Swipe() {
 
       <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-4 pb-10`}>
         {hintOpen && phase !== "deck" && (
-          <div className="relative mb-4 h-80">
-            <OnboardingHint open onClose={() => { markHintSeen(); setHintOpen(false); }} />
-          </div>
+          <OnboardingHint open onClose={() => { markHintSeen(); setHintOpen(false); }} />
         )}
         {(phase === "filter" || phase === "loading") && (
           <>
@@ -222,7 +221,14 @@ export function Swipe() {
         )}
 
         {phase === "deck" && deck?.current && !checkIn && (
-          <div className="relative">
+          <div
+            className="relative"
+            onPointerDown={() => {
+              if (!hintOpen) return;
+              markHintSeen();
+              setHintOpen(false);
+            }}
+          >
             <OnboardingHint open={hintOpen} onClose={() => { markHintSeen(); setHintOpen(false); }} />
             <SwipeCardView key={deck.current.id} card={deck.current} onSwipe={onSwipe} onDetails={() => setDetail(deck.current)} onPhotoError={() => setDeck(skipBroken(deck))} />
           </div>

@@ -1,0 +1,11 @@
+MatchRV inventory freshness source, copied read-only on 2026-12-25 PT.
+
+Deployed images (Artifact Registry us-west1-docker.pkg.dev/main-business-514122/matchrv-inventory/inventory):
+- freshness-checker-v12/app/  Cloud Run service freshness-checker, image inventory:v12, SA inv-checker@
+- freshness-enqueue-v15/app/  Cloud Run job freshness-enqueue, image inventory:v15, SA inv-enqueue@ (runs enqueue.py)
+- inventory-export-v16/app/   Cloud Run job inventory-export, image inventory:v16, SA inv-export@ (runs export.py)
+Each image holds the whole app/ dir; the relevant entry file is checker.py / enqueue.py / export.py.
+workflow/inventory-pipeline.deployed.yaml  Workflows inventory-pipeline rev 000002-eec, SA inv-workflow@
+local-repo-undeployed/enqueue.py  /workspace/matchrv-gcp-inventory HEAD (Nov 27 crawl-delay queue change), NOT deployed.
+deploy.sh  local repo deploy script (notes: no Cloud NAT / static IP).
+Local git repo /workspace/matchrv-gcp-inventory has no remote; checker.py, classify.py, export.py there match the deployed images.

@@ -69,9 +69,18 @@ export function priceFloorFor(unit: CanonicalUnit, now = new Date()): { minUsd: 
   return { minUsd, bucket: nearNew ? "new" : "used" };
 }
 
+/** Check listing identity only. Cargo bays, capacities and toy hauler garages are RV features. */
+export function isCargoListing(unit: CanonicalUnit): boolean {
+  const identity = [unit.make, unit.model, unit.title].join(" ").replace(/[-_]/g, " ");
+  return /\b(?:continental\s+cargo|(?:enclosed\s+)?cargo\s+trailers?|v\s*series\s+bp\s+cargo)\b/i.test(identity);
+}
+
 /** Narrow evidence-backed conflicts, not an inferred replacement taxonomy. */
 export function inventoryQualityIssues(unit: CanonicalUnit, opts: QualityOptions = {}): string[] {
   const issues: string[] = [];
+  if (isCargoListing(unit)) {
+    issues.push(`[${CATEGORY_CONFLICT_REASON}] Cargo trailer identity conflicts with the RV category. Withheld from RV shopping for review.`);
+  }
   if (opts.referenceTime) {
     const maxAge = opts.staleAfterDays ?? STALE_LISTING_MAX_AGE_DAYS;
     const age = listingAgeDays(unit, opts.referenceTime);

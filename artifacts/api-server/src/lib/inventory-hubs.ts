@@ -1,3 +1,4 @@
+import { isCargoListing } from "../services/mcp-inventory-quality";
 /**
  * Shopping hub pages: /rvs/{state}, /rvs/{state}/{type},
  * /rvs/{state}/{type}/under-{price}, brand hubs /rvs/{state}/brand/{brand}
@@ -14,7 +15,7 @@
  * indexable units. Hubs below MIN_INDEXABLE_HUB_UNITS stay reachable but
  * carry noindex,follow and stay out of the sitemap.
  */
-import { brandFromTitle, canonicalBrand, type CanonicalUnit } from "@workspace/agent-core";
+import { discoveryHeader, brandFromTitle, canonicalBrand, type CanonicalUnit } from "@workspace/agent-core";
 import { presentPhotoLedLead } from "../services/listing-photo-present";
 import { perSnapshot } from "../services/agent-inventory";
 import {
@@ -149,7 +150,7 @@ function buildHubs(units: CanonicalUnit[]): HubIndex {
   for (const u of units) {
     const state = (u.dealer.state ?? "").toUpperCase();
     if (!US_STATES[state] || !TYPE_SLUG[u.rvType]) continue;
-    if (!isIndexableUnit(u)) continue;
+    if (isCargoListing(u) || !isIndexableUnit(u)) continue;
     add({ state, type: null, cap: null }, u);
     add({ state, type: u.rvType, cap: null }, u);
     const price = advertisablePrice(u);
@@ -430,7 +431,7 @@ export function renderHubDirectory(): string | null {
 <style>${HUB_CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe or browse</a><a href="/outfitter">Ask AI</a><a href="/compare">Compare</a><a href="/guides">Guides</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+${discoveryHeader()}
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MatchRV</a> › RVs by State</nav>
 <h1>RVs for Sale by State</h1>
@@ -705,7 +706,7 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 <style>${HUB_CSS}</style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="/">Match<span>RV</span></a><nav><a href="/shop">Shop</a><a href="/swipe">Swipe or browse</a><a href="/outfitter">Ask AI</a><a href="/compare">Compare</a><a href="/guides">Guides</a><a href="/rvs">By State</a><a href="/tow-guide">Tow Fit</a></nav></div></header>
+${discoveryHeader()}
 <main class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.label) : `<a href="${esc(c.url)}">${esc(c.label)}</a>`)).join(" › ")}</nav>
 <h1>${esc(label)}${page > 1 ? ` <small>page ${page}</small>` : ""}</h1>

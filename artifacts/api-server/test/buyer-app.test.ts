@@ -96,6 +96,11 @@ describe("matchrv.com/ home", () => {
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
     expect(res.body).toContain('placeholder="Travel trailer under $40,000"');
     expect(res.body).toContain(">Search RVs</button>");
+    expect(res.body).toContain('name="view" value="swipe" data-cta="swipe">Start Swiping');
+    expect(res.body).toContain('name="view" value="grid"');
+    expect(res.body).toContain('href="/tow-guide">Tow Fit');
+    expect(res.body).toContain('href="/outfitter">Ask AI');
+    expect(res.body).not.toContain("home-cards");
     expect(res.body).toContain('href="/shop" data-cta="browse_all">Browse all RVs</a>');
     expect(res.body).not.toContain("Unlock the New Way");
     expect(res.body).not.toContain("Click Here to Enter");

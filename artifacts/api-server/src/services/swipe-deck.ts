@@ -25,7 +25,7 @@ import {
   type LuxuryEligibilityDecision,
   type LuxuryEvaluatedEntry,
 } from "../lib/luxury-eligibility";
-import { getCachedPhotoVerdicts, getFailedLuxuryPhotoUrls } from "./luxury-photo-validator";
+import { getCachedPhotoVerdicts, getFailedLuxuryPhotoUrls, validateLuxuryPhoto } from "./luxury-photo-validator";
 import { getVerifiedConverterUnits } from "./luxury-converters/store";
 
 export const DECK_POOL_SIZE = 60;
@@ -44,12 +44,12 @@ export function deckRadius(v: unknown): number | undefined {
 }
 export const RV_TYPES: RvType[] = ["travel_trailer", "fifth_wheel", "toy_hauler", "class_a", "class_b", "class_c", "popup_camper", "truck_camper"];
 export const MOTORHOME_TYPES: RvType[] = ["class_a", "class_b", "class_c"];
-const TOWABLE_TITLE = /\b(fifth[\s-]?wheels?|travel trailers?|toy[\s-]?haulers?)\b/i;
+const TOWABLE_TITLE = /\b(irok[\s-]+trailers?|cargo[\s-]+trailers?|fifth[\s-]?wheels?|travel trailers?|toy[\s-]?haulers?)\b/i;
 
 /** Motorhomes only. Title text that names a towable is held out even if the type field is wrong. */
 export function isMotorhomeUnit(u: CanonicalUnit): boolean {
   if (!MOTORHOME_TYPES.includes(u.rvType)) return false;
-  return !TOWABLE_TITLE.test(`${u.model ?? ""} ${u.title ?? ""}`);
+  return !TOWABLE_TITLE.test(`${u.make ?? ""} ${u.model ?? ""} ${u.title ?? ""}`);
 }
 
 export function unitMatchesMake(u: CanonicalUnit, make: string): boolean {
@@ -118,9 +118,40 @@ export function dealerKey(u: CanonicalUnit): string {
 }
 
 
-export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
-  const photos = deckPhotos(u);
+// Keep image decoding off the request path. Check the reported cohorts first, then
+// the highest-ranked inventory. Store decisions against URLs, never a model blacklist.
+const photoReview = perSnapshot(() => new Map<string, boolean>());
+export async function reviewDiscoveryPhotos() {
+  const decisions = photoReview();
+  const units = deckEligibleScreenedUnits();
+  const reported = units.filter(u => (u.year === 2028 && /\birok\b/i.test(u.title)) ||
+    (u.year === 2027 && /\b(?:roamer|essex)\b/i.test(u.title)));
+  const firstPage = units.sort((a, b) => b.year - a.year || (a.priceUsd.value ?? 0) - (b.priceUsd.value ?? 0)).slice(0, 24);
+  const targets = Array.from(new Set([...reported.slice(0, 36), ...firstPage]));
+  for (const u of targets) {
+    for (const url of deckPhotos(u).filter(p => presentPhotoLedLead([p])).slice(0, 3)) {
+      const verdict = await validateLuxuryPhoto(url);
+      const usable = verdict.status === "valid_photo";
+      decisions.set(url, usable);
+      if (usable) break;
+    }
+  }
+  if (decisions === photoReview()) catalogCache().lists.clear();
+}
+
+export function reviewedCardPhotos(photos: string[], decisions: ReadonlyMap<string, boolean>) {
+  return photos.filter(url => decisions.get(url) !== false);
+}
+
+function hasCardLead(u: CanonicalUnit, decisions: ReadonlyMap<string, boolean>) {
   const lead = deckLeadPhoto(u);
+  if (!lead || decisions.get(lead) !== false) return Boolean(lead);
+  return !!presentPhotoLedLead(reviewedCardPhotos(deckPhotos(u), decisions));
+}
+
+export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: string): SwipeCard {
+  const photos = reviewedCardPhotos(deckPhotos(u), photoReview());
+  const lead = presentPhotoLedLead(photos);
   const preferred = photo && photos.includes(photo) && photo === lead ? photo : lead;
   const first = preferred ?? photos[0];
   const card: SwipeCard = {
@@ -283,7 +314,8 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   const constraints = deckConstraints(q);
   // The shopper's radius is a hard cap. Coverage widening stays on Outfitter search, not this deck.
   const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true, keepIndividualUnits: true });
-  const ranked = outcome.results.filter((m) => m.hardStatus === "pass");
+  const ranked = outcome.results.filter((m) => m.hardStatus === "pass" &&
+    (!MOTORHOME_TYPES.includes(m.unit.rvType) || isMotorhomeUnit(m.unit)));
   const perDealer = new Map<string, number>();
   const candidates: UnitMatch[] = [];
   const reserve: UnitMatch[] = [];
@@ -305,10 +337,10 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
     const batch = candidates.slice(i, i + 12);
     const checked = await Promise.all(batch.map(async (m) => {
-      const lead = deckLeadPhoto(m.unit);
+      const lead = presentPhotoLedLead(reviewedCardPhotos(deckPhotos(m.unit), photoReview()));
       if (!lead) return null;
       if (!(await photoCheck(lead))) {
-        const photos = deckPhotos(m.unit).filter(url => url !== lead);
+        const photos = reviewedCardPhotos(deckPhotos(m.unit), photoReview()).filter(url => url !== lead);
         const alternate = presentPhotoLedLead(photos);
         if (!alternate || !(await photoCheck(alternate))) return null;
         return refineSwipeCard({ ...toCard(m.unit, m.distanceMiles), photo: alternate, photos: [alternate, ...photos.filter(url => url !== alternate)].slice(0, 6) });
@@ -398,7 +430,12 @@ function matchesCatalogExtra(u: CanonicalUnit, q: CatalogQuery): boolean {
   if (q.condition && u.condition !== q.condition) return false;
   if (q.yearMin && u.year < q.yearMin) return false;
   if (q.yearMax && u.year > q.yearMax) return false;
-  if (q.motorhomesOnly && !isMotorhomeUnit(u)) return false;
+  if ((q.motorhomesOnly || (q.rvTypes?.length && q.rvTypes.every(t => MOTORHOME_TYPES.includes(t)))) && !isMotorhomeUnit(u)) return false;
+  if (q.rvTypes?.length && !q.rvTypes.includes(u.rvType)) return false;
+  if (q.priceMaxUsd || q.priceMinUsd) {
+    const price = publishedPrice(u);
+    if (price == null || (q.priceMaxUsd && price > q.priceMaxUsd) || (q.priceMinUsd && price < q.priceMinUsd)) return false;
+  }
   if (q.makes?.length && !q.makes.some((make) => unitMatchesMake(u, make))) return false;
   const models = q.models?.length ? q.models : (q.search ? constraintsFromShopperQuery(q.search).models : undefined);
   if (models?.length && !models.some((model) => modelMatches(u, model) === "pass")) return false;
@@ -932,7 +969,9 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
       state.lists.set(cacheKey, hit);
       rows = hit;
     } else {
+      const decisions = photoReview();
       rows = buildCatalogRows(state.eligible, normalizedQ).rows;
+      if (decisions.size) rows = rows.filter(row => hasCardLead(row.unit, decisions));
       state.lists.set(cacheKey, rows);
       if (state.lists.size > CATALOG_CACHE_MAX) state.lists.delete(state.lists.keys().next().value!);
     }
@@ -940,7 +979,7 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
 
   const total = rows.length;
   const slice = rows.slice(offset, offset + limit);
-  const items = slice.map((r) => toCard(r.unit, r.distanceMiles));
+  const items = slice.map((r) => toCard(r.unit, r.distanceMiles)).filter(c => !!presentPhotoLedLead(c.photos));
   const hasMore = offset + items.length < total;
   return {
     items,

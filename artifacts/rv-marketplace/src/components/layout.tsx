@@ -1,3 +1,4 @@
+import { discoveryCss, discoveryLinks, moreLinks } from "@workspace/agent-core";
 import { Link, useLocation } from "wouter";
 import { Menu, X, Search, Heart, User, LogOut, Bookmark, Bell, MessageSquare, Settings, Map, Compass, Sparkles, Home, Send, Loader2, Mic, MicOff, HelpCircle, AlertTriangle, Zap } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
@@ -38,6 +39,25 @@ function ChromeLink({ href, className, children }: { href: string; className?: s
   return <Link href={dest} className={className}>{children}</Link>;
 }
 
+export function DiscoveryHeader() {
+  const [path] = useLocation();
+  const { isAuthenticated, login, logout } = useAppAuth();
+  const link = ([href, label]: readonly [string, string]) => (
+    <a key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</a>
+  );
+  return <header className="mrv-nav">
+    <style>{discoveryCss}</style>
+    <div role="navigation" aria-label="Shoppers">
+      <a href="/" aria-label="MatchRV home"><img src="/home-assets/matchrv-logo-144.webp" width="72" height="48" alt="MatchRV" /></a>
+      {discoveryLinks.map(link)}
+      <details><summary>More</summary><div>
+        {moreLinks.map(link)}
+        {isAuthenticated ? <button onClick={() => logout()}>Sign out</button> : <button onClick={() => login()}>Sign in</button>}
+      </div></details>
+    </div>
+  </header>;
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -59,6 +79,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [location]);
+
+  const consumer = !DEMO_MODE && typeof window !== "undefined" &&
+    ["consumer", "local"].includes(classifyHost(window.location.hostname));
+  if (consumer) return <div className="min-h-screen flex flex-col bg-[#040B12]">
+    <DiscoveryHeader />
+    <main className="flex-1 flex flex-col">{children}</main>
+    <footer className="border-t border-slate-200 bg-white p-6 flex flex-wrap justify-center gap-5 text-sm text-slate-600">
+      <a href="/compare">Compare</a><a href="/rvs">By State</a><a href="/contact">Contact</a>
+      <a href="https://dealer.matchrv.com/">For dealers</a><a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a><a href="/privacy#choices">Your privacy choices</a>
+    </footer>
+  </div>;
 
   // Consumer-only top bar aligned with the MatchRV app flow.
   const navLinks: Array<{ href: string; label: string; badge?: string; hardLink?: boolean }> = DEMO_MODE

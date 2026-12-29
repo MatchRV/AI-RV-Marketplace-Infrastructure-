@@ -1,3 +1,4 @@
+import { discoveryHeader } from "@workspace/agent-core";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -464,6 +465,7 @@ export function renderConsumerHome(count: number | null, builtAt: string | null 
   const updated = formatUpdated(builtAt);
   const faq = homeFaq(updated);
   let html = homeHtml
+    .replace("<!--MATCHRV_SHOPPER_HEADER-->", discoveryHeader())
     .replace("<!--MATCHRV_HOME_JSONLD-->", homeJsonLd(faq))
     .replace("<!--MATCHRV_HOME_FAQ-->", renderFaqHtml(faq));
   if (updated) html = html.replace("<p class=\"fresh\" data-live-updated hidden></p>", `<p class="fresh" data-live-updated>Inventory updated ${escapeHtml(updated)}. Prices and availability come from dealer websites; confirm with the dealership.</p>`);

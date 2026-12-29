@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type { CanonicalUnit } from "@workspace/agent-core";
-import { buildDeckPool, deckConstraints, deckCoverage, deckEligible, deckRadius, queryEligibleCatalog, toCard, unitDetail, withUtm, DECK_PER_DEALER_CAP, NATIONWIDE_RADIUS_MILES } from "../src/services/swipe-deck";
+import { reviewedCardPhotos, buildDeckPool, deckConstraints, deckCoverage, deckEligible, deckRadius, queryEligibleCatalog, toCard, unitDetail, withUtm, DECK_PER_DEALER_CAP, NATIONWIDE_RADIUS_MILES } from "../src/services/swipe-deck";
 import { getScreenedInventory } from "../src/services/screened-inventory";
 import { inventoryQualityIssues } from "../src/services/mcp-inventory-quality";
 import { outboundSummary, resetOutboundClicks } from "../src/services/outbound-clicks";
@@ -15,6 +15,35 @@ const sample = () => inv().units.find((u) => deckEligible(u) && u.dealer.lat !==
 const ok = async () => true;
 
 describe("swipe deck eligibility (same screen as MCP search_rvs)", () => {
+  it("only drops failed images, not every listing with the same model", () => {
+    const urls = ["https://dealer.example/img/1.jpg", "https://dealer.example/img/2.jpg"];
+    expect(reviewedCardPhotos(urls, new Map([[urls[0], false]]))).toEqual([urls[1]]);
+    expect(reviewedCardPhotos(urls, new Map())).toEqual(urls);
+  });
+
+  it("excludes Continental Cargo without dropping a camper with cargo storage", () => {
+    const rv = sample();
+    const cargo = { ...rv, make: "Continental Cargo", model: "VSeries BP Cargo VHWB.520TA3" };
+    expect(deckEligible(cargo)).toBe(false);
+    expect(inventoryQualityIssues(cargo).join(" ")).toContain("category_conflict");
+    expect(deckEligible({ ...rv, title: rv.title + " with cargo storage" })).toBe(true);
+  });
+
+  it("checks motorhome identity and asking price together", () => {
+    const base = sample();
+    const coach: CanonicalUnit = { ...base, id: "coach", year: 2026, make: "Newmar", model: "Bay Star",
+      title: "2026 Newmar Bay Star", rvType: "class_a",
+      priceUsd: { ...base.priceUsd, value: 250000 } };
+    const corpus: CanonicalUnit[] = [
+      coach,
+      { ...coach, id: "expensive", priceUsd: { ...coach.priceUsd, value: 250001 } },
+      { ...coach, id: "conflict", title: "2028 IROK Trailers FS" },
+      { ...coach, id: "towable", rvType: "travel_trailer" },
+    ];
+    const result = queryEligibleCatalog({ rvTypes: ["class_a", "class_b", "class_c"], motorhomesOnly: true, priceMaxUsd: 250000 }, { corpus });
+    expect(result.items.map(card => card.id)).toEqual(["coach"]);
+  });
+
   it("excludes held, unpriced, MSRP-only, unavailable and photo-less units", () => {
     const u = sample();
     expect(deckEligible(u)).toBe(true);

@@ -27,3 +27,4 @@ export * from "./listing-photos.js";
 export * from "./listing-photo-exclusions.js";
 export * from "./listing-quality.js";
 export * from "./customer-review.js";
+export * from "./discovery-navigation.js";

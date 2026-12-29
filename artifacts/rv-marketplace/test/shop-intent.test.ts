@@ -3,6 +3,16 @@ import { dollars, interpretShopInput, inventoryUrl } from "../src/lib/shop-inten
 import { catalogQueryString, parseShopSearch } from "../src/lib/shop-state";
 
 describe("guest inventory search", () => {
+  it.each(["im", "I'm", "I’m"])("keeps %s out of make/model and applies the motorhome cap", (prefix) => {
+    const rv = interpretShopInput(prefix + " looking for a motorhome for 250k")!;
+    expect(rv).toMatchObject({ rvType: "motorhome", priceMaxUsd: 250000, priceMinUsd: null, q: "" });
+    const catalog = new URLSearchParams(catalogQueryString(rv, 0, 24));
+    expect(catalog.get("type")).toBe("class_a,class_b,class_c");
+    expect(catalog.get("motorhomes")).toBe("1");
+    expect(catalog.get("price_max")).toBe("250000");
+    expect(catalog.has("q")).toBe(false);
+    expect(parseShopSearch("?type=motorhome&price_max=250000&q=im").q).toBe("");
+  });
   it("opens the editable filters, then keeps Holiday Rambler when given a bare budget", () => {
     const rv = interpretShopInput("I want to see a Holiday Rambler Class A", undefined, true)!;
     expect(inventoryUrl(rv)).toContain("refine=1");

@@ -1,3 +1,5 @@
+import { interpretShopInput, dollars } from "@/lib/shop-intent";
+import { photoLedLead } from "@workspace/agent-core";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { publicListingId } from "@workspace/agent-core";
@@ -76,6 +78,21 @@ import {
 const BASE = import.meta.env.BASE_URL || "/";
 const SWIPE_BATCH_SIZE = 40;
 
+async function loadCatalog(url: string, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
+  try {
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !Array.isArray(body?.items) || !Number.isFinite(body.total)) {
+      throw new Error(body?.guidance || "Could not load RVs. Please try again.");
+    }
+    return body as CatalogResponse;
+  } catch (error) {
+    if (timeout.aborted) throw new Error("This search is taking too long. Your filters are saved.");
+    throw error;
+  }
+}
+
 interface CatalogResponse {
   items: SwipeCard[];
   total: number;
@@ -117,6 +134,10 @@ const RADIUS_OPTIONS = [
 ];
 
 function parseOptionalInt(raw: string, min: number, max: number): number | null {
+  if (min === 1000 && /^\$?\d+(?:\.\d+)?k$/i.test(raw.trim())) {
+    const price = dollars(raw);
+    return price >= min && price <= max ? price : null;
+  }
   const cleaned = raw.replace(/[^0-9]/g, "");
   if (!cleaned) return null;
   const n = Number(cleaned);
@@ -224,13 +245,19 @@ export function ShopExplorer({
     });
   };
 
+  const discovery = basePath === "/shop" || basePath === "/discover";
+  const [attempt, retry] = useState(0);
+  const [showFilters, setShowFilters] = useState(() => !discovery || new URLSearchParams(search).has("refine"));
   const filters = useMemo(() => {
     const parsed = parseShopSearch(search, defaultView, { luxuryMode });
     if (lockedMake) {
       return { ...parsed, make: brandChoices?.includes(parsed.make) ? parsed.make : lockedMake };
     }
+    if (discovery && parsed.q && new URLSearchParams(search).has("describe")) {
+      return interpretShopInput(parsed.q, parsed) ?? parsed;
+    }
     return parsed;
-  }, [search, defaultView, lockedMake, brandChoices, luxuryMode]);
+  }, [search, defaultView, lockedMake, brandChoices, luxuryMode, discovery]);
   const sig = useMemo(() => filterSignature(filters), [filters]);
   const explorerRef = useRef<HTMLElement | null>(null);
 
@@ -257,7 +284,9 @@ export function ShopExplorer({
   }, [filters]);
 
   // Grid catalog state
-  const [gridData, setGridData] = useState<CatalogResponse | null>(null);
+  const [gridResult, setGridResult] = useState<{ key: string; data: CatalogResponse } | null>(null);
+  const gridKey = JSON.stringify([sig, filters.page]);
+  const gridData = gridResult?.key === gridKey ? gridResult.data : null;
   const [gridLoading, setGridLoading] = useState(false);
   const [gridError, setGridError] = useState<string | null>(null);
   const [photoIdxById, setPhotoIdxById] = useState<Record<string, number>>({});
@@ -346,15 +375,11 @@ export function ShopExplorer({
     setGridLoading(true);
     setGridError(null);
 
-    fetch(`${BASE}api/swipe/catalog?${qs}`)
-      .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as CatalogResponse & { guidance?: string };
-        if (!res.ok) throw new Error(body.guidance ?? "Could not load RVs right now.");
-        return body;
-      })
+    const request = new AbortController();
+    loadCatalog(`${BASE}api/swipe/catalog?${qs}`, request.signal)
       .then((data) => {
         if (cancelled) return;
-        setGridData(data);
+        setGridResult({ key: gridKey, data });
         setGridLoading(false);
       })
       .catch((err: unknown) => {
@@ -365,8 +390,9 @@ export function ShopExplorer({
 
     return () => {
       cancelled = true;
+      request.abort();
     };
-  }, [filters, sig, luxuryMode]);
+  }, [filters, sig, luxuryMode, attempt, gridKey]);
 
   // Restore saved scroll position after the active view's content has committed to the DOM
   useEffect(() => {
@@ -399,14 +425,11 @@ export function ShopExplorer({
     const qs = catalogQueryString(filters, initialOffset, initialLimit, { luxuryMode });
 
     setSwipeLoading(true);
+    setSwipeTotal(0);
     setSwipeError(null);
 
-    fetch(`${BASE}api/swipe/catalog?${qs}`)
-      .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as CatalogResponse & { guidance?: string };
-        if (!res.ok) throw new Error(body.guidance ?? "Could not load RVs right now.");
-        return body;
-      })
+    const request = new AbortController();
+    loadCatalog(`${BASE}api/swipe/catalog?${qs}`, request.signal)
       .then((data) => {
         if (cancelled) return;
         const radius = filters.radiusMiles ?? 150;
@@ -428,8 +451,9 @@ export function ShopExplorer({
 
     return () => {
       cancelled = true;
+      request.abort();
     };
-  }, [basePath, deck, deckSig, filters, sig, luxuryMode]);
+  }, [basePath, deck, deckSig, filters, sig, luxuryMode, attempt]);
 
   // Persist swipe cursor to personal sessionStorage whenever deck advances
   useEffect(() => {
@@ -487,7 +511,7 @@ export function ShopExplorer({
 
       if (unseenInPool < DECK_LIMIT && swipeHasMore) {
         const qs = catalogQueryString(filters, swipeOffset, SWIPE_BATCH_SIZE, { luxuryMode });
-        const res = await fetch(`${BASE}api/swipe/catalog?${qs}`);
+        const res = await fetch(`${BASE}api/swipe/catalog?${qs}`, { signal: AbortSignal.timeout(15000) });
         const data = (await res.json().catch(() => ({}))) as CatalogResponse & { guidance?: string };
         if (!res.ok) throw new Error(data.guidance ?? "Could not load more RVs.");
         fresh = data.items ?? [];
@@ -515,11 +539,11 @@ export function ShopExplorer({
 
   const switchView = (targetView: ShopView) => {
     if (targetView === filters.view) return;
-    commitFilters({ ...filters, view: targetView }, { preserveCurrentScroll: true });
+    commitFilters({ ...(discovery && showFilters ? draftFilters() : filters), view: targetView }, { preserveCurrentScroll: true });
   };
 
   const updateFilterPatch = (patch: Partial<ShopFilters>) => {
-    const next = { ...filters, ...patch, page: 1 };
+    const next = { ...(discovery ? draftFilters() : filters), ...patch, page: 1 };
     if (luxuryMode) {
       trackLuxuryEvent("luxury_filter_change", {
         surface: "shop_explorer",
@@ -533,8 +557,7 @@ export function ShopExplorer({
     commitFilters(next, { resetScroll: true });
   };
 
-  const applyDraftFilters = (e: FormEvent) => {
-    e.preventDefault();
+  function draftFilters() {
     const rawPlace = placeDraft.trim();
     const isZip = /^\d{5}$/.test(rawPlace);
     const maxPrice = luxuryMode ? 10_000_000 : 2_000_000;
@@ -560,8 +583,14 @@ export function ShopExplorer({
       yearMax: minY != null && maxY != null && minY > maxY ? minY : maxY,
       page: 1,
     };
-    commitFilters(next, { resetScroll: true });
-  };
+    return next;
+  }
+
+  function applyDraftFilters(event: FormEvent) {
+    event.preventDefault();
+    commitFilters(draftFilters(), { resetScroll: true });
+    if (discovery) setShowFilters(false);
+  }
 
   const clearAllFilters = () => {
     commitFilters({ ...defaultShopFilters(filters.view), make: lockedMake ?? "" }, { resetScroll: true });
@@ -611,6 +640,14 @@ export function ShopExplorer({
       ? deck.pool.filter((c) => !deck.shown.some((s) => s.id === c.id)).length > 0 || swipeHasMore
       : false;
   const currentLimit = deck ? deckTargetLimit(deck) : DECK_LIMIT;
+  const summary = [
+    filters.rvType === "motorhome" ? "Motorhomes" : filters.rvType && RV_TYPE_LABELS[filters.rvType],
+    filters.make, filters.q, filters.condition, filters.fuel,
+    filters.priceMinUsd && "From " + formatPrice(filters.priceMinUsd),
+    filters.priceMaxUsd && "Up to " + formatPrice(filters.priceMaxUsd),
+    filters.sleepsMin && "Sleeps " + filters.sleepsMin + "+",
+    (filters.zip || filters.place) && [filters.zip || filters.place, filters.radiusMiles && filters.radiusMiles + " mi"].filter(Boolean).join(" · "),
+  ].filter(Boolean).join(" · ");
 
   return (
     <section
@@ -624,9 +661,7 @@ export function ShopExplorer({
         {/* Header + Grid / Swipe switch */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">
-              Dealer catalog
-            </p>
+            {!discovery && <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">Dealer catalog</p>}
             <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
               {heading}
             </h2>
@@ -669,8 +704,20 @@ export function ShopExplorer({
           </div>
         </div>
 
+        {discovery && <div className="flex gap-3 flex-wrap items-center mb-3">
+          <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={() => setShowFilters(!showFilters)}>
+            {showFilters ? "Close filters" : "Filters"}
+          </button>
+          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite">
+            {summary || "All RVs"} · {filters.view === "grid"
+              ? gridError ? "Search failed" : !gridData ? "Searching…" : totalCount.toLocaleString() + " matches"
+              : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : swipeTotal.toLocaleString() + " matches"}
+          </p>
+          {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
+        </div>}
         {/* Shared URL-synced filter bar */}
         <form
+          style={discovery && !showFilters ? { display: "none" } : undefined}
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
           aria-label="Filter inventory"
@@ -1079,6 +1126,7 @@ export function ShopExplorer({
               </div>
             </div>
           )}
+          {discovery && !filtersExpanded && <button className="min-h-11 px-4 rounded-xl bg-[#102d47] text-white font-bold" type="submit">Show results</button>}
         </form>
 
         {/* GRID VIEW */}
@@ -1086,7 +1134,7 @@ export function ShopExplorer({
           <div data-testid="shop-grid-view">
             {gridError && (
               <div className="rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-sm text-rose-200 mb-6" role="alert">
-                {gridError}
+                {gridError} <button type="button" className="underline" onClick={() => retry(n => n+1)}>Try again</button>
               </div>
             )}
 
@@ -1138,7 +1186,7 @@ export function ShopExplorer({
                     const place = cardPlace(card);
                     const luxuryPrice = luxuryMode ? formatLuxuryPriceMeta(card) : null;
                     const listingHref = `/listing/${encodeURI(publicListingId(card.id))}`;
-                    const candidates = card.photos?.length ? card.photos : [card.photo];
+                    const candidates = (card.photos?.length ? card.photos : [card.photo]).filter(url => luxuryMode || photoLedLead([url]));
                     const photoIdx = photoIdxById[card.id] ?? 0;
                     const activeSrc = candidates[photoIdx] ?? card.photo;
                     const handlePhotoFail = () => {
@@ -1170,7 +1218,7 @@ export function ShopExplorer({
                               referrerPolicy="no-referrer"
                               onError={handlePhotoFail}
                               onLoad={(e) => {
-                                if (luxuryMode && e.currentTarget.naturalWidth < 2) handlePhotoFail();
+                                if (e.currentTarget.naturalWidth < 2 || e.currentTarget.naturalHeight < 2) handlePhotoFail();
                               }}
                               className="w-full h-full object-cover"
                             />
@@ -1348,7 +1396,7 @@ export function ShopExplorer({
           <div data-testid="shop-swipe-view" className="max-w-md mx-auto">
             {swipeError && (
               <div className="rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-sm text-rose-200 mb-4" role="alert">
-                {swipeError}
+                {swipeError} <button type="button" className="underline" onClick={() => deck?.current || deckSig !== sig ? retry(n => n+1) : void handleContinueSwiping()}>Try again</button>
               </div>
             )}
 

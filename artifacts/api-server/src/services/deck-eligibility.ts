@@ -1,3 +1,4 @@
+import { isCargoListing } from "./mcp-inventory-quality";
 import { hasPhotoLedLead, isFloorplanUrl, photoLedLead, unitMakeModel, type CanonicalUnit } from "@workspace/agent-core";
 import { usablePhotoUrl } from "./search-ready";
 import { presentListingPhotos, presentPhotoLedLead } from "./listing-photo-present";
@@ -58,7 +59,7 @@ const eligibleScreened = perSnapshot(() => getScreenedInventory().units.filter(d
 export const deckEligibleScreenedUnits = () => eligibleScreened().slice();
 
 export function deckEligible(u: CanonicalUnit): boolean {
-  return u.status === "available" && u.year > 1980 && publishedPrice(u) !== null &&
+  return !isCargoListing(u) && u.status === "available" && u.year > 1980 && publishedPrice(u) !== null &&
     !!u.model && !/unknown|unspecified/i.test(u.model) && displayMake(u) !== null &&
     !!u.dealer?.name && !!u.dealer.city && !!u.dealer.state &&
     !!deckLeadPhoto(u);

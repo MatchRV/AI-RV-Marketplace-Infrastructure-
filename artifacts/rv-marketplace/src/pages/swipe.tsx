@@ -1,3 +1,5 @@
+import { DiscoveryHeader } from "@/components/layout";
+import { Discover } from "./discover";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { SEO } from "@/components/seo";
@@ -38,6 +40,15 @@ function filterFromQuery(search: string): DeckFilter {
 
 export function Swipe() {
   const search = useSearch();
+  // Retain GPS, multi-make and price-target handoffs from the existing AI interview.
+  const query = new URLSearchParams(search);
+  if (!["start", "price_target", "place", "zip", "make", "sleepsMin"].some(key => query.has(key))) {
+    return <Discover />;
+  }
+  return <GuidedSwipe search={search} />;
+}
+
+function GuidedSwipe({ search }: { search: string }) {
   const [phase, setPhase] = useState<Phase>("filter");
   const [filter, setFilter] = useState<DeckFilter>(() => filterFromQuery(search));
   const [hintOpen, setHintOpen] = useState(false);
@@ -84,7 +95,7 @@ export function Swipe() {
     excluded.current = new Set(saved.map(c => c.id));
     try {
       const body = deckBody(f, { excludeIds: [...excluded.current] });
-      const r = await fetch(`${BASE}api/swipe/deck`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const r = await fetch(`${BASE}api/swipe/deck`, { signal: AbortSignal.timeout(15000), method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await r.json().catch(() => ({}))) as { cards?: SwipeCard[]; radiusMiles?: number; zip?: string; matched?: number; guidance?: string };
       if (!r.ok) { setError(data.guidance ?? "We couldn't load RVs right now. Please try again."); setPhase("filter"); return; }
       const cards = (data.cards ?? []).filter(c => !f.rvType || c.rvType === f.rvType);
@@ -146,7 +157,7 @@ export function Swipe() {
     setError(null);
     try {
       const r = await fetch(`${BASE}api/swipe/deck`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000), method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(deckBody(filter, { excludeIds: [...excluded.current] })),
       });
       if (!r.ok) throw new Error("deck");
@@ -167,13 +178,8 @@ export function Swipe() {
   return (
     <div className="min-h-screen" style={{ background: "#F5F8FB", fontFamily: "'DM Sans', sans-serif" }}>
       <SEO title="Swipe RVs near you" description="Swipe through RVs for sale near you and build a shortlist." canonical="/swipe" noIndex />
-      <header className="sticky top-0 z-40 bg-white" style={{ borderBottom: "1px solid #DDE4EE" }}>
-        <div className="max-w-md mx-auto flex items-center justify-between px-4 h-14 sm:h-16">
-          <Link href="/" aria-label="MatchRV home" className="inline-flex shrink-0 items-center">
-            <SwipeWordmark />
-          </Link>
-          {deck && phase === "deck" && <span data-testid="deck-progress" className="text-right text-sm font-bold" style={{ color: NAVY }}>{deck.shown.length} / {hasMoreCards ? matchCount.toLocaleString() : deck.pool.length} RVs</span>}
-        </div>
+      <DiscoveryHeader />
+      <div className="bg-white text-slate-900">
         <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 pt-1 sm:py-2">
           <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase(phase === "compare" && deck?.current ? "deck" : "compare")}>{phase === "compare" && deck?.current ? "Resume swiping" : "Compare your likes"}</button>
           <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
@@ -182,7 +188,7 @@ export function Swipe() {
           {phase === "deck" && deck && <span className="text-sm font-semibold">{filter.rvType ? RV_TYPE_LABELS[filter.rvType] : "All RVs"} · {radiusLabel(deck.radiusMiles)}</span>}
           <button type="button" className="min-h-11 text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>
-      </header>
+      </div>
 
       <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-2 sm:pt-4 pb-10`}>
         {hintOpen && phase !== "deck" && (

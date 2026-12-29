@@ -226,6 +226,10 @@ function HomeSwitch() {
     const kind = classifyHost(window.location.hostname);
     if (kind === "luxury" || kind === "newmar") return <Luxury />;
   }
+  // The apex uses a server-rendered Discover page. A client navigation must enter it too.
+  if (typeof window !== "undefined" && classifyHost(window.location.hostname) === "consumer") {
+    return <ExternalRedirect href={"/" + window.location.search + window.location.hash} />;
+  }
   return <Home />;
 }
 
@@ -299,6 +303,7 @@ function AppRouter() {
       <Route path="/finance" component={Finance} />
       <Route path="/sell" component={Sell} />
       <Route path="/tow-guide" component={TowGuide} />
+      <Route path="/tow-fit" component={TowGuide} />
       <Route path="/about" component={About} />
       <Route path="/terms" component={Terms} />
       <Route path="/terms-and-conditions">{() => <Redirect to="/terms" replace />}</Route>

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { RvOverview } from "@/components/rv-overview";
 import { Building2, CheckCircle2, MapPin, PlayCircle, X } from "lucide-react";
 import { creditLabel, loadPaymentPrefs, paymentEstimatePayload, type PaymentPrefs } from "@/lib/payment-calc";
 import { PaymentCalculator } from "./payment-calculator";
@@ -24,8 +25,7 @@ interface Detail {
   video: { youtubeId: string; url: string; note: string } | null;
 }
 
-/** Description, options and specs exactly as the dealer listed them. Nothing here is written by MatchRV. */
-function ListingDetails({ d, unitId, priceUsd, onCheckAvailability }: { d: Detail; unitId: string; priceUsd: number | null; onCheckAvailability: () => void }) {
+function ListingDetails({ d, rvType, unitId, priceUsd, onCheckAvailability }: { d: Detail; rvType: string; unitId: string; priceUsd: number | null; onCheckAvailability: () => void }) {
   const [open, setOpen] = useState(false);
   const long = (d.description?.length ?? 0) > 420;
   // Secondary, tagged link (MatchRV's /api/out redirect); the primary action stays "Check availability".
@@ -45,7 +45,9 @@ function ListingDetails({ d, unitId, priceUsd, onCheckAvailability }: { d: Detai
         </section>
       )}
       <section className="mt-5" aria-label="Description" data-testid="detail-description">
-        <h3 className="text-base font-extrabold" style={{ color: NAVY }}>Dealer's description</h3>
+        <h3 className="mb-2 text-base font-extrabold" style={{ color: NAVY }}>About this RV</h3>
+        <RvOverview type={rvType} specs={d.specs} />
+        {d.description && <h4 className="mt-4 font-bold">Dealer’s description</h4>}
         {d.description ? (
           <>
             <p className={`mt-1 text-sm leading-relaxed text-slate-700 whitespace-pre-line ${long && !open ? "line-clamp-6" : ""}`}>{d.description}</p>
@@ -53,7 +55,7 @@ function ListingDetails({ d, unitId, priceUsd, onCheckAvailability }: { d: Detai
             {d.descriptionShortened && dealerLink && <p className="mt-1 text-sm">{dealerLink("The rest is on the dealer's page")}</p>}
           </>
         ) : (
-          <p className="mt-1 text-sm text-slate-600">The dealer didn't include a description in the listing we have. {dealerLink ? dealerLink("See the dealer's page") : null}</p>
+          <p className="mt-1 text-sm text-slate-600">{dealerLink ? dealerLink("See the dealer's page") : null}</p>
         )}
       </section>
       {d.features.length > 0 && (
@@ -66,9 +68,9 @@ function ListingDetails({ d, unitId, priceUsd, onCheckAvailability }: { d: Detai
       )}
       {d.specs.length > 0 && (
         <section className="mt-5" aria-label="Specs" data-testid="detail-specs">
-          <h3 className="text-base font-extrabold" style={{ color: NAVY }}>Specs we have</h3>
+          <h3 className="text-base font-extrabold" style={{ color: NAVY }}>Specs</h3>
           <dl className="mt-2 grid grid-cols-2 gap-y-1 text-sm" style={{ color: NAVY }}>
-            {d.specs.map((s) => <Fragment key={s.label}><dt className="text-slate-600">{s.label}</dt><dd className="text-right font-semibold">{s.value}</dd></Fragment>)}
+            {d.specs.map((s) => <Fragment key={s.label}><dt className="text-slate-600">{s.label}<span className="block text-xs text-slate-500">{s.source === "manufacturer_spec" ? "Manufacturer spec" : s.source === "derived_text" ? "Dealer description" : "Dealer listing"}</span></dt><dd className="text-right font-semibold break-words">{s.value}</dd></Fragment>)}
           </dl>
           <p className="mt-1 text-[0.7rem] text-slate-500">From the dealer's listing or the manufacturer's published specs. Confirm with the dealer.</p>
         </section>
@@ -207,7 +209,7 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
             )}
           </section>
 
-          {detail && <ListingDetails d={detail} unitId={card.id} priceUsd={card.priceUsd} onCheckAvailability={openForm} />}
+          {detail && <ListingDetails d={detail} rvType={card.rvType} unitId={card.id} priceUsd={card.priceUsd} onCheckAvailability={openForm} />}
           {showCalculator && <PaymentCalculator listedPriceUsd={card.priceUsd} prefs={payPrefs} onPrefs={setPayPrefs} onPrice={setCalcPrice} />}
 
           {showForm && !sent && detail && (

@@ -753,7 +753,7 @@ export function runSearch(
   units: CanonicalUnit[],
   constraints: Constraints,
   learnedTow?: { towRatingLbs: number | null; confirmations: number; source: string } | null,
-  opts?: { skipRadiusExpand?: boolean; /** Test hook: evaluate every unit in full (the pre-optimisation path). */ fullEvaluation?: boolean },
+  opts?: { skipRadiusExpand?: boolean; /** Swipe checks each unit's own photos after ranking. */ keepIndividualUnits?: boolean; /** Test hook: evaluate every unit in full (the pre-optimisation path). */ fullEvaluation?: boolean },
 ): SearchOutcome {
   const ctx = buildContext(constraints, learnedTow ?? null);
 
@@ -803,6 +803,7 @@ export function runSearch(
   // Collapse identical twins (same model, price, branch — multiple in stock)
   // into one row so the shopper sees variety, honestly annotated.
   const collapse = (list: UnitMatch[]): UnitMatch[] => {
+    if (opts?.keepIndividualUnits) return list;
     const seen = new Map<string, UnitMatch>();
     const out: UnitMatch[] = [];
     for (const m of list) {

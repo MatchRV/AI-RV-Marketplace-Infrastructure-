@@ -5,6 +5,9 @@ const LIKES_KEY = "matchrv_swipe_likes";
 
 export interface SwipeQuery {
   rvType: RvType | "";
+  makes?: string[];
+  sleepsMin?: number;
+  fuelType?: "gas" | "diesel";
   priceMinUsd: number | null;
   priceMaxUsd: number | null;
   /** Rough "around $X" target. Never becomes a hard floor or ceiling. */
@@ -44,6 +47,11 @@ export function parseSwipeSearch(search: string): SwipeQuery {
   const out = blank();
   const type = q.get("type") ?? "";
   if (TYPES.has(type)) out.rvType = type as RvType;
+  out.makes = q.getAll("make").map(v => v.trim()).filter(v => v && v.length <= 60).slice(0, 6);
+  const sleeps = Number(q.get("sleeps_min") ?? q.get("sleepsMin"));
+  if (Number.isInteger(sleeps) && sleeps >= 1 && sleeps <= 12) out.sleepsMin = sleeps;
+  const fuel = q.get("fuel");
+  if (fuel === "gas" || fuel === "diesel") out.fuelType = fuel;
   out.priceMinUsd = money(q.get("price_min"));
   out.priceMaxUsd = money(q.get("price_max"));
   out.priceTargetUsd = money(q.get("price_target"));

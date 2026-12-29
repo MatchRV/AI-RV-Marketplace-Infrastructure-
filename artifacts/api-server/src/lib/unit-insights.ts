@@ -23,7 +23,8 @@ import {
 } from "@workspace/agent-core";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { inventoryQualityIssues } from "../services/mcp-inventory-quality";
-import { isBoilerplateDescription } from "./description-boilerplate";
+import { additionalSpecs } from "./published-specs";
+import { cleanDescriptionText } from "./description-boilerplate";
 import { hubForUnit, type HubRef } from "./inventory-hubs";
 
 const SITE = "https://matchrv.com";
@@ -309,13 +310,10 @@ export function buildSpecs(unit: CanonicalUnit): SpecRow[] {
   if (unit.solar?.value) {
     rows.push({ label: "Solar", value: unit.solar.value === "installed" ? "Installed" : unit.solar.value === "prep" ? "Prep only" : "None", source: "Dealer listing" });
   }
-  const pt = unit.powertrain;
-  if (pt?.fuelType?.value) rows.push({ label: "Fuel", value: pt.fuelType.value === "diesel" ? "Diesel" : "Gas", source: "Dealer listing" });
-  if (pt?.engine?.value) rows.push({ label: "Engine", value: pt.engine.value, source: pt.engine.source === "manufacturer_spec" ? "Manufacturer spec" : "Dealer listing" });
-  if (pt?.chassis?.value) rows.push({ label: "Chassis", value: pt.chassis.value, source: pt.chassis.source === "manufacturer_spec" ? "Manufacturer spec" : "Dealer listing" });
-  const towRating = unit.towing?.hitchTowRatingLbs;
-  const r = factRow("Hitch tow rating", towRating, lbs);
-  if (r) rows.push(r);
+  for (const spec of additionalSpecs(unit)) {
+    const source = spec.source === "manufacturer_spec" ? "Manufacturer spec" : spec.source === "derived_text" ? "Dealer description" : "Dealer listing";
+    rows.push({ ...spec, source });
+  }
   return rows.filter((x): x is SpecRow => x != null);
 }
 
@@ -369,7 +367,9 @@ function compsFor(unit: CanonicalUnit, idx: Indexes, yearWindow: number): Canoni
   const k = compKey(unit);
   if (!k) return [];
   return (idx.groups.get(k) ?? []).filter(
-    (c) => c.id !== unit.id && Math.abs(c.year - unit.year) <= yearWindow && !idx.screenIssues.has(c.id) && c.status !== "removed",
+    (c) => c.id !== unit.id && (!unit.vin || c.vin !== unit.vin) &&
+      (!unit.provenance?.listingUrl || c.provenance?.listingUrl !== unit.provenance.listingUrl) &&
+      Math.abs(c.year - unit.year) <= yearWindow && !idx.screenIssues.has(c.id) && c.status !== "removed",
   );
 }
 
@@ -471,7 +471,7 @@ export function buildOffGrid(unit: CanonicalUnit): UnitInsights["offGrid"] {
 
 export function dealerDescriptionExcerpt(unit: CanonicalUnit, max = 600): string | null {
   const d = (unit.description ?? "").replace(/\s+/g, " ").trim();
-  if (!d || isBoilerplateDescription(d) || d.length < 80) return null;
+  if (!d || !cleanDescriptionText(d) || d.length < 80) return null;
   if (d.length <= max) return d;
   const cut = d.slice(0, max);
   const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "));

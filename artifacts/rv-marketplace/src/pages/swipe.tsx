@@ -7,13 +7,12 @@ import { CompareLikes } from "@/components/swipe/compare-likes";
 import { PreFilter, defaultFilter, type DeckFilter } from "@/components/swipe/pre-filter";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
 import { Shortlist } from "@/components/swipe/shortlist";
-import { OutfitterCheckIn } from "@/components/swipe/outfitter-checkin";
 import { NAVY, TEAL } from "@/components/swipe/tokens";
 import { trackSwipe } from "@/lib/swipe-analytics";
 import { getAnalyticsSessionId } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { loadLikes, parseSwipeSearch, saveLikes } from "@/lib/swipe-session";
-import { DECK_LIMIT, applyCheckIn, continueDeck, deckTargetLimit, isComplete, markCheckIn, shouldCheckIn, skipBroken, startDeck, swipe, type RvType, type CheckInEdits, type DeckState, type SwipeCard } from "@/lib/swipe-deck";
+import { RV_TYPE_LABELS, radiusLabel, continueDeck, isComplete, skipBroken, startDeck, swipe, type DeckState, type SwipeCard } from "@/lib/swipe-deck";
 import { SwipeWordmark } from "@/components/swipe/swipe-wordmark";
 
 const BASE = import.meta.env.BASE_URL || "/";
@@ -25,6 +24,7 @@ function filterFromQuery(search: string): DeckFilter {
   return {
     ...defaultFilter(),
     rvType: q.rvType,
+    makes: q.makes, fuelType: q.fuelType, sleepsMin: q.sleepsMin,
     priceMinUsd: q.priceMinUsd,
     priceMaxUsd: q.priceMaxUsd,
     priceTargetUsd: q.priceTargetUsd,
@@ -46,14 +46,16 @@ export function Swipe() {
   const [detail, setDetail] = useState<SwipeCard | null>(null);
   const [zipUsed, setZipUsed] = useState<string | null>(null);
   const completed = useRef(false);
-  const [checkIn, setCheckIn] = useState(false);
-  const [checkInBusy, setCheckInBusy] = useState(false);
-  const [sleepsMin, setSleepsMin] = useState<number | null>(null);
-  const [matchedTotal, setMatchedTotal] = useState<number>(0);
+  const [matchCount, setMatchCount] = useState(0);
+  const [hasMoreCards, setHasMore] = useState(false);
+  const excluded = useRef(new Set<string>());
   const [continuing, setContinuing] = useState(false);
 
   const deckBody = (f: DeckFilter, extra: Record<string, unknown> = {}) => {
     const body: Record<string, unknown> = { ...extra };
+    if (f.makes?.length) body.makes = f.makes;
+    if (f.sleepsMin) body.sleepsMin = f.sleepsMin;
+    if (f.fuelType) body.fuelType = f.fuelType;
     if (f.rvType) body.rvType = f.rvType;
     if (f.priceMinUsd) body.priceMinUsd = f.priceMinUsd;
     if (f.priceMaxUsd) body.priceMaxUsd = f.priceMaxUsd;
@@ -67,16 +69,22 @@ export function Swipe() {
   };
 
   const load = async (f: DeckFilter) => {
-    setFilter(f); setError(null); setPhase("loading"); completed.current = false; setCheckIn(false); setSleepsMin(null); setMatchedTotal(0);
+    setFilter(f); setDeck(null); setError(null); setPhase("loading"); completed.current = false; setHasMore(false);
+    const saved = loadLikes(localStorage);
+    excluded.current = new Set(saved.map(c => c.id));
     try {
-      const body = deckBody(f);
+      const body = deckBody(f, { excludeIds: [...excluded.current] });
       const r = await fetch(`${BASE}api/swipe/deck`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await r.json().catch(() => ({}))) as { cards?: SwipeCard[]; radiusMiles?: number; zip?: string; matched?: number; guidance?: string };
       if (!r.ok) { setError(data.guidance ?? "We couldn't load RVs right now. Please try again."); setPhase("filter"); return; }
-      const s = startDeck(data.cards ?? [], data.radiusMiles ?? 150, loadLikes(localStorage));
+      const cards = (data.cards ?? []).filter(c => !f.rvType || c.rvType === f.rvType);
+      const s = startDeck(cards, data.radiusMiles ?? 150, saved);
+      s.roundLimit = s.pool.length;
+      for (const c of cards) excluded.current.add(c.id);
       if (!hintAlreadySeen()) setHintOpen(true);
       setZipUsed(data.zip ?? null);
-      setMatchedTotal(typeof data.matched === "number" ? data.matched : s.pool.length);
+      setMatchCount(data.matched ?? cards.length);
+      setHasMore((data.matched ?? 0) > cards.length);
       setDeck(s);
       setPhase(isComplete(s) ? "empty" : "deck");
       window.scrollTo(0, 0);
@@ -95,6 +103,7 @@ export function Swipe() {
   useEffect(() => {
     if (phase === "deck" && deck && isComplete(deck) && !completed.current) {
       completed.current = true;
+      if (hasMoreCards) { void continueSwiping(); return; }
       trackSwipe("deck_complete", { shown: deck.shown.length, liked: deck.liked.length });
       setPhase("done");
     }
@@ -112,71 +121,32 @@ export function Swipe() {
     const next = swipe(deck, liked);
     if (liked) saveLikes(localStorage, next.liked);
     setDeck(next);
-    if (shouldCheckIn(next)) {
-      setCheckIn(true);
-      trackSwipe("outfitter_checkin", { action: "shown", position: next.shown.length, passStreak: next.passStreak, checkIn: next.checkIns + 1 });
-    }
-  };
-
-  const dismissCheckIn = () => {
-    if (!deck) return;
-    trackSwipe("outfitter_checkin", { action: "dismissed", position: deck.shown.length });
-    setDeck(markCheckIn(deck)); setCheckIn(false);
-  };
-
-  const applyEdits = async (e: CheckInEdits) => {
-    if (!deck) return;
-    setCheckInBusy(true);
-    const f: DeckFilter = { ...filter, rvType: (e.rvType ?? "") as RvType | "", priceMaxUsd: e.priceMaxUsd ?? null, radiusMiles: e.radiusMiles ?? filter.radiusMiles };
-    let fresh: SwipeCard[] = [];
-    try {
-      const extra: Record<string, unknown> = { excludeIds: deck.shown.filter((c) => c.id !== deck.current?.id).map((c) => c.id) };
-      if (e.radiusMiles) extra.radiusMiles = e.radiusMiles;
-      if (e.sleepsMin) extra.sleepsMin = e.sleepsMin;
-      const r = await fetch(`${BASE}api/swipe/deck`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deckBody(f, extra)) });
-      if (r.ok) fresh = ((await r.json()) as { cards?: SwipeCard[] }).cards ?? [];
-    } catch { /* fall back to re-ranking what we already have */ }
-    const next = applyCheckIn(deck, e, fresh);
-    trackSwipe("outfitter_checkin", { action: "changed", position: deck.shown.length, rvType: e.rvType ?? null, priceMaxUsd: e.priceMaxUsd ?? null, radiusMiles: e.radiusMiles ?? null, sleepsMin: e.sleepsMin ?? null, added: fresh.length });
-    setFilter(f); setSleepsMin(e.sleepsMin ?? null);
-    setDeck(next); setCheckIn(false); setCheckInBusy(false);
   };
 
   const continueSwiping = async () => {
     if (!deck || continuing) return;
     setContinuing(true);
-    let fresh: SwipeCard[] = [];
+    setError(null);
     try {
-      const shownIds = new Set(deck.shown.map((c) => c.id));
-      const unseenInPool = deck.pool.filter((c) => !shownIds.has(c.id)).length;
-      if (unseenInPool < DECK_LIMIT) {
-        const extra: Record<string, unknown> = { excludeIds: deck.shown.map((c) => c.id) };
-        if (sleepsMin) extra.sleepsMin = sleepsMin;
-        const r = await fetch(`${BASE}api/swipe/deck`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(deckBody(filter, extra)),
-        });
-        if (r.ok) {
-          const data = (await r.json()) as { cards?: SwipeCard[]; matched?: number };
-          fresh = data.cards ?? [];
-          if (typeof data.matched === "number") setMatchedTotal((prev) => Math.max(prev, data.matched!));
-        }
-      }
-    } catch { /* fall back to remaining unseen cards in current pool */ }
-    const next = continueDeck(deck, fresh, DECK_LIMIT);
-    completed.current = false;
-    setDeck(next);
-    setContinuing(false);
-    setPhase(isComplete(next) ? "done" : "deck");
+      const r = await fetch(`${BASE}api/swipe/deck`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(deckBody(filter, { excludeIds: [...excluded.current] })),
+      });
+      if (!r.ok) throw new Error("deck");
+      const data = await r.json() as { cards: SwipeCard[]; matched: number };
+      const fresh = data.cards.filter(c => !excluded.current.has(c.id) && (!filter.rvType || c.rvType === filter.rvType));
+      for (const c of fresh) excluded.current.add(c.id);
+      const next = continueDeck(deck, fresh, fresh.length);
+      setHasMore(!isComplete(next) && data.matched > data.cards.length);
+      completed.current = false;
+      setDeck(next);
+      setPhase(isComplete(next) ? "done" : "deck");
+    } catch {
+      setError("We couldn’t load the next RVs. Your likes and filters are saved for this search. Try again below.");
+      setPhase("done");
+    } finally { setContinuing(false); }
   };
 
-  const targetLimit = deck ? deckTargetLimit(deck) : DECK_LIMIT;
-  const position = deck ? Math.min(deck.shown.length, targetLimit) : 0;
-  const hasMoreCards = Boolean(
-    deck &&
-      (deck.pool.some((c) => !deck.shown.some((s) => s.id === c.id)) || deck.shown.length < matchedTotal),
-  );
   return (
     <div className="min-h-screen" style={{ background: "#F5F8FB", fontFamily: "'DM Sans', sans-serif" }}>
       <SEO title="Swipe RVs near you" description="Swipe through RVs for sale near you and build a shortlist." canonical="/swipe" noIndex />
@@ -185,13 +155,14 @@ export function Swipe() {
           <Link href="/" aria-label="MatchRV home" className="inline-flex shrink-0 items-center">
             <SwipeWordmark />
           </Link>
-          {deck && phase === "deck" && <span data-testid="deck-progress" className="text-sm font-bold" style={{ color: NAVY }}>{position} / {targetLimit}</span>}
+          {deck && phase === "deck" && <span data-testid="deck-progress" className="text-right text-sm font-bold" style={{ color: NAVY }}>{deck.shown.length} / {hasMoreCards ? matchCount.toLocaleString() : deck.pool.length} RVs</span>}
         </div>
         <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 py-2">
-          <button type="button" className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase("compare")}>Compare your likes</button>
-          <button type="button" className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
+          <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase(phase === "compare" && deck?.current ? "deck" : "compare")}>{phase === "compare" && deck?.current ? "Resume swiping" : "Compare your likes"}</button>
+          <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
         </div>
-        <div className="max-w-md mx-auto px-4 pb-2">
+        <div className="max-w-md mx-auto px-4 pb-2 flex items-center justify-between gap-2">
+          {phase === "deck" && deck && <span className="text-sm font-semibold">{filter.rvType ? RV_TYPE_LABELS[filter.rvType] : "All RVs"} · {radiusLabel(deck.radiusMiles)}</span>}
           <button type="button" className="min-h-11 text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>
       </header>
@@ -210,17 +181,14 @@ export function Swipe() {
 
         {phase === "empty" && (
           <div className="rounded-3xl bg-white p-6 text-center" style={{ border: "1px solid #DDE4EE" }}>
-            <p className="font-bold" style={{ color: NAVY }}>No RVs with a listed price and photo match those filters{zipUsed ? ` near ${zipUsed}` : ""}.</p>
+            <p className="font-bold" style={{ color: NAVY }}>No new RVs with a listed price and working photo to show for these filters{zipUsed ? ` near ${zipUsed}` : ""}.</p>
             <button type="button" onClick={() => setPhase("filter")} className="mt-4 rounded-full px-5 py-3 font-bold" style={{ background: NAVY, color: TEAL }}>Change filters</button>
           </div>
         )}
 
-        {phase === "deck" && deck?.current && checkIn && (
-          <OutfitterCheckIn busy={checkInBusy} onApply={(e) => void applyEdits(e)} onDismiss={dismissCheckIn}
-            initial={{ rvType: filter.rvType || null, priceMaxUsd: filter.priceMaxUsd, radiusMiles: deck.radiusMiles, sleepsMin }} />
-        )}
-
-        {phase === "deck" && deck?.current && !checkIn && (
+        {continuing && <p role="status">Loading more RVs with your filters…</p>}
+        {phase === "done" && error && <p role="alert">{error}</p>}
+        {phase === "deck" && deck?.current && (
           <div
             className="relative"
             onPointerDown={() => {

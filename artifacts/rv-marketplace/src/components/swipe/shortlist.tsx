@@ -22,7 +22,7 @@ export function Shortlist({
   return (
     <section aria-label="Your shortlist" data-testid="shortlist">
       <h2 className="text-2xl font-extrabold flex items-center gap-2" style={{ color: NAVY }}><Heart fill={TEAL} color={TEAL} /> Your shortlist</h2>
-      <p className="mt-1 text-sm text-slate-600">You liked {liked.length} of {shown} RVs. Tap one to see who sells it and set up a visit.</p>
+      <p className="mt-1 text-sm text-slate-600">You viewed {shown} RVs this round. You have {liked.length} saved. Tap one to see who sells it and set up a visit.</p>
       {liked.length === 0 && <p className="mt-6 text-base" style={{ color: NAVY }}>No likes this round. Keep swiping or try a different type, budget, or ZIP.</p>}
       <ul className="mt-4 flex flex-col gap-3">
         {liked.map((c) => (
@@ -47,7 +47,7 @@ export function Shortlist({
           className="mt-6 w-full flex items-center justify-center gap-2 rounded-full py-3.5 font-extrabold disabled:opacity-50"
           style={{ background: TEAL, color: NAVY }}
         >
-          {continuing ? "Loading 20 more RVs…" : <>Continue swiping (20 more) <ArrowRight size={16} /></>}
+          {continuing ? "Loading more RVs…" : <>Continue swiping <ArrowRight size={16} /></>}
         </button>
       )}
       <button type="button" onClick={onRestart} className={`${onContinue && hasMore ? "mt-3" : "mt-6"} w-full flex items-center justify-center gap-2 rounded-full py-3 font-bold`} style={{ border: `1.5px solid ${NAVY}`, color: NAVY }}>

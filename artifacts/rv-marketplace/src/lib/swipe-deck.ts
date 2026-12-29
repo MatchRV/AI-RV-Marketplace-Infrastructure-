@@ -107,14 +107,19 @@ export function formatLuxuryPriceMeta(card: Pick<SwipeCard, "priceUsd" | "priceO
   };
 }
 
+export function displayTitle(title: string) {
+  return title.replace(/\b([a-z]{4,})(?:\s+\1)+\b/gi, "$1");
+}
+
 export function cardTitle(c: Pick<SwipeCard, "year" | "make" | "model">): string {
-  return `${c.year} ${c.make} ${c.model}`.replace(/\s+/g, " ").trim();
+  return displayTitle(`${c.year} ${c.make} ${c.model}`.replace(/\s+/g, " ").trim());
 }
 
 /** The small facts row. Only values we have; an unknown is left out, never guessed. */
 export function cardFacts(c: SwipeCard, opts: { luxuryMode?: boolean } = {}): string[] {
   const out: string[] = [c.chassisPlatform ? c.chassisPlatform : (RV_TYPE_LABELS[c.rvType] ?? c.rvType.replace(/_/g, " "))];
   if (c.condition) out.push(c.condition === "new" ? "New" : opts.luxuryMode ? "Pre-owned" : "Used");
+  if (c.slideouts === 0) out.push("No slide-outs");
   if (typeof c.slideouts === "number" && c.slideouts > 0) {
     out.push(c.slideouts === 4 ? "Quad slide" : c.slideouts === 3 ? "Triple slide" : c.slideouts === 2 ? "Double slide" : `${c.slideouts} slide`);
   }
@@ -202,7 +207,7 @@ export function cardScore(c: SwipeCard, prefs: Prefs, radiusMiles: number): numb
 
 /**
  * Pick the next card. Ranked by fit + distance (ties keep the server's fit order). In the first
- * DIVERSITY_WINDOW cards no dealer appears more than MAX_PER_DEALER_IN_WINDOW times; after that we
+ * DIVERSITY_WINDOW cards prefer dealers below the cap while available. Otherwise we
  * still avoid showing the same dealer twice in a row when another option exists.
  */
 export function pickNext(remaining: SwipeCard[], shown: SwipeCard[], prefs: Prefs, radiusMiles: number): SwipeCard | null {
@@ -217,8 +222,7 @@ export function pickNext(remaining: SwipeCard[], shown: SwipeCard[], prefs: Pref
   if (shown.length < DIVERSITY_WINDOW) {
     const allowed = order.filter((c) => (counts.get(c.dealerKey) ?? 0) < MAX_PER_DEALER_IN_WINDOW);
     if (allowed.length) return allowed.find((c) => c.dealerKey !== last?.dealerKey) ?? allowed[0];
-    // Every remaining card's dealer is already at the cap: end the deck early rather than break the rule.
-    return null;
+    // Keep swiping when only dealers already at the cap remain.
   }
   return order.find((c) => c.dealerKey !== last?.dealerKey) ?? order[0];
 }
@@ -260,7 +264,7 @@ export function swipe(s: DeckState, liked: boolean): DeckState {
   const prefs = updatePrefs(s.prefs, card, liked);
   const likedList = liked ? [...s.liked, card] : s.liked;
   if (s.shown.length >= deckTargetLimit(s)) return { ...s, prefs, liked: likedList, current: null, passStreak: liked ? 0 : s.passStreak + 1 };
-  const shownIds = new Set(s.shown.map((c) => c.id));
+  const shownIds = new Set([...s.shown, ...s.liked].map((c) => c.id));
   const remaining = s.pool.filter((c) => !shownIds.has(c.id));
   const next = pickNext(remaining, s.shown, prefs, s.radiusMiles);
   return { ...s, prefs, liked: likedList, current: next, shown: next ? [...s.shown, next] : s.shown, passStreak: liked ? 0 : s.passStreak + 1 };
@@ -268,7 +272,7 @@ export function swipe(s: DeckState, liked: boolean): DeckState {
 
 /** Continue swiping past the 20-card round limit, merging any newly fetched unseen cards without duplicates. */
 export function continueDeck(s: DeckState, fresh: SwipeCard[] = [], step = DECK_LIMIT): DeckState {
-  const shownIds = new Set(s.shown.map((c) => c.id));
+  const shownIds = new Set([...s.shown, ...s.liked].map((c) => c.id));
   const seen = new Set(s.pool.map((c) => c.id));
   const added = fresh.filter((c) => c.photo && !shownIds.has(c.id) && !seen.has(c.id) && seen.add(c.id));
   const pool = added.length > 0 ? [...s.pool, ...added] : s.pool;
@@ -291,7 +295,7 @@ export function skipBroken(s: DeckState): DeckState {
   const broken = s.current.id;
   const pool = s.pool.filter((c) => c.id !== broken);
   const shown = s.shown.filter((c) => c.id !== broken);
-  const shownIds = new Set(shown.map((c) => c.id));
+  const shownIds = new Set([...shown, ...s.liked].map((c) => c.id));
   const next = pickNext(pool.filter((c) => !shownIds.has(c.id)), shown, s.prefs, s.radiusMiles);
   return { ...s, pool, current: next, shown: next ? [...shown, next] : shown };
 }
@@ -365,7 +369,7 @@ export function matchesEdits(c: SwipeCard, e: CheckInEdits): boolean {
  * the shopper's existing preferences. The 20-card limit still counts from the start of the deck.
  */
 export function applyCheckIn(s: DeckState, edits: CheckInEdits, fresh: SwipeCard[]): DeckState {
-  const shownIds = new Set(s.shown.map((c) => c.id));
+  const shownIds = new Set([...s.shown, ...s.liked].map((c) => c.id));
   const current = s.current;
   const prior = current ? s.shown.filter((c) => c.id !== current.id) : s.shown;
   const priorIds = new Set(prior.map((c) => c.id));

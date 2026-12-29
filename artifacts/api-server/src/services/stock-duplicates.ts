@@ -1,3 +1,4 @@
+import { stockPage } from "./listing-recovery";
 import type { CanonicalUnit } from "@workspace/agent-core";
 
 /**
@@ -65,7 +66,8 @@ export function collapseStockDuplicates(units: CanonicalUnit[]): DuplicateCollap
   const byDealerUnit = new Map<string, CanonicalUnit[]>();
   for (const u of units) {
     if (drop.has(u.id)) continue;
-    const key = dealerUnitKey(u);
+    const page = stockPage(u);
+    const key = dealerUnitKey(u) ?? (page && [page, u.year, u.make.toLowerCase(), u.rvType].join("|"));
     if (!key) continue;
     const g = byDealerUnit.get(key);
     if (g) g.push(u); else byDealerUnit.set(key, [u]);

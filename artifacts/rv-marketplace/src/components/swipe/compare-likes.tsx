@@ -29,7 +29,7 @@ export function CompareLikes({ likes, activeIds, onOpen }: { likes: SwipeCard[];
             {likes.map((c) => (
               <th key={c.id} className="p-3 text-left align-bottom min-w-40" style={{ color: NAVY }}>
                 <button type="button" onClick={() => onOpen(c)} className="font-extrabold text-left underline">{cardTitle(c)}</button>
-                {likedOutsideDeck(activeIds, c.id) && <p className="mt-1 font-normal text-slate-500">Outside current filters</p>}
+                {likedOutsideDeck(activeIds, c.id) && <p className="mt-1 font-normal text-slate-500">Saved from another set of results</p>}
                 <p className="mt-1 font-normal text-slate-500">Dealer name is on the detail view, not guessed here.</p>
               </th>
             ))}

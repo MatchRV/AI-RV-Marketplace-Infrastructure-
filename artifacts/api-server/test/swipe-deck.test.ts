@@ -73,6 +73,16 @@ describe("swipe cards", () => {
     const none = await buildDeckPool({ zip: "98444" }, { photoCheck: async () => false });
     expect(none.cards).toEqual([]);
   });
+  it("offers distinct units after a small number of dealers reach the diversity target", async () => {
+    const base = sample();
+    const corpus = Array.from({ length: 11 }, (_, i) => ({
+      ...base, id: "vin:sample" + i, vin: "sample" + i, stockNumber: "STK" + i,
+      provenance: { ...base.provenance, listingUrl: "https://example.com/rv/" + i },
+    }));
+    const result = await buildDeckPool({ rvTypes: [base.rvType] }, { corpus, photoCheck: ok, perDealerCap: 2 });
+    expect(new Set(result.cards.map(c => c.id)).size).toBe(11);
+    expect(deckConstraints({ fuelType: "diesel", makes: ["Thor"] })).toMatchObject({ fuelType: "diesel", makes: ["Thor"] });
+  });
   it("applies the type and budget pre-filter", async () => {
     const pool = await buildDeckPool({ zip: "98444", rvTypes: ["fifth_wheel"], priceMaxUsd: 60000 }, { photoCheck: ok });
     expect(pool.cards.length).toBeGreaterThan(0);

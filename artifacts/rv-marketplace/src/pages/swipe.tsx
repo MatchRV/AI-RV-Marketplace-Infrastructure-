@@ -151,23 +151,23 @@ export function Swipe() {
     <div className="min-h-screen" style={{ background: "#F5F8FB", fontFamily: "'DM Sans', sans-serif" }}>
       <SEO title="Swipe RVs near you" description="Swipe through RVs for sale near you and build a shortlist." canonical="/swipe" noIndex />
       <header className="sticky top-0 z-40 bg-white" style={{ borderBottom: "1px solid #DDE4EE" }}>
-        <div className="max-w-md mx-auto flex items-center justify-between px-4 h-16">
+        <div className="max-w-md mx-auto flex items-center justify-between px-4 h-14 sm:h-16">
           <Link href="/" aria-label="MatchRV home" className="inline-flex shrink-0 items-center">
             <SwipeWordmark />
           </Link>
           {deck && phase === "deck" && <span data-testid="deck-progress" className="text-right text-sm font-bold" style={{ color: NAVY }}>{deck.shown.length} / {hasMoreCards ? matchCount.toLocaleString() : deck.pool.length} RVs</span>}
         </div>
-        <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 py-2">
+        <div className="max-w-md mx-auto grid grid-cols-2 gap-2 px-4 pt-1 sm:py-2">
           <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ background: NAVY, color: TEAL }} onClick={() => setPhase(phase === "compare" && deck?.current ? "deck" : "compare")}>{phase === "compare" && deck?.current ? "Resume swiping" : "Compare your likes"}</button>
           <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
         </div>
-        <div className="max-w-md mx-auto px-4 pb-2 flex items-center justify-between gap-2">
+        <div className="max-w-md mx-auto px-4 sm:pb-2 flex items-center justify-between gap-2">
           {phase === "deck" && deck && <span className="text-sm font-semibold">{filter.rvType ? RV_TYPE_LABELS[filter.rvType] : "All RVs"} · {radiusLabel(deck.radiusMiles)}</span>}
           <button type="button" className="min-h-11 text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>
       </header>
 
-      <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-4 pb-10`}>
+      <main className={`${phase === "compare" ? "max-w-4xl" : "max-w-md"} mx-auto px-4 pt-2 sm:pt-4 pb-10`}>
         {hintOpen && phase !== "deck" && (
           <OnboardingHint open onClose={() => { markHintSeen(); setHintOpen(false); }} />
         )}
@@ -197,7 +197,9 @@ export function Swipe() {
               setHintOpen(false);
             }}
           >
-            <OnboardingHint open={hintOpen} onClose={() => { markHintSeen(); setHintOpen(false); }} />
+            {hintOpen && <div className="absolute inset-x-2 top-2 z-10">
+              <OnboardingHint open onClose={() => { markHintSeen(); setHintOpen(false); }} />
+            </div>}
             <SwipeCardView key={deck.current.id} card={deck.current} onSwipe={onSwipe} onDetails={() => setDetail(deck.current)} onPhotoError={() => setDeck(skipBroken(deck))} />
           </div>
         )}

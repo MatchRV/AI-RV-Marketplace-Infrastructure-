@@ -7,6 +7,11 @@ import { getListingRows } from "../services/outfitter-inventory";
 
 const router: IRouter = Router();
 
+const ANSWER_PROMPT = `You are MatchRV’s RV expert. Answer the latest question directly in concise plain text.
+Use earlier turns only for context. Give practical distinctions and acknowledge unknowns. For towing, avoid a fit claim without verified ratings, payload and loaded weights.
+Never invent inventory, pricing, availability or links. If the request is ambiguous, ask one short clarification.
+Do not start the matching interview, offer a quiz or a report, request sign-in, give navigation instructions or emit URLs or control tags.`;
+
 const OUTFITTER_SYSTEM_PROMPT = `You are the RV Outfitter — a warm, knowledgeable RV guide on MatchRV.com.
 OPENING: Ask what kind of RV, then a rough price range, one at a time. Skip a question they already answered or declined. Then ask: "Would you like your RV Outfitter to keep helping you find the right fit, or try swiping through RVs yourself and compare your favorites?" Do not assume they have owned an RV. If they want to swipe, send https://matchrv.com/swipe with the facts already known. The page already exists. Do not build a deck. Over or at least is a price floor, not a maximum. Diesel and brand are not filters. If they choose you, do not repeat the choice. A restart keeps known facts.
 You have TWO modes:
@@ -981,6 +986,7 @@ router.post("/outfitter/chat", async (req, res) => {
     }
 
     const { messages = [], sessionId, buyerProfile } = req.body;
+    const answerOnly = req.body.answerOnly === true;
 
     const sessionIdOut = sessionId || `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
@@ -996,7 +1002,7 @@ router.post("/outfitter/chat", async (req, res) => {
       anthropic.messages.create({
         model: "claude-sonnet-4-6",
         max_tokens: 1100,
-        system: OUTFITTER_SYSTEM_PROMPT + "\nThe following shared rules take precedence over conflicting legacy guidance:\n" + OUTFITTER_PLAYBOOK,
+        system: answerOnly ? ANSWER_PROMPT : OUTFITTER_SYSTEM_PROMPT + "\nThe following shared rules take precedence over conflicting legacy guidance:\n" + OUTFITTER_PLAYBOOK,
         messages: chatMessages,
       }),
       chatTimeout,
@@ -1055,6 +1061,13 @@ router.post("/outfitter/chat", async (req, res) => {
       .replace(/<filters>[\s\S]*?<\/filters>/g, "")
       .replace(/<json>[\s\S]*?<\/json>/g, "")
       .trim();
+
+    // Website Q&A never enters the profile matcher, even if the model outputs a stage tag.
+    if (answerOnly) {
+      res.json({ message: cleanMessage || "Could you rephrase that question?", sessionId: sessionIdOut,
+        stage: "knowledge", recommendations: [], noMatch: false, expansionSuggestions: [] });
+      return;
+    }
 
     // ── Server-side safety net: force stage=matching if the AI forgot to ──
     // Fires when: profile has essentials AND last user message is affirmative

@@ -120,7 +120,12 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
     expect(shopHtml).toContain('data-testid="shop-explorer"');
     expect(shopHtml).toContain('data-testid="view-grid"');
     expect(shopHtml).toContain('data-testid="view-swipe"');
-    expect(shopHtml).toContain("Swipe to find");
+    expect(shopHtml).toContain('data-testid="shop-grid-view"');
+    expect(shopHtml).toContain('aria-label="Filter RVs"');
+    expect(shopHtml).toContain('data-testid="filter-q"');
+    expect(shopHtml).toContain('data-testid="filter-type"');
+    expect(shopHtml).toContain('data-testid="filter-price-max"');
+    expect(shopHtml).toContain('data-testid="filter-apply"');
     expect(shopHtml).toContain('href="/swipe"');
     expect(shopHtml).not.toMatch(/tinder|dating/i);
 

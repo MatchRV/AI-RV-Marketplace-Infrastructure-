@@ -101,8 +101,9 @@ function MatchReadyCard({
 }
 
 function EmailCaptureCard({
-  onCaptured, onSkip, fallbackQuiz,
+  onCaptured, onSkip, fallbackQuiz, currentReport,
 }: {
+  currentReport: string | null;
   onCaptured: (email: string) => void; onSkip: () => void; fallbackQuiz: Record<string, unknown>;
 }) {
   const [email, setEmail] = useState("");
@@ -124,7 +125,7 @@ function EmailCaptureCard({
       let reportId: string | null = null;
       let quiz: Record<string, unknown> = fallbackQuiz;
       try {
-        const stored = sessionStorage.getItem("matchrv_report");
+        const stored = currentReport;
         if (stored) {
           const r = JSON.parse(stored) as { reportId?: string; quiz?: Record<string, unknown> };
           reportId = r.reportId ?? null;
@@ -349,6 +350,7 @@ export function Match() {
     try { return !!localStorage.getItem("matchrv_email"); } catch { return false; }
   });
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [currentReport, setCurrentReport] = useState<string | null>(null);
   const [reportFailed, setReportFailed] = useState(false);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -422,6 +424,7 @@ export function Match() {
   };
 
   const generateReport = async () => {
+    setCurrentReport(null);
     setIsGeneratingReport(true);
     setReportFailed(false);
     const controller = new AbortController();
@@ -441,7 +444,8 @@ export function Match() {
 
       if (res.ok) {
         const report = await res.json();
-        sessionStorage.setItem("matchrv_report", JSON.stringify(report));
+        const serialized = JSON.stringify(report);
+        setCurrentReport(serialized);
         captureAiGeneration({
           traceId,
           sessionId: null,
@@ -457,6 +461,7 @@ export function Match() {
         posthogLogger.info("match_report_generation_completed", {
           recommendation_count: report.picks?.length ?? 0,
         });
+        return serialized;
       } else {
         setReportFailed(true);
       }
@@ -467,24 +472,21 @@ export function Match() {
     } finally {
       setIsGeneratingReport(false);
     }
+    return null;
   };
 
-  const handleViewReport = () => {
-    const stored = sessionStorage.getItem("matchrv_report");
-    if (stored) {
-      posthog.capture("match_report_viewed");
-      navigate("/match-report");
-    } else if (!isGeneratingReport) {
-      reportGenerated.current = false;
-      setReportFailed(false);
-      generateReport().then(() => {
-        const s = sessionStorage.getItem("matchrv_report");
-        if (s) {
-          posthog.capture("match_report_viewed");
-          navigate("/match-report");
-        }
-      });
+  const handleViewReport = async () => {
+    if (isGeneratingReport) return;
+    const report = currentReport ?? await generateReport();
+    if (!report) return;
+    try {
+      sessionStorage.setItem("matchrv_report", report);
+    } catch {
+      setReportFailed(true);
+      return;
     }
+    posthog.capture("match_report_viewed");
+    navigate("/match-report");
   };
 
   const { status: micStatus, toggle: toggleMic } = useSpeechToText({
@@ -505,7 +507,7 @@ export function Match() {
     await sendMessage(text);
   };
 
-  const reportReady = !isGeneratingReport && typeof sessionStorage !== "undefined" && !!sessionStorage.getItem("matchrv_report");
+  const reportReady = !isGeneratingReport && !!currentReport;
 
   return (
     <Layout>
@@ -623,6 +625,7 @@ export function Match() {
 
           {matchesReady && !emailDone && (
             <EmailCaptureCard
+              currentReport={currentReport}
               fallbackQuiz={buildQuizPayload()}
               onCaptured={() => setEmailDone(true)}
               onSkip={() => {

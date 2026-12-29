@@ -1,13 +1,12 @@
 import { Link, useLocation } from "wouter";
-import { Menu, X, Search, Heart, User, LogOut, Bookmark, Bell, MessageSquare, Settings, Map, Compass, Sparkles, Home, Send, Loader2, Mic, MicOff, HelpCircle, AlertTriangle, Zap } from "lucide-react";
+import { Menu, X, Search, Heart, User, LogOut, Bookmark, Bell, MessageSquare, Settings, Map, Compass, Sparkles, Home, Send, Loader2, Mic, MicOff, HelpCircle, Zap } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "./ui-elements";
-import { cn, formatCurrency, formatRvType } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAppAuth } from "@/contexts/auth-context";
 import { SearchOverlay } from "./search-overlay";
 import { useChatSession } from "@/hooks/use-chat-session";
 import { useSpeechToText } from "@/hooks/use-speech-to-text";
-import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
 
 /**
  * The database-free demo deployment injects <meta name="matchrv-mode"
@@ -76,7 +75,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {navLinks.map((link) => {
                 const cls = cn(
                   "text-sm font-bold transition-colors hover:text-[#2DE2D2] relative py-2",
-                  location === link.href ? "text-[#2DE2D2] font-black" : "text-[#A3B5C1]"
+                  (location === link.href || (location === "/" && link.href === "/shop")) ? "text-[#2DE2D2] font-black" : "text-[#A3B5C1]"
                 );
                 if (link.hardLink) {
                   return (
@@ -232,7 +231,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {navLinks.map((link) => {
                 const cls = cn(
                   "flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-semibold transition-colors",
-                  location === link.href ? "bg-white/10 text-[#2DE2D2]" : "text-white/70 hover:bg-white/5 hover:text-white"
+                  (location === link.href || (location === "/" && link.href === "/shop")) ? "bg-white/10 text-[#2DE2D2]" : "text-white/70 hover:bg-white/5 hover:text-white"
                 );
                 if (link.hardLink) {
                   return (
@@ -247,7 +246,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     {link.badge && (
                       <span className={cn(
                         "text-xs px-2 py-0.5 rounded-full font-bold",
-                        location === link.href ? "bg-white/20 text-white" : "bg-accent text-accent-foreground"
+                        (location === link.href || (location === "/" && link.href === "/shop")) ? "bg-white/20 text-white" : "bg-accent text-accent-foreground"
                       )}>
                         {link.badge}
                       </span>
@@ -296,15 +295,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <SearchOverlay isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
 
-      <OutfitterFAB />
+      {location !== "/" && location !== "/shop" && location !== "/discover" && <OutfitterFAB />}
 
       {/* Mobile bottom navigation bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#040B12]/95 backdrop-blur-md border-t border-white/10 safe-area-pb">
         <div className="flex items-stretch">
           {bottomNavLinks.map(({ href, label, icon: Icon }) => {
-            const active = location === href || (href === "/shop" && location.startsWith("/listing"));
+            const active = location === href || (href === "/shop" && (location === "/" || location.startsWith("/listing")));
             return (
-              <Link key={href} href={href} className="flex-1">
+              <Link key={href} href={href} className="min-w-0 flex-1">
                 <div className={cn(
                   "flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 transition-colors",
                   active ? "text-[#2DE2D2]" : "text-white/45"
@@ -427,7 +426,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 // ── Floating RV Outfitter button + chat drawer ────────────────────────────────
 const FAB_QUESTIONS = [
-  { label: "Help me find my perfect RV", icon: Heart },
+  { label: "Show me RVs", icon: Heart },
   { label: "What's the difference between RV types?", icon: HelpCircle },
   { label: "What should I look for in a used RV?", icon: Search },
   { label: "Can I full-time in an RV?", icon: Zap },
@@ -439,8 +438,7 @@ function OutfitterFAB() {
   const [input, setInput] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(true);
 
-  const { messages, sendMessage, isTyping, recommendations, noMatch, expansionSuggestions, messagesEndRef } = useChatSession();
-  const { isAuthenticated, login } = useAppAuth();
+  const { messages, sendMessage, isTyping, messagesEndRef } = useChatSession("shop");
   const { status: micStatus, toggle: toggleMic } = useSpeechToText({
     onResult: (transcript) => setInput((prev) => prev ? `${prev} ${transcript}` : transcript),
   });
@@ -569,75 +567,6 @@ function OutfitterFAB() {
                 </div>
               )}
 
-              {/* No-match nudge */}
-              {noMatch && !isTyping && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-800 text-xs mb-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" /> No exact matches right now
-                  </div>
-                  {expansionSuggestions.length > 0 && (
-                    <div className="flex flex-col gap-1.5">
-                      {expansionSuggestions.map((s: ExpansionSuggestion, i: number) => (
-                        <button key={i} onClick={() => sendMessage(s.message ?? s.label)}
-                          className="text-left px-3 py-2 bg-white border border-amber-200 rounded-xl text-xs font-semibold text-amber-800 hover:bg-amber-100 transition">
-                          {s.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Recommendations */}
-              {recommendations.length > 0 && (
-                <div className="mt-2 space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#0B1117]" />
-                    <span className="text-xs font-black text-[#161d1d]">Your Matches</span>
-                  </div>
-                  {!isAuthenticated ? (
-                    <div className="bg-white border border-[#0B1117]/20 rounded-2xl p-4 text-center">
-                      <p className="font-black text-sm text-[#161d1d] mb-1">Matches ready!</p>
-                      <p className="text-xs text-[#6b7a7a] mb-3">Sign in to see your {recommendations.length} personalized RV picks.</p>
-                      <button onClick={login} className="w-full py-2.5 rounded-xl bg-[#0B1117] text-white font-black text-xs hover:bg-[#002829] transition">
-                        Sign In to View
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {(recommendations as unknown as Record<string, unknown>[]).slice(0, 3).map((rec) => (
-                        <Link key={String(rec.id)} href={`/listing/${rec.id}`} onClick={() => setIsOpen(false)}>
-                          <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden hover:border-[#0B1117] transition cursor-pointer">
-                            <div className="flex">
-                              <div className="w-20 h-20 flex-shrink-0 bg-[#eef5f4]">
-                                {Array.isArray(rec.images) && rec.images[0] ? (
-                                  <img src={String(rec.images[0])} alt="" className="w-full h-full object-cover" />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[#6b7a7a] text-[10px]">No photo</div>
-                                )}
-                              </div>
-                              <div className="flex-1 p-2.5 min-w-0">
-                                <p className="text-[10px] text-[#6b7a7a] truncate">{formatRvType(String(rec.type))}</p>
-                                <p className="text-xs font-bold text-[#161d1d] truncate">{String(rec.year)} {String(rec.make)} {String(rec.model)}</p>
-                                <p className="text-sm font-black text-[#0B1117] mt-1">{formatCurrency(Number(rec.price))}</p>
-                                {Boolean(rec.whyMatch) && (
-                                  <p className="text-[10px] text-[#6b7a7a] mt-0.5 line-clamp-1">{String(rec.whyMatch)}</p>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </Link>
-                      ))}
-                      <Link href="/match" onClick={() => setIsOpen(false)}>
-                        <button className="w-full mt-1 py-2.5 rounded-xl bg-[#0B1117] text-white font-black text-xs hover:bg-[#002829] transition flex items-center justify-center gap-1.5">
-                          <Heart className="w-3.5 h-3.5" /> Get Full Match Report
-                        </button>
-                      </Link>
-                    </>
-                  )}
-                </div>
-              )}
-
               <div ref={messagesEndRef} />
             </div>
 
@@ -650,7 +579,7 @@ function OutfitterFAB() {
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={micStatus === "listening" ? "Listening…" : "Ask anything about RVs…"}
                   className={cn(
-                    "flex-1 px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none bg-[#f4fbfa] transition",
+                    "min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border text-base text-[#07131D] focus:outline-none bg-[#f4fbfa] transition",
                     micStatus === "listening" ? "border-red-400 bg-red-50" : "border-[#E2E8F0] focus:border-[#0B1117]"
                   )}
                   disabled={isTyping}

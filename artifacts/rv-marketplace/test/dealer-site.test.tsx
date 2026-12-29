@@ -79,10 +79,11 @@ describe("dealer website conversion and public routes", () => {
       expect(html).not.toContain(".pdf");
     }
   });
-  it("describes the swipe preview without dating-app wording", () => {
+  it("offers the swipe tab and direct swipe link without dating-app wording", () => {
     const html = render(<Shop/>, "/shop");
     expect(html).toContain('href="/swipe"');
-    expect(html).toContain("Swipe to find");
+    expect(html).toContain('data-testid="view-swipe"');
+    expect(html).toContain('data-testid="shop-grid-view"');
     expect(html).not.toMatch(/tinder|dating/i);
   });
   it("leaves RV counts blank until the live listings total arrives", () => {
@@ -97,8 +98,13 @@ describe("dealer website conversion and public routes", () => {
           </AuthProvider>
         </QueryClientProvider>,
       );
-      expect(html).toContain(placeholder);
-      expect(html).toContain(status);
+      if (path === "/shop") {
+        expect(html).toMatch(/data-testid="catalog-count"[^>]*>Loading RVs…<\/span>/);
+        expect(html).not.toContain('data-rv-count="total"');
+      } else {
+        expect(html).toContain(placeholder);
+        expect(html).toContain(status);
+      }
       expect(html).not.toMatch(/131[,_]?718/);
       expect(html).not.toMatch(/79[,_]?198/);
       expect(html).not.toContain("150,000");
@@ -106,8 +112,10 @@ describe("dealer website conversion and public routes", () => {
       expect(html).not.toContain("129,000");
     }
     const shop = render(<Shop/>, "/shop");
-    expect(shop).toContain(`<strong data-rv-count="travel_trailer">${RV_COUNT_PLACEHOLDER}</strong>`);
-    expect(shop).toContain(`<strong data-rv-count="popup_camper">${RV_COUNT_PLACEHOLDER}</strong>`);
+    expect(shop).toContain('value="travel_trailer"');
+    expect(shop).toContain('value="popup_camper"');
+    expect(shop).not.toContain('data-rv-count="travel_trailer"');
+    expect(shop).not.toContain('data-rv-count="popup_camper"');
   });
   it("keeps the comparison source-backed and distinct from an actual AI recommendation", () => {
     const html = render(<VisibilitySolution/>, "/visibility-solution");

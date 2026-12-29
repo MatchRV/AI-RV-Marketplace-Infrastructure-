@@ -1,19 +1,22 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { interpretShopInput, inventoryUrl } from "../src/lib/shop-intent";
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8");
 
-describe("website Outfitter offers the existing swipe page", () => {
-  it("the first chat message and the page chrome name https://matchrv.com/swipe and do not offer to build a deck", () => {
+describe("website Outfitter", () => {
+  it("keeps internal swipe instructions, reports and guest gates out of the shopping flow", () => {
     const opener = read("../src/hooks/use-chat-session.ts");
     const page = read("../src/pages/outfitter.tsx");
-    for (const src of [opener, page]) {
-      expect(src).toContain("https://matchrv.com/swipe");
-      expect(src).toMatch(/already exists/);
+    const drawer = read("../src/components/layout.tsx").split("function OutfitterFAB()")[1];
+    for (const src of [opener, page, drawer]) {
+      expect(src).not.toMatch(/https:\/\/matchrv\.com\/swipe|already exists|build a deck/i);
+      expect(src).not.toMatch(/sign in to view|matchrv_report|href="\/match"/i);
     }
-    expect(opener).toMatch(/won't build one here|do not offer to build|never offer to build/i);
-    expect(opener).toMatch(/what kind of RV/i);
-    expect(opener).toMatch(/rough price range/i);
+    for (const surface of [page, drawer]) expect(surface).toContain('useChatSession("shop")');
+    expect(interpretShopInput("What is a fifth wheel?", undefined, true)).toBeNull();
+    const filters = interpretShopInput("Show me a Holiday Rambler Class A under $250k", undefined, true);
+    expect(inventoryUrl(filters!)).toBe("/shop?type=class_a&price_max=250000&q=Holiday+Rambler");
   });
 });

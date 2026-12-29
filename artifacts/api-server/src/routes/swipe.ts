@@ -121,6 +121,7 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
   const rvTypes = rawType
     ? rawType.split(",").map((t) => t.trim()).filter((t): t is RvType => (RV_TYPES as string[]).includes(t))
     : undefined;
+  const fuel = str("fuel");
   const rawCond = str("condition").toLowerCase();
   const condition = rawCond === "new" || rawCond === "used" ? rawCond : undefined;
 
@@ -168,6 +169,7 @@ router.get("/swipe/catalog", (req: Request, res: Response) => {
 
   try {
     const result = queryEligibleCatalog({
+      fuelType: fuel === "gas" || fuel === "diesel" ? fuel : undefined,
       rvTypes: rvTypes?.length ? rvTypes : undefined,
       condition,
       priceMinUsd,

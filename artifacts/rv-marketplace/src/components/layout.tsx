@@ -11,7 +11,7 @@ import { useChatSession } from "@/hooks/use-chat-session";
 import { useSpeechToText } from "@/hooks/use-speech-to-text";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
 import { leadListingPhoto } from "@workspace/agent-core";
-import { classifyHost, CONSUMER_ORIGIN } from "@/lib/site-host";
+import { classifyHost, currentSite, CONSUMER_ORIGIN } from "@/lib/site-host";
 
 /**
  * The database-free demo deployment injects <meta name="matchrv-mode"
@@ -80,8 +80,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setIsMobileMenuOpen(false);
   }, [location]);
 
-  const consumer = !DEMO_MODE && typeof window !== "undefined" &&
-    ["consumer", "local"].includes(classifyHost(window.location.hostname));
+  const consumer = !DEMO_MODE && (typeof window === "undefined" ? currentSite() === "consumer" :
+    ["consumer", "local"].includes(classifyHost(window.location.hostname)));
   if (consumer) return <div className="min-h-screen flex flex-col bg-[#040B12]">
     <DiscoveryHeader />
     <main className="flex-1 flex flex-col">{children}</main>

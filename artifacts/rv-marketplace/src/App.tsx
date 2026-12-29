@@ -264,7 +264,7 @@ function AppRouter() {
       <Route path="/" component={HomeSwitch} />
       <Route path="/visibility-report" component={VisibilityReport} />
       <Route path="/book" component={BookReportCall} />
-      <Route path="/shop" component={Shop} />
+      <Route path="/shop">{() => <Shop />}</Route>
       <Route path="/swipe" component={Swipe} />
       <Route path="/tiffin" component={Tiffin} />
       <Route path="/luxury" component={Luxury} />

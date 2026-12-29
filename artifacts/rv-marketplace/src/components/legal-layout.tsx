@@ -13,7 +13,7 @@ export function LegalLayout({ title, canonical, children }: { title: string; can
       <div className="container container--narrow">
         <p className="eyebrow">MatchRV</p>
         <h1 id="page-title" className="display display--sm">{title}</h1>
-        <p className="muted">Last updated: October 18, 2026</p>
+        <p className="muted">Last updated: December 29, 2026</p>
         <p>Support and compliance: <a className="text-link" href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
       </div>
     </section>

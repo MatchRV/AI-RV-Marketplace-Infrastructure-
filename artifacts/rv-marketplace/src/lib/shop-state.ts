@@ -180,7 +180,7 @@ export function parseShopSearch(
   if (VALID_SORTS.has(sort)) out.sort = sort as ShopSort;
 
   const q = (params.get("q") ?? params.get("search") ?? "").trim().slice(0, 120);
-  if (q) out.q = q;
+  if (q && !(out.rvType === "motorhome" && /^im$/i.test(q))) out.q = q;
 
   const make = (params.get("make") ?? "").trim().slice(0, 160);
   if (make) out.make = make;
@@ -254,6 +254,7 @@ export function catalogQueryString(
 ): string {
   const p = new URLSearchParams();
   if (opts.luxuryMode) p.set("luxury", "1");
+  if (state.rvType === "motorhome") p.set("motorhomes", "1");
   if (state.rvType) p.set("type", state.rvType === "motorhome" ? "class_a,class_b,class_c" : state.rvType);
   if (state.fuel) p.set("fuel", state.fuel);
   if (state.condition) p.set("condition", state.condition);

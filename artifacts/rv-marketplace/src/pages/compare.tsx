@@ -1,3 +1,4 @@
+import { publicListingId } from "@workspace/agent-core";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Layout } from "@/components/layout";
@@ -66,6 +67,15 @@ export function ComparePage() {
         <h1 className="font-app-display font-extrabold text-3xl mb-2">Compare RVs</h1>
         <p className="text-[#A3B5C1] mb-6">Side-by-side specs from the live listings. Guests can compare without signing in.</p>
         {items.length > 0 && <button className="mb-4 rounded-xl bg-[#2DE2D2] p-3 text-black font-bold print:hidden" onClick={()=>window.print()}>Print or save comparison as PDF</button>}
+        {items.length > 0 && <div className="mb-6">
+          <a className="inline-flex min-h-11 items-center px-4 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold"
+            href={"mailto:?subject=My%20MatchRV%20comparison&body=" + encodeURIComponent(items.map(item => [
+              [item.year, item.make, item.model].join(" "),
+              formatPrice(item.priceUsd) + " · " + item.city + ", " + item.state,
+              "https://matchrv.com/listing/" + encodeURI(publicListingId(item.id)),
+            ].join("\n")).join("\n\n"))}>Email my comparison</a>
+          <p className="text-sm mt-2 text-[#A3B5C1]">Opens a draft in your email app. You choose who receives it.</p>
+        </div>}
         {items.length === 0 ? (
           <p className="rounded-2xl border border-white/10 bg-[#07131D] p-6" data-testid="compare-empty">
             No RVs in compare yet. Add one from the grid, the swipe deck, or a listing.

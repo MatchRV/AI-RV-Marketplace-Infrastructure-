@@ -1,0 +1,23 @@
+.mrv-discovery { color-scheme:light; color:#102d47; background:#fff }
+.mrv-discovery [data-testid=shop-explorer] { padding-block:20px; background:white; color:inherit }
+.mrv-discovery :is(input,select) { background:#fff; color:#102d47; font-size:16px }
+.mrv-discovery :is(input,select)::placeholder { color:#65788b }
+.mrv-discovery :is(button,form,input,select,li,[role=tablist],[data-testid=grid-pagination]) { border-color:#cedbe5 }
+.mrv-discovery :is([role=tablist],[class~="bg-[#0A1A27]"],[class~="bg-[#061019]"]) { background:#f2f7fa }
+.mrv-discovery :is([class~="bg-[#07131D]"],[class~="bg-[#040B12]"]) { background:#fff }
+.mrv-discovery [class~="text-[#EAF2F5]"]:not(.absolute) { color:#102d47 }
+.mrv-discovery :is([class~="text-[#A3B5C1]"],[class~="text-[#CBD5E1]"]) { color:#506479 }
+.mrv-discovery :is([class~="text-[#8FF5EA]"],[class~="text-[#2DE2D2]"]) { color:#006f69 }
+.mrv-discovery :is([class~="bg-[#2DE2D2]"],[role=tab][aria-selected=true]) { background:#102d47;color:white }
+.mrv-discovery [role=alert] { background:#fff2ef;color:#95261f }
+.mrv-discovery [data-testid=shop-grid-card] { box-shadow:0 3px 14px #122e4509 }
+.mrv-discovery [data-testid=shop-grid-card]:hover { border-color:#00817a }
+.mrv-discovery button:hover { text-decoration:underline;text-underline-offset:3px }
+.mrv-discovery [aria-label="Filter inventory"] { margin-bottom:14px }
+.mrv-discovery [aria-label="Filter inventory"]>div:first-child { grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)) }
+@media(max-width:640px){
+  .mrv-discovery [data-testid=shop-explorer] { padding-top:12px }
+  .mrv-discovery [data-testid=shop-explorer]>div:first-child>div:first-child { flex-direction:row;align-items:center;margin-bottom:10px }
+  .mrv-discovery [role=tab] { padding-inline:10px }
+  .mrv-discovery [data-testid=shop-explorer] h2[id] { font-size:23px }
+}

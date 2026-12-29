@@ -426,6 +426,9 @@ try {
   assert.deepEqual(fatal, [], "Unexpected browser runtime error");
   console.log("PASS compiled desktop/mobile layout, grouped nav, unified filters, pricing transparency, trust strip, 2-step form, guides/campaigns, JSON-LD, /loki, and 4 consent-gated forms");
   await context.close();
+  // The same ShopExplorer powers both branded and general inventory.
+  const { checkDiscovery } = await import("./discovery-browser-check.mjs");
+  await checkDiscovery(browser, "http://localhost:" + server.address().port, VALID_IMG_BYTES);
 } finally {
   await browser.close();
   server.closeAllConnections();

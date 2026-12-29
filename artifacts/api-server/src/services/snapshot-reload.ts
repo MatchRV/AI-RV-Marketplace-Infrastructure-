@@ -1,3 +1,4 @@
+import { reviewDiscoveryPhotos } from "./swipe-deck";
 /**
  * In-process inventory snapshot reload (no restart).
  *
@@ -184,6 +185,9 @@ async function runReload(trigger: ReloadTrigger): Promise<ReloadOutcome> {
     // A reload that finished while this one ran must not be overwritten by an older read.
     if (currentSnapshotVersion() !== before) throw new Error("the served snapshot changed during this reload; not swapping");
     swapInSnapshot(prepared);
+    if (process.env.NODE_ENV === "production" && process.env.PORT === "10000") {
+      setTimeout(() => void reviewDiscoveryPhotos().catch(() => console.warn("[inventory] discovery photo review incomplete")), 30_000).unref();
+    }
     const after = prepared.version;
     console.log(
       `[snapshot-reload] swapped: version ${before?.version ?? "none"} (${currentCount} units) -> ${after.version} (${count} units, built ${after.builtAt}) ` +

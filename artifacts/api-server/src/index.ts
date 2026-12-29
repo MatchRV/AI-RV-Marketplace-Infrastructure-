@@ -1,3 +1,4 @@
+import { reviewDiscoveryPhotos } from "./services/swipe-deck";
 import { spawn } from "child_process";
 import { resolve } from "path";
 import { existsSync } from "fs";
@@ -156,6 +157,9 @@ async function start() {
     // listing requests don't pay for them cold. Logs "[seo] N indexable unit pages, M shopping hubs".
     void warmSnapshotCaches()
       .catch((err) => console.warn("[seo] warm failed (pages compute lazily):", err));
+    if (process.env.NODE_ENV === "production" && port === 10000) {
+      setTimeout(() => void reviewDiscoveryPhotos().catch(() => console.warn("[inventory] discovery photo review incomplete")), 30_000).unref();
+    }
     // Resolve the inquiry signing secret now (logged by source, never by value) and watch the private data files.
     try {
       signingSecretSource();

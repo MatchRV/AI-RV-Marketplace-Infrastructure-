@@ -1,3 +1,4 @@
+import { photoLedLead } from "@workspace/agent-core";
 import { useState, useEffect } from "react";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
 import { Heart, Info, MapPin, X } from "lucide-react";
@@ -15,7 +16,7 @@ interface Props {
 
 /** One RV card. Drag right (or tap the heart) = like, left (or X) = pass; 120px threshold as in the prototype. */
 export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoCandidateError, luxuryMode = false }: Props) {
-  const candidates = card.photos.length > 0 ? card.photos : [card.photo];
+  const candidates = (card.photos.length > 0 ? card.photos : [card.photo]).filter(url => luxuryMode || photoLedLead([url]));
   const [photoIdx, setPhotoIdx] = useState(0);
   useEffect(() => { setPhotoIdx(0); }, [card.id]);
   const currentPhoto = candidates[photoIdx] ?? card.photo;
@@ -58,7 +59,9 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoC
         onDragEnd={onDragEnd}
       >
         <motion.div onTap={onDetails} className="relative w-full cursor-pointer bg-slate-100 max-sm:max-h-[30svh]" style={{ aspectRatio: "4 / 3" }}>
-          <img src={currentPhoto} alt={title} loading="lazy" decoding="async" draggable={false} className="w-full h-full object-cover pointer-events-none" referrerPolicy="no-referrer" onError={handleImgError} />
+          <img src={currentPhoto} alt={title} loading="eager" decoding="async" draggable={false} className="w-full h-full object-cover pointer-events-none" referrerPolicy="no-referrer" onError={handleImgError} onLoad={e => {
+            if (e.currentTarget.naturalWidth < 2 || e.currentTarget.naturalHeight < 2) handleImgError();
+          }} />
           <motion.span style={{ opacity: likeOpacity, color: TEAL, borderColor: TEAL }} className="absolute top-5 left-5 border-4 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 -rotate-12">LIKE</motion.span>
           <motion.span style={{ opacity: passOpacity }} className="absolute top-5 right-5 border-4 border-rose-600 text-rose-600 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 rotate-12">PASS</motion.span>
         </motion.div>

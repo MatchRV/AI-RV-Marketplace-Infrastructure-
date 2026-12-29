@@ -132,7 +132,8 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
     return undefined;
   };
 
-  const rawType = str("type") || str("rvType");
+  const requestedType = str("type") || str("rvType");
+  const rawType = requestedType === "motorhome" ? "class_a,class_b,class_c" : requestedType;
   const rvTypes = rawType
     ? rawType.split(",").map((t) => t.trim()).filter((t): t is RvType => (RV_TYPES as string[]).includes(t))
     : undefined;
@@ -143,6 +144,9 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   const isLuxuryReq = classifyHost(req.hostname) === "luxury" || str("luxury") === "1";
   const rawMake = str("make").slice(0, 160);
   const luxuryMakes = luxuryMakeScope(rawMake);
+  const selectedMakes = !isLuxuryReq && !luxuryMakes && rawMake.includes(",")
+    ? rawMake.split(",").map(v => v.trim()).filter(Boolean).slice(0, 6).map(v => canonicalBrand(v) ?? v)
+    : undefined;
   const singleLuxuryBrand = rawMake ? canonicalLuxuryBrand(rawMake) : null;
   const make = rawMake ? (singleLuxuryBrand ?? canonicalBrand(rawMake) ?? rawMake) : undefined;
   const rawModel = (str("model") || str("series")).slice(0, 60);
@@ -152,7 +156,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
     res.status(422).json({ error: "year_range", guidance: "The earliest year is later than the latest year." });
     return;
   }
-  const motorhomesOnly = !isLuxuryReq && (Boolean(luxuryMakes) || isLuxuryCatalogBrand(make) || str("motorhomes") === "1");
+  const motorhomesOnly = !isLuxuryReq && (requestedType === "motorhome" || Boolean(luxuryMakes) || isLuxuryCatalogBrand(make) || str("motorhomes") === "1");
   const maxPriceCap = isLuxuryReq ? LUXURY_MAX_PRICE_USD : 2_000_000;
 
   const priceMinUsd = intParam(["price_min", "priceMinUsd", "minPrice"], 1000, maxPriceCap);
@@ -219,7 +223,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
       sort,
       offset,
       limit,
-      makes: luxuryMakes ?? (make ? [make] : undefined),
+      makes: luxuryMakes ?? (selectedMakes?.length ? selectedMakes : make ? [make] : undefined),
       models: rawModel ? [rawModel] : undefined,
       yearMin,
       yearMax,

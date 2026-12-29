@@ -5,6 +5,7 @@ containing units with status active or unverifiable (sold / gone / held are left
 3) round-trip validate the written file (unit count, ids, per-unit key sets, header keys) before publishing.
 Env: SKIP_MERGE=1, OUT_LOCAL=<path> (write locally, no upload), BUILT_AT=<iso> (override)."""
 import json, gzip, os, sys, hashlib, datetime as D, collections as C, tempfile
+import rv_country
 from google.cloud import bigquery, storage
 from common import T, BUCKET, now, iso, iso_ms
 bq = bigquery.Client(); started = now()
@@ -104,8 +105,15 @@ def overlay_sleeps(u, s):
     if s.get('needsDealerConfirmation'): u['sleepsNeedsDealerConfirmation'] = True
 meta = list(bq.query(f"SELECT header FROM `{T('snapshot_meta')}` WHERE id='source'").result())[0]
 src_hdr = json.loads(meta.header)
-rows = bq.query(f"""SELECT unitId, doc, status, lastSeenAt, verifiedAt, verifiedVia, lastSeenBasis, listingUrl, priceFact, TO_JSON_STRING(s) AS sr
+rows = bq.query(f"""SELECT unitId, doc, status, lastSeenAt, verifiedAt, verifiedVia, lastSeenBasis, listingUrl, priceFact, TO_JSON_STRING(s) AS sr, lotFact
   FROM `{T('units')}` LEFT JOIN `{T('sleeps_resolved')}` s USING (unitId)
+  LEFT JOIN (
+    SELECT unitId, TO_JSON_STRING(value) AS lotFact
+    FROM `{T('unit_facts')}`
+    WHERE field = 'dealer.rvCountryLot'
+      AND observedAt >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 4 DAY)
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY unitId ORDER BY observedAt DESC, insertedAt DESC) = 1
+  ) USING (unitId)
   WHERE status IN ('active','unverifiable') ORDER BY seedOrder NULLS LAST, unitId""").result(page_size=20000)
 built = os.environ.get('BUILT_AT') or iso_ms(started)
 builtdt = D.datetime.fromisoformat(built.replace('Z', '+00:00'))
@@ -120,6 +128,7 @@ with open(units_tmp, 'wb') as uf:
             p['lastSeenBasis'] = r.lastSeenBasis or 'dealer_page_verified'; p['verifiedAt'] = iso_ms(r.verifiedAt); p['verifiedVia'] = 'recheck'
             overlaid += 1
         if r.priceFact: u['priceUsd'] = json.loads(r.priceFact)
+        rv_country.apply_lot(u, r.lotFact)
         if r.sr and r.sr != 'null':
             sj = json.loads(r.sr); overlay_sleeps(u, sj); tier_ct[sj.get('tier') or 'none'] += 1
         keys[u['id']] = tuple(sorted(u.keys()))

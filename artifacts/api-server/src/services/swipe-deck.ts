@@ -8,7 +8,7 @@
  * dealer's name — the detail view (unitDetail) reveals it.
  */
 import { createHash } from "node:crypto";
-import { brandMatches, canonicalBrand, constraintsFromShopperQuery, dealerVideoUrl, listingPhotoRole, modelMatches, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
+import { brandMatches, canonicalBrand, constraintsFromShopperQuery, dealerVideoUrl, listingPhotoRole, modelMatches, youtubeVideoId, runSearch, unitMakeModel, powertrainOf, isMotorized, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
 import { presentListingPhotos, presentPhotoLedLead } from "./listing-photo-present";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
@@ -474,6 +474,7 @@ function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: C
     const sleepsMin = constraints.sleepsMin ?? q.sleepsMin;
     for (const u of eligible) {
       if (types?.length && !types.includes(u.rvType)) continue;
+      if (q.fuelType && (!isMotorized(u) || (powertrainOf(u).fuelType.value ?? unitMakeModel(u).impliedFuel) !== q.fuelType)) continue;
       const p = publishedPrice(u);
       if (p == null) continue;
       if (priceMin && p < priceMin) continue;
@@ -910,6 +911,7 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
       sort,
       normalizedQ.rvTypes ? [...normalizedQ.rvTypes].sort() : null,
       normalizedQ.condition ?? null,
+      normalizedQ.fuelType ?? null,
       normalizedQ.priceMinUsd ?? null,
       normalizedQ.priceMaxUsd ?? null,
       normalizedQ.lengthMinFt ?? null,

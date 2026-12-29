@@ -28,7 +28,8 @@ const VALID_SORTS = new Set<string>(SHOP_SORT_OPTIONS.map((o) => o.value));
 
 export interface ShopFilters {
   view: ShopView;
-  rvType: RvType | "";
+  rvType: RvType | "motorhome" | "";
+  fuel?: "gas" | "diesel" | "";
   condition: ShopCondition;
   priceMinUsd: number | null;
   priceMaxUsd: number | null;
@@ -54,6 +55,7 @@ export function defaultShopFilters(defaultView: ShopView = "grid"): ShopFilters 
   return {
     view: defaultView,
     rvType: "",
+    fuel: "",
     condition: "",
     priceMinUsd: null,
     priceMaxUsd: null,
@@ -135,6 +137,10 @@ export function parseShopSearch(
   const rvType = (params.get("type") ?? params.get("rvType") ?? "").trim();
   if (VALID_TYPES.has(rvType)) out.rvType = rvType as RvType;
 
+  if (rvType === "motorhome") out.rvType = "motorhome";
+  const fuel = params.get("fuel");
+  if (fuel === "gas" || fuel === "diesel") out.fuel = fuel;
+
   const cond = (params.get("condition") ?? "").trim().toLowerCase();
   if (cond === "new" || cond === "used") out.condition = cond;
 
@@ -198,6 +204,7 @@ export function serializeShopSearch(state: ShopFilters, defaultView: ShopView = 
   const p = new URLSearchParams();
   if (state.view !== defaultView) p.set("view", state.view);
   if (state.rvType) p.set("type", state.rvType);
+  if (state.fuel) p.set("fuel", state.fuel);
   if (state.condition) p.set("condition", state.condition);
   if (state.priceMinUsd != null) p.set("price_min", String(state.priceMinUsd));
   if (state.priceMaxUsd != null) p.set("price_max", String(state.priceMaxUsd));
@@ -247,7 +254,8 @@ export function catalogQueryString(
 ): string {
   const p = new URLSearchParams();
   if (opts.luxuryMode) p.set("luxury", "1");
-  if (state.rvType) p.set("type", state.rvType);
+  if (state.rvType) p.set("type", state.rvType === "motorhome" ? "class_a,class_b,class_c" : state.rvType);
+  if (state.fuel) p.set("fuel", state.fuel);
   if (state.condition) p.set("condition", state.condition);
   if (state.priceMinUsd != null) p.set("price_min", String(state.priceMinUsd));
   if (state.priceMaxUsd != null) p.set("price_max", String(state.priceMaxUsd));
@@ -277,6 +285,7 @@ export function catalogQueryString(
 export function filterSignature(state: ShopFilters): string {
   return JSON.stringify([
     state.rvType,
+    state.fuel || "",
     state.condition,
     state.priceMinUsd,
     state.priceMaxUsd,
@@ -300,6 +309,7 @@ export function filterSignature(state: ShopFilters): string {
 export function hasActiveFilters(state: ShopFilters): boolean {
   return Boolean(
     state.rvType ||
+      state.fuel ||
       state.condition ||
       state.priceMinUsd != null ||
       state.priceMaxUsd != null ||

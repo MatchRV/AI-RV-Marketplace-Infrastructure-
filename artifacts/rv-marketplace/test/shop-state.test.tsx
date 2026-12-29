@@ -41,6 +41,7 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
     expect(parsed).toEqual({
       view: "swipe",
       rvType: "travel_trailer",
+      fuel: "",
       condition: "used",
       priceMinUsd: 20000,
       priceMaxUsd: 55000,

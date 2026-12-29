@@ -8,6 +8,7 @@ import { photoLedLead } from "@workspace/agent-core";
 import { trackEvent } from "@/lib/analytics";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
 import { useInventoryTotal } from "@/hooks/use-inventory-total";
+import { interpretShopInput, inventoryUrl } from "@/lib/shop-intent";
 import { OUTFITTER_PROMPT_KEY } from "@/lib/site-host";
 import {
   RV_COUNT_PLACEHOLDER,
@@ -230,6 +231,11 @@ export function Home() {
 
   function launchOutfitter(text: string) {
     const clean = text.trim();
+    const filters = clean ? interpretShopInput(clean) : null;
+    if (filters) {
+      navigate(inventoryUrl(filters));
+      return;
+    }
     if (clean) {
       try {
         sessionStorage.setItem(OUTFITTER_PROMPT_KEY, clean);

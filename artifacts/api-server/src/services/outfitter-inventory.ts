@@ -51,7 +51,7 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     gvwr_source_url: u.gvwrLbs.sourceUrl ?? u.provenance.listingUrl ?? null,
     slides_source: u.slideouts.source,
     listing_url: u.provenance.listingUrl ?? null,
-    location: `${u.dealer.city}, ${u.dealer.state}`,
+    location: u.dealer.id === "rvcountry.com:unlocated" ? "Confirm location with dealer" : `${u.dealer.city}, ${u.dealer.state}`,
     state: u.dealer.state,
     dealer_name: u.dealer.name,
     dealer_id: dealerId,

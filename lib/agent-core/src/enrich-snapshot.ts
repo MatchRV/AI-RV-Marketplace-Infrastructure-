@@ -11,6 +11,7 @@
  * Agent-core is bundled into the Vite marketplace client.
  */
 
+import { guardRvCountry } from "./rv-country.js";
 import { EXTRA_CITY_COORDS } from "./national-geo.js";
 import type { CanonicalUnit, Fact, RvType } from "./types.js";
 import { resolvePlace, scanForCity, CITY_COORDS, haversineMiles, type LatLng } from "./geo.js";
@@ -320,6 +321,7 @@ export function enrichSnapshotUnits(units: CanonicalUnit[], now = new Date()): E
   };
 
   for (const u of units) {
+    guardRvCountry(u);
     // Revalidate legacy text-derived evidence when loading an existing snapshot.
     const corpus = buildCorpus(u.title, u.description, u.features);
     if (u.lengthFt.source === "derived_text") {

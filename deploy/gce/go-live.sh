@@ -55,7 +55,7 @@ verify() { # port
       # Read the whole body first: with pipefail, `curl | grep -q` fails when grep stops reading early.
       local home_body
       home_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/") || true
-      if [[ "$home_body" == *"Unlock the New Way"* ]]; then echo "ok   matchrv.com/ is the gateway page"; else echo "FAIL matchrv.com/ is not the gateway page"; bad=1; fi
+      if [[ "$home_body" == *"Find your next RV."* ]] && [[ "$home_body" == *"over 150,000"* ]]; then echo "ok   matchrv.com/ is the shopping homepage"; else echo "FAIL matchrv.com/ is not the shopping homepage"; bad=1; fi
       check "$p" matchrv.com /home-assets/hero-night.webp 200 || bad=1
       ;;
   esac
@@ -163,7 +163,7 @@ verify() { # port
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"go-live-check","version":"1"}}}' \
     "http://127.0.0.1:$p/mcp/luxury") || true
   if [ "$lux_mcp" = "200" ]; then echo "ok   luxury.matchrv.com/mcp/luxury initialize -> 200"; else echo "FAIL luxury.matchrv.com/mcp/luxury initialize -> $lux_mcp"; bad=1; fi
-  [ $bad = 0 ] && log "all checks passed on port $p" || die "checks failed on port $p"
+  if [ "$bad" = 0 ]; then log "all checks passed on port $p"; else die "checks failed on port $p"; fi
 }
 
 case "${1:-}" in
@@ -223,16 +223,30 @@ case "${1:-}" in
   smoke)
     SHA=${2:?sha}; REL=$ROOT/releases/$SHA
     [ -d "$REL" ] || die "stage $SHA first"
+    # A failed transient unit stays loaded until reset-failed; stop alone is not enough to re-run.
     systemctl stop matchrv-smoke 2>/dev/null || true
-    # The smoke copy needs ~1.5 GB next to the live process; on this 4 GB VM an OOM here
-    # could take the live site down with it, so refuse to start when memory is short.
+    systemctl reset-failed matchrv-smoke 2>/dev/null || true
+    # Production matchrv.service MemoryMax=3400M. Node sizes the default V8 heap at about
+    # half the cgroup cap: ~1748 MB on production, ~924 MB under the old smoke MemoryMax=1800M.
+    # The live snapshot is ~638 MB decompressed and production RSS is ~1.1 GB, so a 924 MB
+    # heap OOMs after listen. Give smoke a 2048 MB heap (above production's 1748 MB, Node's
+    # large-machine default) and a 2560 MB cap so RSS can sit above the heap without the
+    # smoke unit taking production's 3000M/3400M budget.
+    SMOKE_HEAP_MB=${SMOKE_HEAP_MB:-2048}
+    SMOKE_MEMORY_MAX_MB=${SMOKE_MEMORY_MAX_MB:-2560}
+    # MemAvailable already excludes production's current RSS (~1.1 GB). Require the heap
+    # plus 256 MB leftover so filling that heap cannot squeeze the live process into swap.
+    SMOKE_MIN_FREE_MB=${SMOKE_MIN_FREE_MB:-2304}
     AVAIL_MB=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
-    [ "$AVAIL_MB" -ge "${SMOKE_MIN_FREE_MB:-2000}" ] || die "only ${AVAIL_MB} MB available (need ${SMOKE_MIN_FREE_MB:-2000}); try again after the inventory restart settles"
+    if [ "$AVAIL_MB" -lt "$SMOKE_MIN_FREE_MB" ]; then
+      die "only ${AVAIL_MB} MB available (need ${SMOKE_MIN_FREE_MB} MB: ${SMOKE_HEAP_MB} MB smoke heap + 256 MB production headroom); refuse to start smoke so the live matchrv unit keeps its RAM. Try again after the inventory restart settles"
+    fi
     # EnvironmentFile= beats Environment=, so these overrides go in a second, later file.
     # The smoke copy must never reach a person: dry-run inquiries, no safety sweep, and every
     # email/SMS/push/webhook setting blanked (the senders treat empty as "not configured").
     {
       printf 'PORT=10002\nPULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz\n'
+      printf 'NODE_OPTIONS=--max-old-space-size=%s\n' "$SMOKE_HEAP_MB"
       printf 'INQUIRY_DRY_RUN=1\nINQUIRY_SAFETY_SWEEP=0\nLUXURY_OWNER_ALERTS=0\nLUXURY_OWNER_EMAIL=\n'
       for v in SMTP_HOST SMTP_FROM SMTP_USER SMTP_PASSWORD GMAIL_USER GMAIL_APP_PASSWORD NTFY_TOPIC NTFY_URL \
                TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER LOTLINK_CRM_WEBHOOK_URL; do
@@ -240,11 +254,15 @@ case "${1:-}" in
       done
     } > /run/matchrv-smoke.env
     chmod 600 /run/matchrv-smoke.env
+    cleanup_smoke() {
+      systemctl stop matchrv-smoke 2>/dev/null || true
+      systemctl reset-failed matchrv-smoke 2>/dev/null || true
+    }
+    trap cleanup_smoke EXIT
     systemd-run --unit=matchrv-smoke --uid=matchrv --gid=matchrv \
       -p WorkingDirectory="$REL" -p EnvironmentFile=/etc/matchrv/matchrv.env -p EnvironmentFile=/run/matchrv-smoke.env \
-      -p MemoryMax=1800M -p ReadOnlyPaths=/var/data -p PrivateTmp=yes -p NoNewPrivileges=yes \
-      /usr/local/bin/node artifacts/api-server/dist/index.cjs
-    trap 'systemctl stop matchrv-smoke 2>/dev/null || true' EXIT
+      -p MemoryMax="${SMOKE_MEMORY_MAX_MB}M" -p MemorySwapMax=0 -p ReadOnlyPaths=/var/data -p PrivateTmp=yes -p NoNewPrivileges=yes \
+      /usr/local/bin/node --max-old-space-size="$SMOKE_HEAP_MB" artifacts/api-server/dist/index.cjs
     wait_listings 10002 || { journalctl -u matchrv-smoke -n 40 --no-pager; die "smoke instance never served listings"; }
     verify 10002
     ;;
@@ -262,11 +280,16 @@ case "${1:-}" in
     grep -q '^PULSE_HISTORY_PATH=' /etc/matchrv/matchrv.env || echo 'PULSE_HISTORY_PATH=/var/data/pulse/pulse-history.json.gz' >> /etc/matchrv/matchrv.env
     ln -sfn "$REL" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
     systemctl restart matchrv
+    # verify() calls die/exit, so it must run in a subshell or a failed check would skip rollback.
     if ! wait_listings 10000 || ! (verify 10000); then
       log "ERROR: new release failed health/verify; automatically rolling back to $PREV"
       ln -sfn "$PREV" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
       systemctl restart matchrv
-      wait_listings 10000 && log "auto-rollback healthy on $PREV" || log "WARNING: auto-rollback did not pass wait_listings; inspect journalctl -u matchrv"
+      if wait_listings 10000; then
+        log "auto-rollback healthy on $PREV"
+      else
+        log "WARNING: auto-rollback did not pass wait_listings; inspect journalctl -u matchrv"
+      fi
       die "deployment failed and rolled back to $PREV"
     fi
     log "now serving $REL (previous: $PREV)"
@@ -276,7 +299,7 @@ case "${1:-}" in
     [ -d "$PREV" ] || die "$PREV missing"
     ln -sfn "$PREV" $ROOT/current.new && mv -Tf $ROOT/current.new $ROOT/current
     systemctl restart matchrv
-    wait_listings 10000 && log "rolled back to $PREV" || die "rollback release not serving; check journalctl -u matchrv"
+    if wait_listings 10000; then log "rolled back to $PREV"; else die "rollback release not serving; check journalctl -u matchrv"; fi
     ;;
   caddy)
     cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.pre-dealer-split"

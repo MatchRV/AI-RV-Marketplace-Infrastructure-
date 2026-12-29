@@ -6,6 +6,8 @@ import json, os, time, threading, logging
 from urllib.parse import urlparse
 from urllib import robotparser
 import requests
+import rv_country
+from recheck import parse_generic as rv_html
 from flask import Flask, request
 from google.cloud import bigquery, storage
 from common import T, BUCKET, now, iso, iso_ms, h
@@ -104,6 +106,11 @@ def record(t, out, checked, http=None, final=None):
     if pf:
         facts.append({'unitId': uid, 'field': 'priceUsd', 'value': J(pf['value']), 'source': 'dealer_listing', 'confidence': 'high', 'sourceUrl': src_url,
                       'observedAt': ts, 'note': out.get('priceRule'), 'runId': run, 'insertedAt': ts})
+    if res == 'live' and out.get('rvLot'):
+        facts.append({'unitId': uid, 'field': 'dealer.rvCountryLot', 'value': J(out['rvLot']),
+                      'source': 'dealer_listing', 'confidence': 'high', 'sourceUrl': src_url,
+                      'observedAt': ts, 'note': 'Stock-matched RV Country detail header',
+                      'runId': run, 'insertedAt': ts})
     sl = out.get('sleeps')
     if sl:   # unit had no sleeps: the page the checker already fetched states it (JSON-LD or labeled spec row)
         facts.append({'unitId': uid, 'field': 'sleeps', 'value': J(sl['value']), 'source': 'dealer_listing',
@@ -141,6 +148,9 @@ def check():
         return {'result': 'retry_5xx', 'http': http}, 503
     out = classify_page({'vin': t.get('vin'), 'stockNumber': t.get('stockNumber'), 'year': t.get('year'), 'make': t.get('make'), 'price': t.get('prevPrice')},
                         body, http, listing_url=url, final_url=final)
+    if http == 200 and out['result'] == 'live' and urlparse(final).hostname in rv_country.HOSTS:
+        visible = rv_html.txt(rv_html.strip_blocks(body[:600000]))
+        out['rvLot'] = rv_country.lot_for_stock(visible, t.get('stockNumber'), final)
     if t.get('needSleeps') and http == 200 and out['result'] in ('live', 'sale_pending', 'on_order', 'price_held', 'unconfirmed') and out.get('identity'):
         try: out['sleeps'] = SL.extract(body)
         except Exception as ex: logging.warning('sleeps extract failed %s %s', url, ex)

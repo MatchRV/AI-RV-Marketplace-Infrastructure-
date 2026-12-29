@@ -1,3 +1,4 @@
+import { withoutSharedBanners } from "../src/services/shared-banner-photos";
 import { expect, it } from "vitest";
 import type { CanonicalUnit } from "@workspace/agent-core";
 import { recoverListingFacts, fillLabeledSpecs } from "../src/services/listing-recovery";
@@ -69,5 +70,32 @@ it("distinguishes a toy hauler's garage measurement from overall length and door
   for (const rows of [buildSpecs(unit), specFacts(unit)]) {
     expect(rows.find(r => r.label.startsWith("Garage"))?.value).toBe("13 ft 11 in");
     expect(rows.some(r => r.label === "Length")).toBe(false);
+  }
+});
+it("keeps the Patriot van and a floorplan while removing the seven reviewed dealership images", () => {
+  const base = "https://d17qgzvii7d4wm.cloudfront.net/s3/img.rv/2321/i/5055222/o/1_2321_5055222_";
+  const images = [316690039,316602599,316602601,316602603,316602604,316602606,316602607,316602609].map(n => base + n + ".jpg?large");
+  const plan = "https://dealer.example/floorplan.jpg";
+  expect(withoutSharedBanners([...images, plan, "https://dealer.example/dealer-lot.jpg"], new Set())).toEqual([images[0], plan]);
+});
+
+it("shows dealer-listed option ratings in both views without treating prep as installed", () => {
+  const u = record("vin:P", "Optional Features Hybrid 1080Ah Lithium battery, 2.5KW Onan Propane Generator, 3000W Inverter, 340W Solar.");
+  for (const rows of [buildSpecs(u), specFacts(u)]) {
+    expect(rows.filter(r => r.label.includes("listed option")).map(r => r.value)).toEqual(["1080 Ah", "340 W", "3000 W", "2.5 kW"]);
+  }
+  u.description = "200W solar prep. No 3000W inverter. 1500W inverter and 2000W inverter.";
+  expect(specFacts(u).some(r => /solar|inverter/i.test(r.label))).toBe(false);
+});
+
+it("accepts labeled feature rows and rejects conflicting and component lengths", () => {
+  const u = record("vin:Q", "");
+  u.features = ["Overall length: 25 ft 6 in", "Sleeps: 5", "Fresh water tank: 42 gallons"];
+  fillLabeledSpecs(u);
+  expect([u.lengthFt.value, u.sleeps.value, u.freshWaterGal.value]).toEqual([25.5, 5, 42]);
+  for (const copy of ["Garage overall length: 12 ft", "Overall length: 22 ft. Exterior length: 24 ft."]) {
+    const other = record("vin:Q", copy);
+    fillLabeledSpecs(other);
+    expect(other.lengthFt.value).toBeNull();
   }
 });

@@ -11,7 +11,7 @@ import { useAppAuth } from "@/contexts/auth-context";
 import type { BuyerProfile } from "@workspace/api-client-react";
 import type { ExpansionSuggestion } from "@/hooks/use-chat-session";
 import { leadListingPhoto } from "@workspace/agent-core";
-import { BasicMarkdown } from "@/lib/basic-markdown";
+import { OutfitterReply } from "@/components/outfitter-reply";
 
 // ── Client-side budget helper (mirrors server formula) ──────────────────────
 function computeMaxBudget(prof: BuyerProfile): number | null {
@@ -143,7 +143,7 @@ export function Outfitter() {
               <div>
                 <h1 className="text-lg font-display font-black tracking-tight">RV Outfitter</h1>
                 <p className="text-white/60 text-xs">
-                  Type and price first, then chat or swipe at https://matchrv.com/swipe.
+                  Tell me what you want and see available RVs as we chat.
                 </p>
               </div>
             </div>
@@ -170,7 +170,9 @@ export function Outfitter() {
                         : "bg-white border border-[#E2E8F0] text-[#161d1d] rounded-bl-sm shadow-sm"
                     }`}
                   >
-                    {msg.role === "assistant" ? <BasicMarkdown text={msg.content} /> : msg.content}
+                    {msg.role === "assistant" ? (
+                      <OutfitterReply text={msg.content} profile={profile} latest={i === messages.length - 1 && !isTyping && !noMatch && !(isAuthenticated && recommendations.length)} />
+                    ) : msg.content}
                   </div>
                 </div>
               ))}
@@ -400,7 +402,7 @@ export function Outfitter() {
             </form>
             <div className="max-w-3xl mx-auto px-4 pb-2">
               <p className="text-[10px] text-[#3b4949] text-center">
-                After type and price, swipe at https://matchrv.com/swipe or keep chatting. The page already exists.
+                Open a listing in a new tab to keep your conversation here.
               </p>
             </div>
           </div>

@@ -737,7 +737,7 @@ export function ListingDetail() {
               <h2 className="font-display font-black text-xl text-[#161d1d] mb-3">About this RV</h2>
               <RvOverview type={insights?.typeLabel || formatRvType(listing.type)} specs={[...knownSpecs, ...(insights?.specs ?? [])]} />
               {aboutText && (
-                <details className="mt-4" open={aboutText.length <= 520}>
+                <details className="mt-4" open>
                   <summary className="cursor-pointer font-bold">Dealer’s description</summary>
                   <p className="mt-2 text-[#3b4949] leading-relaxed whitespace-pre-line">{aboutText}</p>
                 </details>

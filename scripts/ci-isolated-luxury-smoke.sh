@@ -33,7 +33,7 @@ done
 for f in dealer-registry dealer-city-coords vin-sleeps manufacturer-spec-records; do
   printf 'export * from "../../../artifacts/api-server/test/synthetic-luxury-empty";\n' > "$work/lib/agent-core/src/$f.ts"
 done
-for f in agent-inventory listing-recovery mcp-inventory-quality screened-inventory search-ready swipe-deck deck-eligibility listing-photo-present shared-banner-photos luxury-photo-validator data-dir-freeze stock-duplicates; do
+for f in agent-inventory listing-recovery mcp-inventory-quality screened-inventory search-ready swipe-deck deck-eligibility listing-photo-present shared-banner-photos dealer-photo-index luxury-photo-validator data-dir-freeze stock-duplicates; do
   cp "artifacts/api-server/src/services/$f.ts" "$work/artifacts/api-server/src/services/"
 done
 for f in store types; do

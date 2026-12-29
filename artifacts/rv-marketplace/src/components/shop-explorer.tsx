@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { InventorySearch, InventoryFilters, filterLabels } from "./inventory-search";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation } from "wouter";
 import { publicListingId } from "@workspace/agent-core";
 import {
@@ -10,15 +11,11 @@ import {
   LayoutGrid,
   MapPin,
   RotateCcw,
-  Search,
-  SlidersHorizontal,
-  X,
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
 import {
   DECK_LIMIT,
-  NATIONWIDE_RADIUS_MILES,
   RV_TYPE_LABELS,
   cardFacts,
   cardPlace,
@@ -31,13 +28,11 @@ import {
   startDeck,
   swipe,
   type DeckState,
-  type RvType,
   type SwipeCard,
 } from "@/lib/swipe-deck";
 import { loadLikes, saveLikes } from "@/lib/swipe-session";
 import {
   SHOP_PAGE_SIZE,
-  SHOP_SORT_OPTIONS,
   catalogQueryString,
   clearShopScroll,
   defaultShopFilters,
@@ -49,9 +44,7 @@ import {
   saveShopScroll,
   saveSwipeCursor,
   serializeShopSearch,
-  type ShopCondition,
   type ShopFilters,
-  type ShopSort,
   type ShopView,
 } from "@/lib/shop-state";
 
@@ -72,25 +65,7 @@ export interface ShopExplorerProps {
   basePath: "/shop" | "/discover";
   defaultView: ShopView;
   heading?: string;
-  subheading?: string;
   sectionId?: string;
-}
-
-const RV_TYPE_OPTIONS = Object.entries(RV_TYPE_LABELS) as Array<[RvType, string]>;
-const RADIUS_OPTIONS = [
-  { value: 50, label: "50 miles" },
-  { value: 100, label: "100 miles" },
-  { value: 150, label: "150 miles" },
-  { value: 250, label: "250 miles" },
-  { value: 500, label: "500 miles" },
-  { value: NATIONWIDE_RADIUS_MILES, label: "Nationwide" },
-];
-
-function parseOptionalInt(raw: string, min: number, max: number): number | null {
-  const cleaned = raw.replace(/[^0-9]/g, "");
-  if (!cleaned) return null;
-  const n = Number(cleaned);
-  return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
 function buildRestoredDeck(
@@ -152,7 +127,6 @@ export function ShopExplorer({
   basePath,
   defaultView,
   heading = "Browse live inventory",
-  subheading = "Switch between paged grid and card swipe without losing your filters or your place.",
   sectionId = "shop-explorer",
 }: ShopExplorerProps) {
   const [, setLocation] = useLocation();
@@ -161,24 +135,6 @@ export function ShopExplorer({
   const filters = useMemo(() => parseShopSearch(search, defaultView), [search, defaultView]);
   const sig = useMemo(() => filterSignature(filters), [filters]);
   const explorerRef = useRef<HTMLElement | null>(null);
-
-  // Local draft inputs so typing doesn't jump mid-number before applying.
-  const [searchDraft, setSearchDraft] = useState(filters.q);
-  const [placeDraft, setPlaceDraft] = useState(filters.zip || filters.place);
-  const [priceMinDraft, setPriceMinDraft] = useState(filters.priceMinUsd != null ? String(filters.priceMinUsd) : "");
-  const [priceMaxDraft, setPriceMaxDraft] = useState(filters.priceMaxUsd != null ? String(filters.priceMaxUsd) : "");
-  const [lengthMinDraft, setLengthMinDraft] = useState(filters.lengthMinFt != null ? String(filters.lengthMinFt) : "");
-  const [lengthMaxDraft, setLengthMaxDraft] = useState(filters.lengthMaxFt != null ? String(filters.lengthMaxFt) : "");
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
-
-  useEffect(() => {
-    setSearchDraft(filters.q);
-    setPlaceDraft(filters.zip || filters.place);
-    setPriceMinDraft(filters.priceMinUsd != null ? String(filters.priceMinUsd) : "");
-    setPriceMaxDraft(filters.priceMaxUsd != null ? String(filters.priceMaxUsd) : "");
-    setLengthMinDraft(filters.lengthMinFt != null ? String(filters.lengthMinFt) : "");
-    setLengthMaxDraft(filters.lengthMaxFt != null ? String(filters.lengthMaxFt) : "");
-  }, [filters]);
 
   // Grid catalog state
   const [gridData, setGridData] = useState<CatalogResponse | null>(null);
@@ -248,6 +204,7 @@ export function ShopExplorer({
     let cancelled = false;
     const offset = (filters.page - 1) * SHOP_PAGE_SIZE;
     const qs = catalogQueryString(filters, offset, SHOP_PAGE_SIZE);
+    setGridData(null);
     setGridLoading(true);
     setGridError(null);
 
@@ -303,6 +260,7 @@ export function ShopExplorer({
     const initialOffset = savedCursor && savedCursor.catalogOffset > 60 ? Math.max(0, savedCursor.catalogOffset - 60) : 0;
     const qs = catalogQueryString(filters, initialOffset, initialLimit);
 
+    setSwipeTotal(0);
     setSwipeLoading(true);
     setSwipeError(null);
 
@@ -363,6 +321,7 @@ export function ShopExplorer({
   useEffect(() => {
     if (typeof window === "undefined" || filters.view !== "swipe" || !deck?.current || detail) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
         return;
@@ -423,34 +382,6 @@ export function ShopExplorer({
     commitFilters({ ...filters, view: targetView }, { preserveCurrentScroll: true });
   };
 
-  const updateFilterPatch = (patch: Partial<ShopFilters>) => {
-    commitFilters({ ...filters, ...patch, page: 1 }, { resetScroll: true });
-  };
-
-  const applyDraftFilters = (e: FormEvent) => {
-    e.preventDefault();
-    const rawPlace = placeDraft.trim();
-    const isZip = /^\d{5}$/.test(rawPlace);
-    const minP = parseOptionalInt(priceMinDraft, 1000, 2_000_000);
-    const maxP = parseOptionalInt(priceMaxDraft, 1000, 2_000_000);
-    const minL = parseOptionalInt(lengthMinDraft, 8, 60);
-    const maxL = parseOptionalInt(lengthMaxDraft, 8, 60);
-
-    const next: ShopFilters = {
-      ...filters,
-      q: searchDraft.trim().slice(0, 120),
-      zip: isZip ? rawPlace : "",
-      place: !isZip && rawPlace.length >= 2 ? rawPlace.slice(0, 80) : "",
-      radiusMiles: rawPlace ? (filters.radiusMiles ?? 150) : null,
-      priceMinUsd: minP != null && maxP != null && minP > maxP ? maxP : minP,
-      priceMaxUsd: minP != null && maxP != null && minP > maxP ? minP : maxP,
-      lengthMinFt: minL != null && maxL != null && minL > maxL ? maxL : minL,
-      lengthMaxFt: minL != null && maxL != null && minL > maxL ? minL : maxL,
-      page: 1,
-    };
-    commitFilters(next, { resetScroll: true });
-  };
-
   const clearAllFilters = () => {
     commitFilters(defaultShopFilters(filters.view), { resetScroll: true });
   };
@@ -486,8 +417,6 @@ export function ShopExplorer({
 
   const totalCount = filters.view === "grid" ? (gridData?.total ?? 0) : swipeTotal;
   const totalPages = Math.max(1, Math.ceil((gridData?.total ?? 0) / SHOP_PAGE_SIZE));
-  const startRow = gridData && gridData.items.length > 0 ? gridData.offset + 1 : 0;
-  const endRow = gridData ? gridData.offset + gridData.items.length : 0;
   const unseenRemaining =
     deck != null
       ? deck.pool.filter((c) => !deck.shown.some((s) => s.id === c.id)).length > 0 || swipeHasMore
@@ -499,22 +428,15 @@ export function ShopExplorer({
       id={sectionId}
       ref={explorerRef}
       data-testid="shop-explorer"
-      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
+      className="bg-[#040B12] text-[#EAF2F5] min-w-0 px-3 pt-3 pb-10 sm:px-6 sm:pt-6 border-b border-white/10"
       aria-labelledby={`${sectionId}-title`}
     >
       <div className="max-w-6xl mx-auto">
-        {/* Header + Grid / Swipe switch */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-          <div>
-            <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">
-              Live catalog
-            </p>
-            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
-              {heading}
-            </h2>
-            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
-          </div>
-
+        <h1 className="sr-only" id={sectionId + "-title"}>{heading}</h1>
+        <InventorySearch filters={filters} />
+        <div className="my-3 flex items-center justify-between gap-2">
+          <InventoryFilters filters={filters} autoOpen={new URLSearchParams(search).get("refine") === "1"}
+            onCommit={next => commitFilters(next, { resetScroll: true })} />
           <div
             role="tablist"
             aria-label="Browse view"
@@ -526,7 +448,7 @@ export function ShopExplorer({
               aria-selected={filters.view === "grid"}
               data-testid="view-grid"
               onClick={() => switchView("grid")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-xl px-2.5 sm:px-4 py-2 text-sm font-bold transition-colors ${
                 filters.view === "grid"
                   ? "bg-[#2DE2D2] text-[#040B12]"
                   : "text-[#A3B5C1] hover:text-[#EAF2F5]"
@@ -540,7 +462,7 @@ export function ShopExplorer({
               aria-selected={filters.view === "swipe"}
               data-testid="view-swipe"
               onClick={() => switchView("swipe")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-xl px-2.5 sm:px-4 py-2 text-sm font-bold transition-colors ${
                 filters.view === "swipe"
                   ? "bg-[#2DE2D2] text-[#040B12]"
                   : "text-[#A3B5C1] hover:text-[#EAF2F5]"
@@ -551,256 +473,27 @@ export function ShopExplorer({
           </div>
         </div>
 
-        {/* Shared URL-synced filter bar */}
-        <form
-          onSubmit={applyDraftFilters}
-          className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
-          aria-label="Filter live inventory"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div>
-              <label htmlFor={`${sectionId}-type`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                RV type
-              </label>
-              <select
-                id={`${sectionId}-type`}
-                data-testid="filter-type"
-                value={filters.rvType}
-                onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-              >
-                <option value="">All RV types</option>
-                {RV_TYPE_OPTIONS.map(([val, label]) => (
-                  <option key={val} value={val}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                Condition
-              </label>
-              <select
-                id={`${sectionId}-condition`}
-                data-testid="filter-condition"
-                value={filters.condition}
-                onChange={(e) => updateFilterPatch({ condition: e.target.value as ShopCondition })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-              >
-                <option value="">New &amp; Used</option>
-                <option value="new">New only</option>
-                <option value="used">Used only</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={`${sectionId}-sort`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                Sort
-              </label>
-              <select
-                id={`${sectionId}-sort`}
-                data-testid="filter-sort"
-                value={filters.sort}
-                onChange={(e) => updateFilterPatch({ sort: e.target.value as ShopSort })}
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-              >
-                {SHOP_SORT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={`${sectionId}-place`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                City, state, or ZIP
-              </label>
-              <input
-                id={`${sectionId}-place`}
-                data-testid="filter-place"
-                value={placeDraft}
-                onChange={(e) => setPlaceDraft(e.target.value)}
-                placeholder="Austin, TX or 78701"
-                className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor={`${sectionId}-q`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                Make or model
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id={`${sectionId}-q`}
-                  data-testid="filter-q"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
-                  placeholder="Jayco, Airstream..."
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] placeholder:text-[#A3B5C1]/50 outline-none focus:border-[#2DE2D2]"
-                />
-                <button
-                  type="submit"
-                  data-testid="filter-apply"
-                  className="shrink-0 rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-3.5 py-2.5 text-sm inline-flex items-center gap-1 hover:brightness-110 transition-all"
-                  aria-label="Apply filters"
-                >
-                  <Search className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="toggle-more-filters"
-                onClick={() => setFiltersExpanded((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#040B12] px-3 py-1.5 text-xs font-bold text-[#EAF2F5] hover:border-[#2DE2D2]/60"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2DE2D2]" />
-                {filtersExpanded ? "Hide price & size" : "Price, length & sleeps"}
+        {!hasActiveFilters(filters) && (
+          <div className="flex overflow-x-auto gap-2 pb-3" aria-label="Browse by RV type">
+            {Object.entries(RV_TYPE_LABELS).map(([key, name]) => (
+              <button type="button" key={key} className="whitespace-nowrap rounded-full border border-white/15 bg-[#0A1A27] px-3 py-2 text-sm hover:border-[#2DE2D2]"
+                onClick={() => commitFilters({ ...filters, rvType: key as ShopFilters["rvType"], page: 1 }, { resetScroll: true })}>
+                {name}
               </button>
-
-              {hasActiveFilters(filters) && (
-                <button
-                  type="button"
-                  data-testid="clear-filters"
-                  onClick={clearAllFilters}
-                  className="inline-flex items-center gap-1 rounded-xl border border-white/15 px-3 py-1.5 text-xs font-bold text-[#A3B5C1] hover:text-[#EAF2F5]"
-                >
-                  <X className="w-3.5 h-3.5" /> Clear filters
-                </button>
-              )}
-            </div>
-
-            <p className="font-app-mono text-xs text-[#8FF5EA]" data-testid="catalog-count">
-              {filters.view === "grid"
-                ? gridData
-                  ? totalCount > 0
-                    ? `Showing ${startRow.toLocaleString("en-US")}–${endRow.toLocaleString("en-US")} of ${totalCount.toLocaleString("en-US")} eligible RVs`
-                    : "0 matching RVs"
-                  : gridLoading
-                    ? "Loading live inventory..."
-                    : ""
-                : swipeTotal > 0
-                  ? `${swipeTotal.toLocaleString("en-US")} eligible RVs in this search`
-                  : swipeLoading
-                    ? "Loading live inventory..."
-                    : ""}
-            </p>
+            ))}
           </div>
-
-          {filtersExpanded && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-white/10">
-              <div>
-                <label htmlFor={`${sectionId}-price-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Min price ($)
-                </label>
-                <input
-                  id={`${sectionId}-price-min`}
-                  data-testid="filter-price-min"
-                  inputMode="numeric"
-                  value={priceMinDraft}
-                  onChange={(e) => setPriceMinDraft(e.target.value)}
-                  placeholder="15000"
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Max price ($)
-                </label>
-                <input
-                  id={`${sectionId}-price-max`}
-                  data-testid="filter-price-max"
-                  inputMode="numeric"
-                  value={priceMaxDraft}
-                  onChange={(e) => setPriceMaxDraft(e.target.value)}
-                  placeholder="60000"
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-len-min`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Min length (ft)
-                </label>
-                <input
-                  id={`${sectionId}-len-min`}
-                  data-testid="filter-length-min"
-                  inputMode="numeric"
-                  value={lengthMinDraft}
-                  onChange={(e) => setLengthMinDraft(e.target.value)}
-                  placeholder="18"
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-len-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Max length (ft)
-                </label>
-                <input
-                  id={`${sectionId}-len-max`}
-                  data-testid="filter-length-max"
-                  inputMode="numeric"
-                  value={lengthMaxDraft}
-                  onChange={(e) => setLengthMaxDraft(e.target.value)}
-                  placeholder="35"
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Sleeps min
-                </label>
-                <select
-                  id={`${sectionId}-sleeps`}
-                  data-testid="filter-sleeps"
-                  value={filters.sleepsMin ?? ""}
-                  onChange={(e) => updateFilterPatch({ sleepsMin: e.target.value ? Number(e.target.value) : null })}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                >
-                  <option value="">Any</option>
-                  {[2, 4, 6, 8, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {n}+ people
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-radius`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Distance
-                </label>
-                <select
-                  id={`${sectionId}-radius`}
-                  data-testid="filter-radius"
-                  value={filters.radiusMiles ?? 150}
-                  disabled={!filters.zip && !filters.place && !placeDraft.trim()}
-                  onChange={(e) => updateFilterPatch({ radiusMiles: Number(e.target.value) })}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] disabled:opacity-40 outline-none focus:border-[#2DE2D2]"
-                >
-                  {RADIUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-span-2 sm:col-span-3 lg:col-span-6 flex justify-end">
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-5 py-2 text-sm hover:brightness-110 transition-all"
-                >
-                  Apply range filters
-                </button>
-              </div>
-            </div>
-          )}
-        </form>
+        )}
+        <div className="mb-3 flex items-center justify-between gap-2 text-sm">
+          <div className="min-w-0 break-words">
+            <span aria-live="polite" data-testid="catalog-count" className="font-bold text-[#8FF5EA]">
+              {(filters.view === "grid" ? gridLoading || !gridData : swipeLoading || deckSig !== sig)
+                ? (filters.view === "grid" ? gridError : swipeError) ? "" : "Loading RVs…"
+                : totalCount.toLocaleString("en-US") + (totalCount === 1 ? " RV" : " RVs")}
+            </span>
+            <span className="ml-2 text-slate-300">{filterLabels(filters)}</span>
+          </div>
+          {hasActiveFilters(filters) && <button type="button" data-testid="clear-filters" className="shrink-0 p-2 text-[#8FF5EA]" onClick={clearAllFilters}>Clear filters</button>}
+        </div>
 
         {/* GRID VIEW */}
         {filters.view === "grid" && (
@@ -811,7 +504,7 @@ export function ShopExplorer({
               </div>
             )}
 
-            {gridLoading && !gridData && (
+            {!gridError && !gridData && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="rounded-2xl bg-[#07131D] border border-white/10 overflow-hidden animate-pulse">
@@ -829,7 +522,7 @@ export function ShopExplorer({
             {gridData && gridData.items.length === 0 && !gridLoading && (
               <div className="rounded-2xl bg-[#07131D] border border-white/10 p-10 text-center">
                 <p className="font-app-display font-bold text-xl text-[#EAF2F5]">
-                  No eligible RVs match these filters.
+                  No RVs match these filters.
                 </p>
                 <p className="text-sm text-[#A3B5C1] mt-2">
                   Try widening your price range, clearing the search term, or expanding the travel radius.

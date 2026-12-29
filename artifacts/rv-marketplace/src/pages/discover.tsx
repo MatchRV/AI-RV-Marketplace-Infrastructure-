@@ -15,7 +15,6 @@ export function Discover() {
         defaultView="swipe"
         sectionId="discover-explorer"
         heading="Discover live RVs"
-        subheading="Swipe one RV at a time or switch to the paged grid — same live inventory, same filters."
       />
     </Layout>
   );

@@ -1,6 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { Search, X } from "lucide-react";
+import { InventorySearch } from "./inventory-search";
+import { defaultShopFilters, parseShopSearch } from "@/lib/shop-state";
+import { interpretShopInput, inventoryUrl } from "@/lib/shop-intent";
+import { X } from "lucide-react";
 
 interface SearchOverlayProps {
   isOpen: boolean;
@@ -8,13 +11,10 @@ interface SearchOverlayProps {
 }
 
 export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
   const [, navigate] = useLocation();
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -32,33 +32,14 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
     return () => window.removeEventListener("keydown", handleEsc);
   }, [isOpen, onClose]);
 
-  const handleSubmit = () => {
-    if (query.trim()) {
-      navigate(`/shop`);
-      onClose();
-      setQuery("");
-    }
-  };
-
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-start justify-center pt-[15vh]" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-start justify-center pt-[10vh] overflow-auto" onClick={onClose}>
       <div className="bg-card rounded-2xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-border">
-          <Search className="w-6 h-6 text-muted-foreground shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") handleSubmit(); }}
-            placeholder="Search RVs by make, model, or keywords..."
-            className="flex-1 bg-transparent text-xl text-foreground placeholder:text-muted-foreground outline-none"
-          />
-          <button onClick={onClose} className="p-1 text-muted-foreground hover:text-foreground transition-colors">
-            <X className="w-5 h-5" />
-          </button>
+        <div className="bg-[#07131D] p-4">
+          <button className="mb-2 ml-auto block p-1 text-white" aria-label="Close search" onClick={onClose}><X size={20}/></button>
+          <InventorySearch focus filters={parseShopSearch(window.location.search)} onSearch={onClose}/>
         </div>
         <div className="px-6 py-4">
           <p className="text-xs text-muted-foreground mb-3">Popular searches</p>
@@ -67,10 +48,9 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
               <button
                 key={term}
                 onClick={() => {
-                  setQuery(term);
-                  navigate(`/shop`);
+                  navigate(inventoryUrl(interpretShopInput(term) ?? defaultShopFilters()));
                   onClose();
-                  setQuery("");
+
                 }}
                 className="px-3 py-1.5 rounded-full bg-muted text-sm text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
               >

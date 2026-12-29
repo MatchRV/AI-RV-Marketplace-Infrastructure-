@@ -12,6 +12,7 @@
 import type { ManufacturerSpecRecord } from "./manufacturer-specs.js";
 import { JAYCO_SPEC_RECORDS } from "./spec-records/jayco.js";
 import { GRAND_DESIGN_SPEC_RECORDS } from "./spec-records/grand-design.js";
+import { ENTEGRA_CLASS_C_RECORDS } from "./spec-records/entegra-class-c.js";
 import { KEYSTONE_SPEC_RECORDS } from "./spec-records/keystone.js";
 
 /** Hand-verified seed records (#56). Crawled records for the same year + make + series + floorplan replace them. */
@@ -77,4 +78,5 @@ const crawledKeys = new Set(crawled.map(keyOf));
 export const MANUFACTURER_SPEC_RECORDS: ManufacturerSpecRecord[] = [
   ...SEED_SPEC_RECORDS.filter((r) => !crawledKeys.has(keyOf(r))),
   ...crawled,
+  ...ENTEGRA_CLASS_C_RECORDS,
 ];

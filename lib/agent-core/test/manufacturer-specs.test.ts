@@ -20,6 +20,25 @@ const COLEMAN: ManufacturerSpecRecord = seed.records.find((r) => r.floorplanCode
 const JAYFLIGHT: ManufacturerSpecRecord = seed.records.find((r) => r.floorplanCode === "270BHSW")!;
 const idx = buildSpecIndex(seed.records);
 
+it("matches Entegra floorplans without borrowing dimensions across years, series or chassis suffixes", () => {
+  const index = buildSpecIndex(MANUFACTURER_SPEC_RECORDS);
+  function fill(model: string, year = 2026) {
+    const unit = blank({ year, make: "Entegra Coach", rvType: "class_c", model, title: year + " Entegra Coach " + model });
+    applyManufacturerSpecs(unit, index);
+    return unit;
+  }
+  const ford = fill("Odyssey SE 22CF");
+  expect(ford.lengthFt).toMatchObject({ value: 24.75, source: "manufacturer_spec" });
+  expect(ford.lengthFt.sourceUrl).toContain("2026-odyssey-se_brochure.pdf");
+  expect(ford.sleeps.value).toBeNull();
+  expect(fill("Odyssey SE 22C").lengthFt.value).toBeCloseTo(25 + 4 / 12);
+  expect(fill("Odyssey SE 22CF", 2027).lengthFt.value).toBeNull();
+  expect(fill("Qwest 25L").freshWaterGal.value).toBeNull();
+  expect(fill("Qwest SE 25M").freshWaterGal.value).toBe(35);
+  expect(fill("Condor 22T").greyWaterGal.value).toBe(51);
+  expect(fill("Condor 22T").blackWaterGal.value).toBeNull();
+});
+
 describe("provenance vocabulary", () => {
   it("maps every source to the public label and null to unknown", () => {
     expect(provenanceLabel({ value: 30, source: "dealer_listing" })).toBe("dealer_listing");

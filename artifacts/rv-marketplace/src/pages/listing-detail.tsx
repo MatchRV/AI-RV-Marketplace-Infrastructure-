@@ -1319,7 +1319,7 @@ export function ListingDetail() {
 
       {/* ── STICKY MOBILE CTA BAR ── */}
       {!isContactFormVisible && (
-        <div className="md:hidden fixed bottom-16 left-0 right-0 z-40 px-4 pb-2">
+        <div className="md:hidden fixed bottom-16 left-0 right-0 z-40 px-4 pb-2" data-listing-cta>
           <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xl shadow-black/20 flex gap-3 p-3">
             <button
               onClick={() => {

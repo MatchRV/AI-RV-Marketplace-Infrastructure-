@@ -164,7 +164,17 @@ export function parseShopperText(query: string | undefined | null): ParsedShoppe
   if (mm.models.length) out.models = mm.models;
   if (/\bnew\b/.test(q) && !/\b(?:used|pre-?owned)\b/.test(q) && /\bnew\s+(?:rv|motorhome|trailer|class|travel|fifth|toy|tiffin|\d{4}|one|units?|models?)/.test(q)) out.condition = "new";
   else if (/\b(?:used|pre-?owned)\b/.test(q) && !/\bnew\b/.test(q)) out.condition = "used";
+  // Free-text "bunkhouse" is the same hard requirement as desired_features ["bunkhouse"].
+  // A bare "BH" in the query is not bunkhouse intent: on motorhomes BH means bath and a half.
+  if (bunkhouseIntent(q)) out.mustHave = ["bunkhouse"];
   return { constraints: out as Partial<Constraints>, fuelMentionUnclear: fuel.unclear };
+}
+
+/** Shopper asked for a bunkhouse / bunk layout. Negations stay unset. */
+export function bunkhouseIntent(text: string): boolean {
+  const q = text.toLowerCase();
+  if (/\b(?:not|no|without|non[-\s]?)\s*(?:a\s+)?(?:bunk\s*houses?|bunkhouses?|bunk\s*beds?|bunks)\b/.test(q)) return false;
+  return /\bbunk\s*houses?\b|\bbunkhouses?\b|\bbunk\s*beds?\b|\bbunk\s*rooms?\b/.test(q);
 }
 
 /**
@@ -185,6 +195,7 @@ export function profileFactsFromText(text: string | null | undefined): Partial<B
   if (parsed.condition === "new" || parsed.condition === "used") out.newOrUsed = parsed.condition;
   if (parsed.lengthMaxFt != null) out.lengthMaxFt = parsed.lengthMaxFt;
   if (parsed.sleepsMin != null) out.sleepers = parsed.sleepsMin;
+  if (parsed.mustHave?.includes("bunkhouse")) out.wantsBunks = true;
   const place = placeFromText(text);
   if (place) out.place = place;
   if (/\bnot\s+sure\s+(?:what|which)\s+(?:kind|type|rv)|\bhelp\s+me\s+(?:decide|choose|pick)\b|\bopen\s+to\s+(?:any|all)\s+types?\b/.test(q)) out.rvTypeUndecided = true;
@@ -347,6 +358,9 @@ export function mergeShopperQueryConstraints(
   if (fromQuery.priceMaxUsd != null) out.priceMaxUsd = fromQuery.priceMaxUsd;
   if (fromQuery.priceMinUsd != null) out.priceMinUsd = fromQuery.priceMinUsd;
   if (fromQuery.towVehicle) out.towVehicle = fromQuery.towVehicle;
+  if (fromQuery.mustHave?.length) {
+    out.mustHave = [...new Set([...(out.mustHave ?? []), ...fromQuery.mustHave])];
+  }
   if (fromQuery.location?.place) {
     out.location = {
       place: fromQuery.location.place,

@@ -1619,7 +1619,7 @@ html.mrv-menu-open { overflow: hidden; }
 .mrv-site .site-footer__nav ul { display: grid; gap: 10px; }
 .mrv-site .site-footer__contact { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .mrv-site .site-footer__nav a,
-.mrv-site .site-footer__bottom a { color: #c5d3db; transition: color 0.2s; }
+.mrv-site .site-footer__bottom a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: #c5d3db; transition: color 0.2s; }
 .mrv-site .site-footer__nav a:hover,
 .mrv-site .site-footer__bottom a:hover { color: var(--aqua); }
 .mrv-site .site-footer__bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 22px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.9rem; }

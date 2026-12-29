@@ -252,9 +252,18 @@
   text-transform: uppercase;
   color: #A3B5C1;
 }
-.shop-coverage .fine { margin: 10px 0 0; color: #A3B5C1; font-size: 12px; line-height: 1.45; }
+.shop-coverage .fine { margin: 10px 0 0; padding: 0 3.75rem 0.75rem 0; color: #A3B5C1; font-size: 12px; line-height: 1.45; }
+@media (max-width: 719px) {
+  .shop-coverage { padding-bottom: 5.5rem; }
+}
 @media (min-width: 720px) {
   .shop-coverage .stats__list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
 }
 
 /* Keep Clerk's title readable against either the embedded or modal theme. */

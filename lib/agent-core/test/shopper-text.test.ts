@@ -122,6 +122,10 @@ describe("shopper query constraints", () => {
     expect(c.towVehicle?.toLowerCase()).toMatch(/f-?150/);
   });
 
+  it("reads bunkhouse intent as a hard must-have", () => {
+    expect(constraintsFromShopperQuery("bunkhouse travel trailer near Tacoma").mustHave).toEqual(["bunkhouse"]);
+  });
+
   it("lets stated words override a mismatched structured class", () => {
     const merged = mergeShopperQueryConstraints(
       { rvTypes: ["class_c"], priceMaxUsd: 300000 },

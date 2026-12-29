@@ -421,11 +421,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="max-w-7xl mx-auto border-t border-white/10 mt-14 pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-white/40 gap-4">
           <span>&copy; {new Date().getFullYear()} MatchRV. All rights reserved.</span>
           <div className="flex flex-wrap items-center gap-6">
-            <ChromeLink href="/terms" className="hover:text-[#2DE2D2]">Terms of Service</ChromeLink>
-            <ChromeLink href="/privacy" className="hover:text-[#2DE2D2]">Privacy</ChromeLink>
-            <a href={marketplaceHref("/privacy#choices")} className="hover:text-[#2DE2D2]">Your privacy choices</a>
+            <ChromeLink href="/terms" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Terms of Service</ChromeLink>
+            <ChromeLink href="/privacy" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Privacy</ChromeLink>
+            <a href={marketplaceHref("/privacy#choices")} className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Your privacy choices</a>
             {!DEMO_MODE && (
-              <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2] transition-colors">
+              <a href="https://dealer.matchrv.com/" className="inline-flex min-h-11 min-w-11 items-center text-white/35 hover:text-[#2DE2D2] transition-colors">
                 For dealerships
               </a>
             )}
@@ -437,14 +437,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <footer className="md:hidden bg-[#040B12] border-t border-white/10 w-full py-8 px-4 mb-16">
         <img src="/matchrv-logo-dark.png" alt="MatchRV" width={640} height={457} loading="lazy" className="h-10 w-auto object-contain mb-3" />
         <p className="text-[#A3B5C1] text-xs mb-4">Search, swipe, compare, and ask the dealer about real RVs.</p>
-        <div className="flex flex-wrap gap-4 text-xs text-[#A3B5C1]">
-          <ChromeLink href="/terms" className="hover:text-[#2DE2D2]">Terms</ChromeLink>
-          <ChromeLink href="/privacy" className="hover:text-[#2DE2D2]">Privacy</ChromeLink>
-          <ChromeLink href="/about" className="hover:text-[#2DE2D2]">About</ChromeLink>
-          <ChromeLink href="/contact" className="hover:text-[#2DE2D2]">Contact</ChromeLink>
-          <a href={marketplaceHref("/privacy#choices")} className="hover:text-[#2DE2D2]">Your privacy choices</a>
+        <div className="flex flex-wrap gap-x-2 gap-y-1 pr-14 text-xs text-[#A3B5C1]">
+          <ChromeLink href="/terms" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Terms</ChromeLink>
+          <ChromeLink href="/privacy" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Privacy</ChromeLink>
+          <ChromeLink href="/about" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">About</ChromeLink>
+          <ChromeLink href="/contact" className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Contact</ChromeLink>
+          <a href={marketplaceHref("/privacy#choices")} className="inline-flex min-h-11 min-w-11 items-center hover:text-[#2DE2D2]">Your privacy choices</a>
           {!DEMO_MODE && (
-            <a href="https://dealer.matchrv.com/" className="text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
+            <a href="https://dealer.matchrv.com/" className="inline-flex min-h-11 min-w-11 items-center text-white/35 hover:text-[#2DE2D2]">For dealerships</a>
           )}
         </div>
         <p className="text-[10px] text-white/60 mt-3">&copy; {new Date().getFullYear()} MatchRV</p>
@@ -498,7 +498,7 @@ function OutfitterFAB() {
         <button
           onClick={() => setIsOpen(true)}
           aria-label="Open RV Outfitter"
-          className="fixed bottom-[5.25rem] right-3 md:bottom-8 md:right-6 z-40 flex min-h-11 min-w-11 items-center justify-center gap-2.5 bg-[#0B1117] text-white p-3 md:pl-3.5 md:pr-5 md:py-3 rounded-full md:rounded shadow-2xl hover:bg-[#002829] hover:scale-[1.03] active:scale-95 transition-all"
+          className="fixed bottom-[6.75rem] right-3 md:bottom-8 md:right-6 z-40 flex min-h-11 min-w-11 items-center justify-center gap-2.5 bg-[#0B1117] text-white p-3 md:pl-3.5 md:pr-5 md:py-3 rounded-full md:rounded shadow-2xl hover:bg-[#002829] hover:scale-[1.03] active:scale-95 transition-all"
         >
           <div className="w-7 h-7 rounded-full bg-[#00CED1]/20 flex items-center justify-center flex-shrink-0">
             <Zap className="w-4 h-4 text-[#00CED1]" />

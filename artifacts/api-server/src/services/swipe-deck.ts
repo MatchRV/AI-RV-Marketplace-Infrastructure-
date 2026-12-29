@@ -260,6 +260,7 @@ export function deckConstraints(q: DeckQuery & { search?: string }): Constraints
     if (!c.makes?.length && fromQuery.makes?.length) c.makes = fromQuery.makes;
     if (!c.models?.length && fromQuery.models?.length) c.models = fromQuery.models;
     if (!c.location && fromQuery.location) c.location = fromQuery.location;
+    if (!c.mustHave?.length && fromQuery.mustHave?.length) c.mustHave = fromQuery.mustHave;
   }
   return c;
 }
@@ -414,7 +415,7 @@ function catalogSearchTokens(search: string): string[] {
   const structured = Boolean(
     parsed.rvTypes?.length || parsed.priceMaxUsd || parsed.priceMinUsd || parsed.sleepsMin ||
     parsed.lengthMaxFt || parsed.lengthMinFt || parsed.location?.place || parsed.towVehicle || parsed.makes?.length ||
-    parsed.models?.length,
+    parsed.models?.length || parsed.mustHave?.length,
   );
   if (structured) {
     return [
@@ -443,7 +444,7 @@ function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: C
   const place = (q.place || q.zip || "").trim();
 
   let matched: CatalogRow[];
-  if (place || constraints.location || constraints.towVehicle) {
+  if (place || constraints.location || constraints.towVehicle || constraints.mustHave?.length) {
     const outcome = runSearch(eligible, constraints, null, { skipRadiusExpand: true });
     matched = outcome.results
       .filter((m) => m.hardStatus === "pass" && matchesCatalogExtra(m.unit, q))

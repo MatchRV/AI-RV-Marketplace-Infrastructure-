@@ -1,7 +1,7 @@
 import { DiscoveryHeader } from "@/components/layout";
 import { Discover } from "./discover";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearch } from "wouter";
+import { useSearch } from "wouter";
 import { SEO } from "@/components/seo";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { OnboardingHint, hintAlreadySeen, markHintSeen } from "@/components/swipe/onboarding-hint";
@@ -15,7 +15,7 @@ import { getAnalyticsSessionId } from "@/lib/analytics";
 import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { loadLikes, parseSwipeSearch, saveLikes } from "@/lib/swipe-session";
 import { RADIUS_STOPS, initialTravelRadius, RV_TYPE_LABELS, radiusLabel, continueDeck, isComplete, skipBroken, startDeck, swipe, type DeckState, type SwipeCard } from "@/lib/swipe-deck";
-import { SwipeWordmark } from "@/components/swipe/swipe-wordmark";
+import { defaultShopFilters, serializeShopSearch } from "@/lib/shop-state";
 
 const BASE = import.meta.env.BASE_URL || "/";
 
@@ -42,7 +42,7 @@ export function Swipe() {
   const search = useSearch();
   // Retain GPS, multi-make and price-target handoffs from the existing AI interview.
   const query = new URLSearchParams(search);
-  if (!["start", "price_target", "place", "zip", "make", "sleepsMin"].some(key => query.has(key))) {
+  if (!["start", "price_target", "sleepsMin"].some(key => query.has(key)) && query.getAll("make").length <= 1) {
     return <Discover />;
   }
   return <GuidedSwipe search={search} />;
@@ -79,6 +79,13 @@ function GuidedSwipe({ search }: { search: string }) {
     return body;
   };
 
+  const gridLink = "/shop" + serializeShopSearch({
+    ...defaultShopFilters(), rvType: filter.rvType, make: filter.makes?.join(",") ?? "",
+    priceMinUsd: filter.priceMinUsd, priceMaxUsd: filter.priceMaxUsd,
+    sleepsMin: filter.sleepsMin ?? null, fuel: filter.fuelType ?? "",
+    lengthMinFt: filter.lengthMinFt, lengthMaxFt: filter.lengthMaxFt,
+    zip: filter.zip || (filter.coords ? zipUsed ?? "" : ""), place: filter.place, radiusMiles: filter.radiusMiles,
+  });
   const radius = initialTravelRadius(filter.radiusMiles);
   const farther = RADIUS_STOPS.find(m => m > radius);
   const alternatives: [string, Partial<DeckFilter>][] = [];
@@ -185,6 +192,7 @@ function GuidedSwipe({ search }: { search: string }) {
           <button type="button" disabled={continuing || phase === "loading"} className="min-h-11 rounded-full py-2.5 text-sm font-extrabold" style={{ border: `1.5px solid ${NAVY}`, color: NAVY }} onClick={() => { setHintOpen(false); setPhase("filter"); }}>Change filters</button>
         </div>
         <div className="max-w-md mx-auto px-4 sm:pb-2 flex items-center justify-between gap-2">
+          {phase === "deck" && <a href={gridLink} className="font-bold underline">Grid</a>}
           {phase === "deck" && deck && <span className="text-sm font-semibold">{filter.rvType ? RV_TYPE_LABELS[filter.rvType] : "All RVs"} · {radiusLabel(deck.radiusMiles)}</span>}
           <button type="button" className="min-h-11 text-sm font-bold underline" style={{ color: NAVY }} onClick={() => setHintOpen(true)}>Replay swipe tips</button>
         </div>

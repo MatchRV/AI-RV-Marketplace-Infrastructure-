@@ -1,3 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider } from "@/contexts/auth-context";
+import { setPrerenderSite } from "@/lib/site-host";
 import { inflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -155,13 +158,22 @@ describe("swipe header wordmark", () => {
   });
 
   it("places that wordmark in the swipe header without an overflow window", () => {
-    const html = renderToStaticMarkup(
-      <HelmetProvider>
-        <Router hook={() => ["/", () => {}]} searchHook={() => ""}>
-          <Swipe />
-        </Router>
-      </HelmetProvider>,
-    );
+    setPrerenderSite("consumer");
+    let html: string;
+    try {
+      const result = renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <AuthProvider><HelmetProvider>
+            <Router hook={() => ["/swipe", () => {}]} searchHook={() => ""}>
+              <Swipe />
+            </Router>
+          </HelmetProvider></AuthProvider>
+        </QueryClientProvider>
+      );
+      html = result.match(/<header[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
+    } finally {
+      setPrerenderSite(null);
+    }
     expect(html).toContain('aria-label="MatchRV home"');
     expect(html).toContain(`src="${SWIPE_WORDMARK.src}"`);
     expect(html).toContain("object-contain");

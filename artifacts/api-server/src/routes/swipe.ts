@@ -144,6 +144,9 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
   const isLuxuryReq = classifyHost(req.hostname) === "luxury" || str("luxury") === "1";
   const rawMake = str("make").slice(0, 160);
   const luxuryMakes = luxuryMakeScope(rawMake);
+  const selectedMakes = !isLuxuryReq && !luxuryMakes && rawMake.includes(",")
+    ? rawMake.split(",").map(v => v.trim()).filter(Boolean).slice(0, 6).map(v => canonicalBrand(v) ?? v)
+    : undefined;
   const singleLuxuryBrand = rawMake ? canonicalLuxuryBrand(rawMake) : null;
   const make = rawMake ? (singleLuxuryBrand ?? canonicalBrand(rawMake) ?? rawMake) : undefined;
   const rawModel = (str("model") || str("series")).slice(0, 60);
@@ -220,7 +223,7 @@ router.get("/swipe/catalog", async (req: Request, res: Response) => {
       sort,
       offset,
       limit,
-      makes: luxuryMakes ?? (make ? [make] : undefined),
+      makes: luxuryMakes ?? (selectedMakes?.length ? selectedMakes : make ? [make] : undefined),
       models: rawModel ? [rawModel] : undefined,
       yearMin,
       yearMax,

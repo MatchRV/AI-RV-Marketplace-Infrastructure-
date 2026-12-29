@@ -1,3 +1,6 @@
+import { trackSwipe } from "@/lib/swipe-analytics";
+import { getAnalyticsSessionId } from "@/lib/analytics";
+import { trackWebsiteProductEvent } from "@/lib/product-analytics";
 import { interpretShopInput, dollars } from "@/lib/shop-intent";
 import { photoLedLead } from "@workspace/agent-core";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -420,7 +423,8 @@ export function ShopExplorer({
 
     let cancelled = false;
     const savedCursor = loadSwipeCursor(basePath, sig);
-    const initialLimit = Math.min(60, Math.max(SWIPE_BATCH_SIZE, savedCursor?.catalogOffset ?? SWIPE_BATCH_SIZE));
+    const batch = discovery ? DECK_LIMIT : SWIPE_BATCH_SIZE;
+    const initialLimit = Math.min(60, Math.max(batch, savedCursor?.catalogOffset ?? batch));
     const initialOffset = savedCursor && savedCursor.catalogOffset > 60 ? Math.max(0, savedCursor.catalogOffset - 60) : 0;
     const qs = catalogQueryString(filters, initialOffset, initialLimit, { luxuryMode });
 
@@ -453,7 +457,7 @@ export function ShopExplorer({
       cancelled = true;
       request.abort();
     };
-  }, [basePath, deck, deckSig, filters, sig, luxuryMode, attempt]);
+  }, [basePath, deck, deckSig, filters, sig, luxuryMode, attempt, discovery]);
 
   // Persist swipe cursor to personal sessionStorage whenever deck advances
   useEffect(() => {
@@ -466,21 +470,38 @@ export function ShopExplorer({
     });
   }, [basePath, deck, deckSig, sig, swipeOffset]);
 
+  const visibleSwipeId = discovery && filters.view === "swipe" && deckSig === sig ? deck?.current?.id : undefined;
+  useEffect(() => {
+    if (!visibleSwipeId) return;
+    let sessionId: string | undefined;
+    try { sessionId = getAnalyticsSessionId(); } catch { /* storage disabled */ }
+    trackWebsiteProductEvent({ event: "website_card_viewed", listingId: visibleSwipeId, surface: "swipe", sessionId });
+  }, [visibleSwipeId]);
+
   const handleSwipe = useCallback(
     (liked: boolean) => {
       if (!deck?.current) return;
+      if (discovery) {
+        const c = deck.current;
+        trackSwipe(liked ? "swipe_like" : "swipe_pass", { unitId: c.id, position: deck.shown.length, rvType: c.rvType, priceUsd: c.priceUsd });
+        if (liked) {
+          let sessionId: string | undefined;
+          try { sessionId = getAnalyticsSessionId(); } catch { /* storage disabled */ }
+          trackWebsiteProductEvent({ event: "website_inventory_attention", listingId: c.id, surface: "swipe", action: "like", sessionId });
+        }
+      }
       const next = swipe(deck, liked);
       if (liked && typeof window !== "undefined") {
         saveLikes(window.localStorage, next.liked);
       }
       setDeck(next);
     },
-    [deck],
+    [deck, discovery],
   );
 
   // Keyboard shortcuts for swipe view (ArrowLeft pass, ArrowRight like)
   useEffect(() => {
-    if (typeof window === "undefined" || filters.view !== "swipe" || !deck?.current || detail) return;
+    if (typeof window === "undefined" || filters.view !== "swipe" || !deck?.current || deckSig !== sig || detail) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
@@ -496,8 +517,10 @@ export function ShopExplorer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deck?.current, detail, filters.view, handleSwipe]);
+  }, [deck?.current, deckSig, sig, detail, filters.view, handleSwipe]);
 
+  const activeSearch = useRef(sig);
+  useEffect(() => { activeSearch.current = sig; }, [sig]);
   const handleContinueSwiping = async () => {
     if (!deck || swipeContinuing) return;
     setSwipeContinuing(true);
@@ -511,9 +534,8 @@ export function ShopExplorer({
 
       if (unseenInPool < DECK_LIMIT && swipeHasMore) {
         const qs = catalogQueryString(filters, swipeOffset, SWIPE_BATCH_SIZE, { luxuryMode });
-        const res = await fetch(`${BASE}api/swipe/catalog?${qs}`, { signal: AbortSignal.timeout(15000) });
-        const data = (await res.json().catch(() => ({}))) as CatalogResponse & { guidance?: string };
-        if (!res.ok) throw new Error(data.guidance ?? "Could not load more RVs.");
+        const data = await loadCatalog(`${BASE}api/swipe/catalog?${qs}`);
+        if (activeSearch.current !== sig) return;
         fresh = data.items ?? [];
         nextOffset = data.nextOffset ?? swipeOffset + fresh.length;
         nextHasMore = Boolean(data.hasMore);
@@ -525,7 +547,7 @@ export function ShopExplorer({
       const next = continueDeck(deck, fresh, DECK_LIMIT);
       setDeck(next);
     } catch (err: unknown) {
-      setSwipeError(err instanceof Error ? err.message : "Could not load more RVs right now.");
+      if (activeSearch.current === sig) setSwipeError(err instanceof Error ? err.message : "Could not load more RVs right now.");
     } finally {
       setSwipeContinuing(false);
     }

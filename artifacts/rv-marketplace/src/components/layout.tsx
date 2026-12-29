@@ -48,7 +48,7 @@ export function DiscoveryHeader() {
   return <header className="mrv-nav">
     <style>{discoveryCss}</style>
     <div role="navigation" aria-label="Shoppers">
-      <a href="/" aria-label="MatchRV home"><img src="/home-assets/matchrv-logo-144.webp" width="72" height="48" alt="MatchRV" /></a>
+      <a href="/" aria-label="MatchRV home"><img className="object-contain" src="/matchrv-logo-wordmark.png" width="931" height="284" alt="MatchRV" /></a>
       {discoveryLinks.map(link)}
       <details><summary>More</summary><div>
         {moreLinks.map(link)}

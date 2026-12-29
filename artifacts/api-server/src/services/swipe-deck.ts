@@ -121,20 +121,27 @@ export function dealerKey(u: CanonicalUnit): string {
 // Keep image decoding off the request path. Check the reported cohorts first, then
 // the highest-ranked inventory. Store decisions against URLs, never a model blacklist.
 const photoReview = perSnapshot(() => new Map<string, boolean>());
+const rejectedPhotoUnits = perSnapshot(() => new Set<string>());
 export async function reviewDiscoveryPhotos() {
   const decisions = photoReview();
+  const rejected = rejectedPhotoUnits();
   const units = deckEligibleScreenedUnits();
-  const reported = units.filter(u => (u.year === 2028 && /\birok\b/i.test(u.title)) ||
-    (u.year === 2027 && /\b(?:roamer|essex)\b/i.test(u.title)));
+  const reported = [
+    ...units.filter(u => u.year === 2028 && /\birok\b/i.test(u.title)).slice(0, 12),
+    ...units.filter(u => u.year === 2027 && /\broamer\b/i.test(u.title)).slice(0, 12),
+    ...units.filter(u => u.year === 2027 && /\bessex\b/i.test(u.title)).slice(0, 12),
+  ];
   const firstPage = units.sort((a, b) => b.year - a.year || (a.priceUsd.value ?? 0) - (b.priceUsd.value ?? 0)).slice(0, 24);
-  const targets = Array.from(new Set([...reported.slice(0, 36), ...firstPage]));
+  const targets = Array.from(new Set([...reported, ...firstPage]));
   for (const u of targets) {
+    if (decisions !== photoReview()) return;
     for (const url of deckPhotos(u).filter(p => presentPhotoLedLead([p])).slice(0, 3)) {
       const verdict = await validateLuxuryPhoto(url);
       const usable = verdict.status === "valid_photo";
       decisions.set(url, usable);
       if (usable) break;
     }
+    if (!hasCardLead(u, decisions)) rejected.add(u.id);
   }
   if (decisions === photoReview()) catalogCache().lists.clear();
 }
@@ -969,9 +976,9 @@ export function queryEligibleCatalog(q: CatalogQuery, opts: { corpus?: Canonical
       state.lists.set(cacheKey, hit);
       rows = hit;
     } else {
-      const decisions = photoReview();
+      const rejected = rejectedPhotoUnits();
       rows = buildCatalogRows(state.eligible, normalizedQ).rows;
-      if (decisions.size) rows = rows.filter(row => hasCardLead(row.unit, decisions));
+      if (rejected.size) rows = rows.filter(row => !rejected.has(row.unit.id));
       state.lists.set(cacheKey, rows);
       if (state.lists.size > CATALOG_CACHE_MAX) state.lists.delete(state.lists.keys().next().value!);
     }

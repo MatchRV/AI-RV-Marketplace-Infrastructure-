@@ -124,6 +124,17 @@ footer nav{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
 
 <script>
 (function () {
+  var source = new URLSearchParams(location.search);
+  ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(function (key) {
+    if (!source.get(key)) return;
+    document.querySelectorAll('form[action="/shop"]').forEach(function (form) {
+      var field = document.createElement("input");
+      field.type = "hidden";
+      field.name = key;
+      field.value = source.get(key).slice(0, 80);
+      form.appendChild(field);
+    });
+  });
   function measure() {
     try {
       if (navigator.globalPrivacyControl === true || localStorage.getItem("mrv_privacy_optout") === "1") return;
@@ -135,7 +146,7 @@ footer nav{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
       };
       send({ event: "website_page_view", path: "/" });
       document.addEventListener("click", function (e) {
-        var a = e.target && e.target.closest ? e.target.closest("a[data-cta]") : null;
+        var a = e.target && e.target.closest ? e.target.closest("a[data-cta],button[data-cta]") : null;
         if (a) send({ event: "website_cta_click", cta: a.getAttribute("data-cta"), surface: "home", path: "/" });
       }, true);
     } catch (err) { /* measurement must never break the page */ }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { interpretShopInput, inventoryUrl } from "../src/lib/shop-intent";
+import { interpretShopInput, inventoryAskUrl, inventoryUrl } from "../src/lib/shop-intent";
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8");
 
@@ -21,5 +21,8 @@ describe("website Outfitter offers the existing swipe page", () => {
     expect(interpretShopInput("What is a fifth wheel?", undefined, true)).toBeNull();
     const filters = interpretShopInput("Show me a Holiday Rambler Class A under $250k", undefined, true);
     expect(inventoryUrl(filters!)).toBe("/shop?type=class_a&price_max=250000&q=Holiday+Rambler");
+    expect(inventoryAskUrl("Show me a Holiday Rambler Class A under $250k")).toBe("/shop?type=class_a&price_max=250000&q=Holiday+Rambler");
+    expect(inventoryAskUrl("Class A")).toBeNull();
+    expect(inventoryAskUrl("What is a fifth wheel?")).toBeNull();
   });
 });

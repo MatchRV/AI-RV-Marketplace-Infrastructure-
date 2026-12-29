@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import { interpretShopInput, inventoryUrl } from "@/lib/shop-intent";
+import { interpretShopInput, inventoryAskUrl, inventoryUrl } from "@/lib/shop-intent";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useOutfitterChat } from "@workspace/api-client-react";
 import type {
@@ -70,6 +70,13 @@ export function useChatSession(mode: "report" | "shop" | "answers" = "report") {
       const filters = interpretShopInput(rawContent, undefined, true);
       if (filters) {
         navigate(inventoryUrl(filters));
+        window.scrollTo(0, 0);
+        return;
+      }
+    } else if (mode === "report") {
+      const url = inventoryAskUrl(rawContent);
+      if (url) {
+        navigate(url);
         window.scrollTo(0, 0);
         return;
       }

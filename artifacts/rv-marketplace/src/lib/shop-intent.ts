@@ -28,7 +28,8 @@ export function interpretShopInput(raw: string, current = defaultShopFilters(), 
   // Keep personal details and financing questions out of anonymous catalog URLs.
   if (/@|\b\d{10,}\b|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b|\b(?:per month|a month|monthly|down payment|payments?|financing)\b|\/mo\b/i.test(text)) return null;
 
-  const { constraints: c } = parseShopperText(text);
+  const parsed = parseShopperText(text);
+  const c = parsed.constraints;
   const types = c.rvTypes ?? [];
   const type = types.length === 1 ? types[0]
     : types.length === 3 && types.every(t => t.startsWith("class_")) ? "motorhome" : "";
@@ -70,7 +71,7 @@ export function interpretShopInput(raw: string, current = defaultShopFilters(), 
   terms = terms.replace(/\b(?:class[ -]?[abc]|diesel pushers?|camper vans?|travel trailers?|tt|(?:fifth|5th)[ -]?wheels?|toy haulers?|truck campers?|pop[- ]?ups?(?: campers?)?|tent trailers?|motor ?homes?|motor ?coaches|motor ?coach|rvs?|new|used|pre[- ]?owned)\b/ig, " ")
     .replace(/\b(?:i'm|we're|i|we|am|are|would|could|can|you|do|have|like|want|need|looking|interested|look|at|please|show|see|find|me|us|my|perfect|help|buy|browse|search|available|inventory|listings?|options?|what|there|any|some|all|your|a|an|the|to|for|in|near|is|with|that|and|of|within|miles?|only|cash|total|up)\b/ig, " ")
     .replace(/[,!?+$:]/g, " ").replace(/\s+[-–]\s+/g, " ").replace(/\s+/g, " ").trim();
-  const fuel = c.fuelType ?? (/\bgas\b/i.test(terms) && !c.fuelMentionUnclear ? "gas" : "");
+  const fuel = c.fuelType ?? (/\bgas\b/i.test(terms) && !parsed.fuelMentionUnclear ? "gas" : "");
   if (fuel) terms = terms.replace(/\b(?:gas|gasoline|diesels?|pushers?)\b/ig, " ").replace(/\s+/g, " ").trim();
   const named = Boolean(type || c.makes?.length || c.models?.length || condition || fuel);
   const refine = !terms && !type && !c.makes?.length && !c.models?.length &&
@@ -98,4 +99,12 @@ export function interpretShopInput(raw: string, current = defaultShopFilters(), 
 export function inventoryUrl(filters: ShopFilters) {
   const qs = serializeShopSearch(filters);
   return "/shop" + qs + (filters.priceMaxUsd || filters.priceMinUsd ? "" : (qs ? "&" : "?") + "refine=1");
+}
+
+/** Explicit inventory asks leave the Outfitter interview and open the catalog. Short interview answers stay in chat. */
+export function inventoryAskUrl(raw: string): string | null {
+  const text = raw.trim();
+  if (!text || !request.test(text)) return null;
+  const filters = interpretShopInput(text, undefined, true);
+  return filters ? inventoryUrl(filters) : null;
 }

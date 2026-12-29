@@ -1,3 +1,5 @@
+import { useLocation } from "wouter";
+import { interpretShopInput, inventoryUrl } from "@/lib/shop-intent";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useOutfitterChat } from "@workspace/api-client-react";
 import type {
@@ -30,11 +32,14 @@ function expandShorthands(text: string): string {
   return result;
 }
 
-export function useChatSession() {
+export function useChatSession(mode: "report" | "shop" | "answers" = "report") {
+  const [, navigate] = useLocation();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      content: "I'm your RV Outfitter. What kind of RV are you looking for? I'll ask for a rough price range next, or you can start with https://matchrv.com/swipe."
+      content: mode === "report"
+        ? "I'm your RV Outfitter. What kind of RV are you looking for? I'll ask for a rough price range next, or you can start with https://matchrv.com/swipe."
+        : "What would you like to know or see?"
     }
   ]);
   const [sessionId, setSessionId] = useState<string>(`session_${Math.random().toString(36).substr(2, 9)}`);
@@ -61,7 +66,15 @@ export function useChatSession() {
   const sendMessage = useCallback(async (rawContent: string) => {
     if (!rawContent.trim() || chatMutation.isPending) return;
 
-    const content = expandShorthands(rawContent);
+    if (mode === "shop") {
+      const filters = interpretShopInput(rawContent, undefined, true);
+      if (filters) {
+        navigate(inventoryUrl(filters));
+        window.scrollTo(0, 0);
+        return;
+      }
+    }
+    const content = mode === "report" ? expandShorthands(rawContent) : rawContent;
     // Reset noMatch state when user sends a new message
     setNoMatch(false);
     setExpansionSuggestions([]);
@@ -75,7 +88,8 @@ export function useChatSession() {
       try {
         const response = await chatMutation.mutateAsync({
           data: {
-            messages: messagesWithListingContext(newMessages),
+            messages: mode === "report" ? messagesWithListingContext(newMessages) : newMessages.slice(1),
+            ...(mode === "report" ? {} : { answerOnly: true }),
             sessionId,
             buyerProfile: profile,
           }
@@ -90,7 +104,7 @@ export function useChatSession() {
         });
 
         if (response.sessionId) setSessionId(response.sessionId);
-        if (response.updatedProfile) {
+        if (mode === "report" && response.updatedProfile) {
           setProfile(response.updatedProfile);
           try {
             localStorage.setItem("rv_outfitter_session", JSON.stringify({
@@ -163,7 +177,7 @@ export function useChatSession() {
     };
 
     await attemptRequest(2);
-  }, [messages, sessionId, profile, chatMutation]);
+  }, [messages, sessionId, profile, chatMutation, mode, navigate]);
 
   return {
     messages,

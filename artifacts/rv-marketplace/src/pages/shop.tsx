@@ -4,6 +4,7 @@ import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { InventoryCoverage, TypeCount } from "@/components/inventory-coverage";
 import { ShopExplorer } from "@/components/shop-explorer";
+import { interpretShopInput, inventoryUrl } from "@/lib/shop-intent";
 import { OUTFITTER_PROMPT_KEY } from "@/lib/site-host";
 import { ArrowRight, GitCompare, MapPin, MessageCircle, Scale, Search, Sparkles } from "lucide-react";
 
@@ -63,6 +64,11 @@ export function Shop() {
   function askOutfitter(event: FormEvent) {
     event.preventDefault();
     const text = prompt.trim();
+    const filters = text ? interpretShopInput(text) : null;
+    if (filters) {
+      navigate(inventoryUrl(filters));
+      return;
+    }
     if (text) {
       try {
         sessionStorage.setItem(OUTFITTER_PROMPT_KEY, text);

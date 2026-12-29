@@ -756,10 +756,11 @@ export function ShopExplorer({
                     id={`${sectionId}-type`}
                     data-testid="filter-type"
                     value={filters.rvType}
-                    onChange={(e) => updateFilterPatch({ rvType: e.target.value as RvType | "" })}
+                    onChange={(e) => updateFilterPatch({ rvType: e.target.value as ShopFilters["rvType"] })}
                     className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                   >
                     <option value="">All RV types</option>
+                    <option value="motorhome">All motorhomes</option>
                     {RV_TYPE_OPTIONS.map(([val, label]) => (
                       <option key={val} value={val}>
                         {label}
@@ -768,6 +769,23 @@ export function ShopExplorer({
                   </select>
                 </div>
                 )}
+
+                <div>
+                  <label htmlFor={`${sectionId}-fuel`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                    Fuel
+                  </label>
+                  <select
+                    id={`${sectionId}-fuel`}
+                    data-testid="filter-fuel"
+                    value={filters.fuel ?? ""}
+                    onChange={(e) => updateFilterPatch({ fuel: e.target.value as ShopFilters["fuel"] })}
+                    className="w-full min-h-11 rounded-xl bg-[#040B12] border border-white/15 px-3 py-2.5 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                  >
+                    <option value="">Any fuel</option>
+                    <option value="diesel">Diesel</option>
+                    <option value="gas">Gas</option>
+                  </select>
+                </div>
 
                 <div>
                   <label htmlFor={`${sectionId}-condition`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">

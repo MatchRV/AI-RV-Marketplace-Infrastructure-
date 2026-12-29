@@ -2,6 +2,8 @@ import { publicListingId } from "@workspace/agent-core";
 import { Link, useRoute } from "wouter";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
+import { displayTitle } from "@/lib/swipe-deck";
+import { RvOverview } from "@/components/rv-overview";
 import { ListingInsights, useListingInsights } from "@/components/listing-insights";
 import { useGetListing, useTowMatch } from "@workspace/api-client-react";
 import type { TowMatchResponse } from "@workspace/api-client-react";
@@ -389,7 +391,7 @@ export function ListingDetail() {
   // Only claim what the data backs (see lib/listing-claims.ts).
   const priceAnalysis = hasPriceAnalysis(listing);
   const domLabel = daysOnMarketLabel(listing as { firstSeenAt?: string | null });
-  const aboutText = cleanDescription(listing.description);
+  const aboutText = cleanDescription(listing.description) || cleanDescription(insights?.dealerDescription);
   const facts = listing as unknown as { generator?: boolean | null; solar?: boolean | null };
   const cleanLocation = (listing.location ?? "").replace(/^\s*,\s*|\s*,\s*$/g, "").trim();
   const isPor = Boolean((listing as { priceOnRequest?: boolean }).priceOnRequest) || !(Number(listing.price) > 0);
@@ -397,7 +399,9 @@ export function ListingDetail() {
   if (typeof listing.length === "number" && listing.length > 0) {
     knownSpecs.push({ label: "Length", value: `${listing.length} ft` });
   }
-  if (typeof listing.slides === "number" && listing.slides > 0) {
+  if (insights?.specs.some(s => s.label === "Slide-outs" && s.value === "0")) {
+    knownSpecs.push({ label: "Slides", value: 0 });
+  } else if (typeof listing.slides === "number" && listing.slides > 0) {
     knownSpecs.push({ label: "Slides", value: listing.slides });
   }
   if (typeof listing.sleeps === "number" && listing.sleeps > 0) {
@@ -546,7 +550,7 @@ export function ListingDetail() {
               </span>
             </div>
             <h1 className="font-display font-black text-2xl md:text-3xl text-[#161d1d] leading-tight tracking-tight cursor-default select-none">
-              {listing.title}
+              {displayTitle(listing.title)}
             </h1>
             {(cleanLocation || domLabel) && (
               <div className="flex items-center gap-1.5 text-sm text-[#3b4949] mt-2">
@@ -729,12 +733,16 @@ export function ListingDetail() {
             )}
 
             {/* Description */}
-            {aboutText && (
-              <div className="bg-white rounded-[2rem] border border-[#E2E8F0] p-8">
-                <h2 className="font-display font-black text-xl text-[#161d1d] mb-4 cursor-default select-none">About This RV</h2>
-                <p className="text-[#3b4949] leading-relaxed whitespace-pre-line">{aboutText}</p>
-              </div>
-            )}
+            <section className="bg-white rounded-[2rem] border border-[#E2E8F0] p-5 sm:p-8">
+              <h2 className="font-display font-black text-xl text-[#161d1d] mb-3">About this RV</h2>
+              <RvOverview type={insights?.typeLabel || formatRvType(listing.type)} specs={[...knownSpecs, ...(insights?.specs ?? [])]} />
+              {aboutText && (
+                <details className="mt-4" open={aboutText.length <= 520}>
+                  <summary className="cursor-pointer font-bold">Dealer’s description</summary>
+                  <p className="mt-2 text-[#3b4949] leading-relaxed whitespace-pre-line">{aboutText}</p>
+                </details>
+              )}
+            </section>
 
             {insights && <ListingInsights insights={insights} />}
 
@@ -1012,9 +1020,11 @@ export function ListingDetail() {
                     <div>
                       <div className="font-bold text-[#161d1d]">{listing.dealer.name}</div>
                       <div className="text-xs text-[#3b4949]">{listing.dealer.city}, {listing.dealer.state}</div>
-                      <div className="text-xs font-bold text-amber-700 mt-0.5">
-                        ★ {listing.dealer.rating?.toFixed(1)} · {listing.dealer.reviewCount} reviews
-                      </div>
+                      {listing.dealer.rating != null && (listing.dealer.reviewCount ?? 0) > 0 && (
+                        <div className="text-xs font-bold text-amber-700 mt-0.5">
+                          ★ {listing.dealer.rating.toFixed(1)} · {listing.dealer.reviewCount} reviews
+                        </div>
+                      )}
                     </div>
                   </div>
 

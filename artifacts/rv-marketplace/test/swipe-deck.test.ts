@@ -33,6 +33,12 @@ describe("swipe card fields", () => {
 });
 
 describe("dealer diversity", () => {
+  it("continues through every available card when one dealer has all the matches", () => {
+    const pool = Array.from({ length: 7 }, () => card());
+    let deck = startDeck(pool, 150);
+    while (deck.current) deck = swipe(deck, false);
+    expect(new Set(deck.shown.map(c => c.id)).size).toBe(7);
+  });
   it("the first 10 cards have at most 2 from the same dealer, even when one dealer ranks highest", () => {
     // One big dealer with 30 close, well-ranked units; 8 smaller dealers with 3 each further away.
     const big = Array.from({ length: 30 }, () => card({ dealerKey: "big", distanceMiles: 2 }));
@@ -211,4 +217,16 @@ describe("continuation after 20 swipes", () => {
     expect(deckTargetLimit(s)).toBe(60);
     expect(s.shown.length).toBe(41);
   });
+});
+
+it("can pass an entire local search without repeats or previously saved RVs", () => {
+  const cards = Array.from({ length: 65 }, () => card({ rvType: "class_c" }));
+  let s = startDeck(cards.slice(0, 60), 150, [cards[1]]);
+  s.roundLimit = s.pool.length;
+  while (s.current) s = swipe(s, false);
+  expect(s.shown.length).toBe(59);
+  s = continueDeck(s, cards.slice(59), 5);
+  while (s.current) s = swipe(s, false);
+  expect(new Set(s.shown.map(c => c.id)).size).toBe(64);
+  expect(s.shown).not.toContain(cards[1]);
 });

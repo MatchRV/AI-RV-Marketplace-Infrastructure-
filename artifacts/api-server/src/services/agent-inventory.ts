@@ -6,6 +6,7 @@
 
 // Registers the lazy US ZIP → centroid table used by shopper search locations (no I/O until a ZIP is searched).
 import "./zip-centroids";
+import { recoverListingFacts } from "./listing-recovery";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -252,6 +253,7 @@ export function getInventory(): InventoryIndex {
     let buf: Buffer | null = decompress(path, raw);
     const snapshot = parseSnapshotBuffer(buf);
     buf = null;
+    recoverListingFacts(snapshot.units);
     const next = buildInventoryIndex(snapshot);
     const ms = Math.round(performance.now() - t0);
     currentVersion = describe(path, raw, next, ms);
@@ -313,6 +315,7 @@ export async function prepareSnapshot(file: { path: string; raw: Buffer }): Prom
   buf = null;
   if (!snapshot || !Array.isArray((snapshot as { units?: unknown }).units)) throw new Error("snapshot has no units array");
   await new Promise<void>((r) => setImmediate(r));
+  recoverListingFacts(snapshot.units);
   const next = buildInventoryIndex(snapshot);
   const ms = performance.now() - t0;
   return { index: next, version: describe(file.path, file.raw, next, ms) };

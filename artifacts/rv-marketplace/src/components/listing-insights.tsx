@@ -68,7 +68,7 @@ export function useListingInsights(rawListingId: string) {
   });
 }
 
-const card = "bg-white rounded-[2rem] border border-[#E2E8F0] p-8";
+const card = "bg-white rounded-[2rem] border border-[#E2E8F0] p-5 sm:p-8";
 const h3 = "font-display font-black text-xl text-[#161d1d] mb-4 cursor-default select-none";
 
 export function ListingInsights({ insights }: { insights: UnitInsights }) {
@@ -87,30 +87,10 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
         </section>
       )}
 
-      {tow && (
-        <section id="tow-check" className={card}>
-          <h2 className={h3}>What can tow it</h2>
-          <p className="text-[#3b4949] leading-relaxed">{tow.summary}</p>
-          {tow.comfortable.length > 0 && (
-            <p className="mt-3 text-sm"><strong>Rated with margin in any configuration:</strong> {tow.comfortable.join(", ")}</p>
-          )}
-          {tow.dependsOnConfig.length > 0 && (
-            <p className="mt-2 text-sm"><strong>Some configurations only:</strong> {tow.dependsOnConfig.join(", ")}</p>
-          )}
-          {tow.tooHeavy.length > 0 && (
-            <p className="mt-2 text-sm"><strong>Not rated for it:</strong> {tow.tooHeavy.join(", ")}</p>
-          )}
-          <p className="mt-3 text-xs text-[#3b4949]">
-            Planning guidance from MatchRV's tow reference table, not a safety determination. Check your vehicle's door-jamb sticker and owner's manual.{" "}
-            <a className="underline" href={`${BASE}tow-guide`}>How tow ratings work</a>.
-          </p>
-        </section>
-      )}
-
       {specs.length > 0 && (
         <section id="specs" className={card}>
           <h2 className={h3}>Specs</h2>
-          <table className="w-full text-sm">
+          <table className="w-full text-sm [overflow-wrap:anywhere]">
             <tbody>
               {specs.map((r) => (
                 <tr key={r.label} className="border-b border-[#E2E8F0] last:border-0">
@@ -121,6 +101,31 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+
+      {tow && (
+        <section id="tow-check" className={card}>
+          <h2 className={h3}>What can tow it</h2>
+          <p className="text-[#3b4949] leading-relaxed">{tow.summary}</p>
+          {(tow.comfortable.length + tow.dependsOnConfig.length + tow.tooHeavy.length > 0) && (
+            <details className="mt-3">
+              <summary className="cursor-pointer font-bold">See tow vehicles by configuration</summary>
+              {tow.comfortable.length > 0 && (
+                <p className="mt-3 text-sm"><strong>Rated with margin in any configuration:</strong> {tow.comfortable.join(", ")}</p>
+              )}
+              {tow.dependsOnConfig.length > 0 && (
+                <p className="mt-2 text-sm"><strong>Some configurations only:</strong> {tow.dependsOnConfig.join(", ")}</p>
+              )}
+              {tow.tooHeavy.length > 0 && (
+                <p className="mt-2 text-sm"><strong>Not rated for it:</strong> {tow.tooHeavy.join(", ")}</p>
+              )}
+            </details>
+          )}
+          <p className="mt-3 text-xs text-[#3b4949]">
+            Planning guidance from MatchRV's tow reference table, not a safety determination. Check your vehicle's door-jamb sticker and owner's manual.{" "}
+            <a className="underline" href={`${BASE}tow-guide`}>How tow ratings work</a>.
+          </p>
         </section>
       )}
 

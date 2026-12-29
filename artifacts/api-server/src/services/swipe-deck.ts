@@ -9,13 +9,15 @@
  */
 import { createHash } from "node:crypto";
 import { brandMatches, canonicalBrand, constraintsFromShopperQuery, dealerVideoUrl, listingPhotoRole, modelMatches, youtubeVideoId, runSearch, unitMakeModel, type CanonicalUnit, type Constraints, type Fact, type RvType, type UnitMatch } from "@workspace/agent-core";
-import { presentListingPhotos } from "./listing-photo-present";
+import { presentListingPhotos, presentPhotoLedLead } from "./listing-photo-present";
 import { perSnapshot } from "./agent-inventory";
 import { getScreenedInventory } from "./screened-inventory";
 import { checkPhoto } from "./search-ready";
 import { deckPhoto, displayMake, deckEligible, deckEligibleScreenedUnits, deckPhotos, deckLeadPhoto } from "./deck-eligibility";
 export { deckPhoto, displayMake, deckEligible };
-import { isBoilerplateDescription } from "../lib/description-boilerplate";
+import { additionalSpecs } from "../lib/published-specs";
+import { cleanDescriptionText } from "../lib/description-boilerplate";
+export { cleanDescriptionText, looksLikeCustomerReview } from "../lib/description-boilerplate";
 import {
   deduplicateLuxuryUnits,
   evaluateLuxuryEligibility,
@@ -104,8 +106,8 @@ export function publishedPrice(u: CanonicalUnit): number | null {
   const p = u.priceUsd;
   return p.value !== null && p.value > 0 && p.source !== null && PRICE_SOURCES.has(p.source) ? p.value : null;
 }
-function knownSpec(f: Fact<number> | undefined): number | undefined {
-  if (!f || f.value === null || !(f.value > 0) || !f.source || !SPEC_SOURCES.has(f.source)) return undefined;
+function knownSpec(f: Fact<number> | undefined, allowZero = false): number | undefined {
+  if (!f || f.value === null || !(f.value > 0 || (allowZero && f.value === 0)) || !f.source || !SPEC_SOURCES.has(f.source)) return undefined;
   if (f.source === "manufacturer_spec" && !f.sourceUrl) return undefined;
   return f.value;
 }
@@ -128,7 +130,7 @@ export function toCard(u: CanonicalUnit, distanceMiles: number | null, photo?: s
   };
   const len = knownSpec(u.lengthFt); if (len !== undefined) card.lengthFt = len;
   const sl = knownSpec(u.sleeps); if (sl !== undefined) card.sleeps = Math.round(sl);
-  const slides = knownSpec(u.slideouts); if (slides !== undefined) card.slideouts = Math.round(slides);
+  const slides = knownSpec(u.slideouts, true); if (slides !== undefined) card.slideouts = Math.round(slides);
   if (u.condition === "new" || u.condition === "used") card.condition = u.condition;
   if (distanceMiles !== null && Number.isFinite(distanceMiles)) card.distanceMiles = Math.round(distanceMiles);
   return card;
@@ -200,7 +202,7 @@ export function toLuxuryCard(
   };
   const len = knownSpec(u.lengthFt); if (len !== undefined) card.lengthFt = len;
   const sl = knownSpec(u.sleeps); if (sl !== undefined) card.sleeps = Math.round(sl);
-  const slides = knownSpec(u.slideouts); if (slides !== undefined) card.slideouts = Math.round(slides);
+  const slides = knownSpec(u.slideouts, true); if (slides !== undefined) card.slideouts = Math.round(slides);
   if (u.condition === "new" || u.condition === "used") card.condition = u.condition;
   if (distanceMiles !== null && Number.isFinite(distanceMiles)) card.distanceMiles = Math.round(distanceMiles);
   if (u.provenance?.harvestMethod?.startsWith("luxury_converter_adapter:")) {
@@ -222,6 +224,7 @@ export interface DeckQuery {
   radiusMiles?: number;
   sleepsMin?: number;
   makes?: string[];
+  fuelType?: "gas" | "diesel";
   models?: string[];
   yearMin?: number;
   yearMax?: number;
@@ -244,6 +247,7 @@ export function deckConstraints(q: DeckQuery & { search?: string }): Constraints
   if (q.lengthMinFt && q.lengthMinFt > 0) c.lengthMinFt = q.lengthMinFt;
   if (q.lengthMaxFt && q.lengthMaxFt > 0) c.lengthMaxFt = q.lengthMaxFt;
   if (q.sleepsMin && q.sleepsMin > 0) c.sleepsMin = q.sleepsMin;
+  if (q.fuelType) c.fuelType = q.fuelType;
   if (q.makes?.length) c.makes = q.makes;
   if (q.models?.length) c.models = q.models;
   const place = (q.place || q.zip || "").trim();
@@ -268,7 +272,7 @@ export function deckConstraints(q: DeckQuery & { search?: string }): Constraints
 /**
  * Candidate pool for one deck. Ranked by fit to the filters plus distance (runSearch best_match: hard
  * filters, then score, which includes distance points) — never by dealer size or volume. At most
- * DECK_PER_DEALER_CAP units per dealer enter the pool so a large lot can't flood it; the client spreads
+ * DECK_PER_DEALER_CAP units per dealer enter the first pass so a large lot can't flood it; the client spreads
  * the first cards further (max 2 per dealer in the first 10).
  */
 export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit[]; photoCheck?: (url: string) => Promise<boolean>; poolSize?: number; perDealerCap?: number; exclude?: Set<string> } = {}) {
@@ -278,18 +282,24 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
   const photoCheck = opts.photoCheck ?? checkPhoto;
   const constraints = deckConstraints(q);
   // The shopper's radius is a hard cap. Coverage widening stays on Outfitter search, not this deck.
-  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true });
+  const outcome = runSearch(corpus, constraints, null, { skipRadiusExpand: true, keepIndividualUnits: true });
   const ranked = outcome.results.filter((m) => m.hardStatus === "pass");
   const perDealer = new Map<string, number>();
   const candidates: UnitMatch[] = [];
+  const reserve: UnitMatch[] = [];
   for (const m of ranked) {
     const k = dealerKey(m.unit);
     const n = perDealer.get(k) ?? 0;
-    if (n >= cap) continue;
+    if (n >= cap) {
+      if (reserve.length < poolSize * 2) reserve.push(m);
+      continue;
+    }
     perDealer.set(k, n + 1);
     candidates.push(m);
     if (candidates.length >= poolSize * 2) break;
   }
+  // Prefer variety, then fill spare slots from matching lots within the same photo budget.
+  candidates.push(...reserve.slice(0, poolSize * 2 - candidates.length));
   const cards: SwipeCard[] = [];
   let photoRejected = 0;
   for (let i = 0; i < candidates.length && cards.length < poolSize; i += 12) {
@@ -297,7 +307,12 @@ export async function buildDeckPool(q: DeckQuery, opts: { corpus?: CanonicalUnit
     const checked = await Promise.all(batch.map(async (m) => {
       const lead = deckLeadPhoto(m.unit);
       if (!lead) return null;
-      if (!(await photoCheck(lead))) return null;
+      if (!(await photoCheck(lead))) {
+        const photos = deckPhotos(m.unit).filter(url => url !== lead);
+        const alternate = presentPhotoLedLead(photos);
+        if (!alternate || !(await photoCheck(alternate))) return null;
+        return refineSwipeCard({ ...toCard(m.unit, m.distanceMiles), photo: alternate, photos: [alternate, ...photos.filter(url => url !== alternate)].slice(0, 6) });
+      }
       return refineSwipeCard(toCard(m.unit, m.distanceMiles, lead));
     }));
     for (const c of checked) { if (c) cards.push(c); else photoRejected++; }
@@ -445,7 +460,7 @@ function buildCatalogRows(eligible: CanonicalUnit[], q: CatalogQuery): { rows: C
 
   let matched: CatalogRow[];
   if (place || constraints.location || constraints.towVehicle || constraints.mustHave?.length) {
-    const outcome = runSearch(eligible, constraints, null, { skipRadiusExpand: true });
+    const outcome = runSearch(eligible, constraints, null, { skipRadiusExpand: true, keepIndividualUnits: true });
     matched = outcome.results
       .filter((m) => m.hardStatus === "pass" && matchesCatalogExtra(m.unit, q))
       .map((m) => ({ unit: m.unit, distanceMiles: m.distanceMiles, score: m.score }));
@@ -567,7 +582,7 @@ function matchesLuxuryFilters(entry: LuxuryEvaluatedEntry, q: CatalogQuery): boo
   if (q.lengthMaxFt && (len == null || len > q.lengthMaxFt)) return false;
   const sl = knownSpec(u.sleeps);
   if (q.sleepsMin && (sl == null || sl < q.sleepsMin)) return false;
-  if (q.slides != null && knownSpec(u.slideouts) !== q.slides) return false;
+  if (q.slides != null && knownSpec(u.slideouts, true) !== q.slides) return false;
   if (q.converter) {
     const wanted = q.converter.trim().toLowerCase();
     if (wanted === "prevost") {
@@ -975,25 +990,7 @@ export function cleanFeatures(list: string[] | null | undefined): string[] {
   }
   return out;
 }
-/**
- * Some dealer-site harvests stored a customer testimonial widget as the unit's description
- * ("My salesman was Mike…"). That isn't the dealer describing this RV, so it is withheld rather
- * than shown as "Dealer's description". Conservative: a real description that trips this is hidden
- * (the shopper still gets specs and the dealer link), never mislabeled.
- */
-const CUSTOMER_REVIEW = /\b(salesperson|sales person|salesman|highly recommend|would recommend|we (bought|purchased)|our (new )?(truck|camper|trailer|rv)\b|great experience|5 stars|five stars|thank you .* team|walk-?through, he)/i;
-const REVIEW_PHRASES = /\b(recommend(ed)? (them|this dealer|working with|to anyone|.{0,20}dealership)|helped (me|us)|helping (me|us)|(purchase|purchasing|buying|shopping) experience|(was|were) (amazing|excellent|wonderful|fantastic|so helpful|very helpful|great to work with)|excellent staff|service dep(t|artment)|treated (me|us)|answered all (my|our) questions|(fantastic|great|wonderful|amazing|excellent|awesome) experience|we (have )?purchased|we love how|thank you to)\b/i;
-export function looksLikeCustomerReview(text: string): boolean {
-  if (CUSTOMER_REVIEW.test(text) || REVIEW_PHRASES.test(text)) return true;
-  // Dealer copy is written as "we"/"you"; a shopper writes "I"/"my".
-  return (text.match(/\b(I|me|my|I'm|I've|I'd|I\u2019m|I\u2019ve)\b/g) ?? []).length >= 2;
-}
-export function cleanDescriptionText(text: string | null | undefined): string | null {
-  const t = (text ?? "").trim();
-  return !t || isBoilerplateDescription(t) || looksLikeCustomerReview(t) ? null : t;
-}
-
-const fmtN = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const fmtN = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const SPEC_FIELDS: { key: keyof CanonicalUnit; label: string; unit: string }[] = [
   { key: "lengthFt", label: "Length", unit: "ft" }, { key: "sleeps", label: "Sleeps", unit: "" },
   { key: "slideouts", label: "Slide-outs", unit: "" }, { key: "dryWeightLbs", label: "Dry weight", unit: "lbs" },
@@ -1005,11 +1002,11 @@ export function specFacts(u: CanonicalUnit): SpecFact[] {
   const out: SpecFact[] = [];
   for (const f of SPEC_FIELDS) {
     const fact = u[f.key] as Fact<number> | undefined;
-    const v = knownSpec(fact);
+    const v = knownSpec(fact, f.key === "slideouts");
     if (v === undefined || !fact?.source) continue;
     out.push({ label: f.label, value: f.unit ? `${fmtN(v)} ${f.unit}` : fmtN(v), source: fact.source as SpecFact["source"] });
   }
-  return out;
+  return [...out, ...additionalSpecs(u)];
 }
 
 export function dealerVideo(u: CanonicalUnit): UnitDetail["video"] {

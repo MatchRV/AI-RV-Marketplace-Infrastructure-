@@ -57,11 +57,11 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoC
         dragElastic={0.9}
         onDragEnd={onDragEnd}
       >
-        <div className="relative w-full bg-slate-100" style={{ aspectRatio: "4 / 3" }}>
+        <motion.div onTap={onDetails} className="relative w-full cursor-pointer bg-slate-100" style={{ aspectRatio: "4 / 3" }}>
           <img src={currentPhoto} alt={title} loading="lazy" decoding="async" draggable={false} className="w-full h-full object-cover pointer-events-none" referrerPolicy="no-referrer" onError={handleImgError} />
           <motion.span style={{ opacity: likeOpacity, color: TEAL, borderColor: TEAL }} className="absolute top-5 left-5 border-4 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 -rotate-12">LIKE</motion.span>
           <motion.span style={{ opacity: passOpacity }} className="absolute top-5 right-5 border-4 border-rose-600 text-rose-600 rounded-lg px-3 py-1 text-2xl font-black tracking-wider bg-white/80 rotate-12">PASS</motion.span>
-        </div>
+        </motion.div>
         <div className="p-5 pb-4">
           <h2 className="text-[1.35rem] leading-tight font-extrabold" style={{ color: NAVY, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{title}</h2>
           <p className="mt-1 text-[1.6rem] font-black" style={{ color: TEAL_DARK }} data-testid="card-price">

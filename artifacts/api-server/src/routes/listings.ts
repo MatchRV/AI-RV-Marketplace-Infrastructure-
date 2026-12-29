@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { isBoilerplateDescription } from "../lib/description-boilerplate";
+import { cleanDescriptionText } from "../lib/description-boilerplate";
 import { db, listingsTable, dealersTable, DB_MODE } from "@workspace/db";
 import { eq, and, gte, lte, ilike, or, sql, inArray } from "drizzle-orm";
 import { getSnapshotListingById, querySnapshotListings } from "../services/snapshot-listings";
@@ -333,7 +333,7 @@ router.get("/listings/:id", async (req, res) => {
     const luxuryOnly = classifyHost(req.hostname) === "luxury" || req.query.luxury === "1";
     const toSnapshotDetail = (row: Record<string, unknown>) => ({
       ...formatListing(row),
-      description: isBoilerplateDescription(row.description as string | null) ? null : listingDescription(row.description as string | null),
+      description: listingDescription(cleanDescriptionText(row.description as string | null)),
       specProvenance: {
         length: { source: row.length_source ?? null, sourceUrl: row.length_source_url ?? row.listing_url ?? null },
         sleeps: { source: row.sleeps_source ?? null, sourceUrl: row.sleeps_source_url ?? row.listing_url ?? null },

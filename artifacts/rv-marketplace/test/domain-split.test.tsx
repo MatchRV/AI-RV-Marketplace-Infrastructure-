@@ -35,14 +35,16 @@ describe("consumer and dealer host routing", () => {
     expect(migrationTarget("dealer.matchrv.local", "/", "")).toBeNull();
   });
 
-  it("renders a shopper homepage with interactive app sneak peek, live-count placeholder, and subtle footer-only dealer link", () => {
+  it("renders the guest inventory grid and search on the shopper homepage with a footer dealer link", () => {
     setPrerenderSite("consumer");
     try {
       const html = render(<Home />);
-      expect(html).toContain("Search in your own words");
-      expect(html).toContain("Ask the dealer");
-      expect(html).toContain("MatchRV App · Interactive Sneak Peek");
-      expect(html).toContain('data-rv-count="total"');
+      expect(html).toContain('aria-label="Search RVs or ask a question"');
+      expect(html).toContain('data-testid="shop-grid-view"');
+      expect(html).toContain('data-testid="filter-price-max"');
+      expect(html).toContain('data-testid="catalog-count"');
+      expect(html).not.toContain("Interactive Sneak Peek");
+      expect(html).not.toContain("Sign In to View Matches");
       expect(html).toContain("https://matchrv.com/");
       expect(html).toContain("https://dealer.matchrv.com/");
       expect(html).toContain('href="/rvs"');
@@ -72,10 +74,10 @@ describe("consumer and dealer host routing", () => {
 
   it("keeps /shop on shopping, not dealer-infrastructure marketing", () => {
     const html = render(<Shop />);
-    expect(html).toContain("Swipe to find");
+    expect(html).toContain('data-testid="view-swipe"');
     expect(html).toContain('href="/swipe"');
     expect(html).toContain('href="/rvs"');
-    expect(html).toContain('data-rv-count="travel_trailer"');
+    expect(html).toContain('value="travel_trailer"');
     expect(html).not.toContain("inventory infrastructure");
     expect(html).not.toContain("129,000");
     expect(html).not.toMatch(/tinder|dating/i);

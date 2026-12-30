@@ -1,3 +1,4 @@
+import { withoutSharedBanners } from "../src/services/shared-banner-photos";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -27,6 +28,20 @@ describe("swipe deck eligibility (same screen as MCP search_rvs)", () => {
     expect(deckEligible(cargo)).toBe(false);
     expect(inventoryQualityIssues(cargo).join(" ")).toContain("category_conflict");
     expect(deckEligible({ ...rv, title: rv.title + " with cargo storage" })).toBe(true);
+  });
+
+  it("removes verified broken and placeholder assets without blocking replacement images", () => {
+    const bad = "https://assets-cdn.interactcp.com/wehrrvs/unit_photo/a/unit_photo_202609170346415559764421.jpg";
+    const placeholder = "https://d17qgzvii7d4wm.cloudfront.net/s3/img.rv/3200/i/5096859/o/1_3200_5096859_309192763.jpg";
+    const good = bad.replace("421.jpg", "422.jpg");
+    expect(withoutSharedBanners([bad, bad.replace("/a/", "/b/"), placeholder + "?w=820", good], new Set())).toEqual([good]);
+  });
+
+  it("withholds commercial Sprinter cargo stock but keeps identified camper conversions", () => {
+    const van = { ...sample(), make: "Mercedes-Benz", model: "Sprinter 2500", title: "2027 Mercedes-Benz Sprinter 2500",
+      images: ["https://cdn-ds.com/stock/2027-Mercedes-Benz-Sprinter-2500-Cargo-144-WB-West-Valley-City-UT/seo/1.jpg"] };
+    expect(deckEligible(van)).toBe(false);
+    expect(deckEligible({ ...van, title: van.title + " camper conversion" })).toBe(true);
   });
 
   it("checks motorhome identity and asking price together", () => {

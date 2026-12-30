@@ -32,7 +32,7 @@ export async function checkDiscovery(browser, origin, image) {
             priceUsd:coach ? 240000 : 30000, city:"Tacoma", state:"WA", dealerKey:"example",
             photo:origin+"/missing.jpg", photos:[origin+"/missing.jpg",origin+"/floorplan.jpg",origin+"/unit.jpg"],
           };
-          return route.fulfill({json:{items:[item], total:1, offset:0, limit:24, nextOffset:null, hasMore:false}});
+          return route.fulfill({json:{items:[item], total:coach ? 1 : 2, offset:0, limit:24, nextOffset:null, hasMore:false}});
         }
         if (url.pathname.startsWith("/api/swipe/units/")) return route.fulfill({ json:{dealer:{name:"Example",city:"Tacoma",state:"WA"},specs:[]} });
         if (url.pathname.startsWith("/api/")) return route.fulfill({json:{}});
@@ -48,7 +48,22 @@ export async function checkDiscovery(browser, origin, image) {
       await page.getByTestId("view-grid").click();
       await page.getByTestId("shop-grid-card").waitFor();
       assert.equal(requests.at(-1).get("price_max"),"40000");
+      // Reproduce a fresh Shop search without carrying over a type or budget from Discover.
+      await page.goto(origin + "/shop");
+      const status = page.getByTestId("discovery-summary");
+      await status.filter({hasText:/All RVs\s*2 matches/}).waitFor();
       const search = page.locator("#shop-search");
+      await search.fill("im looking for a motorhome for 250k");
+      await page.getByRole("search").getByRole("button",{name:"Search",exact:true}).click();
+      await status.filter({hasText:/Motorhomes · Up to \$250,000\s*1 match$/}).waitFor();
+      await page.getByTestId("shop-grid-card").filter({hasText:"Motor Coach"}).waitFor();
+      assert.equal(await page.getByTestId("filter-q").inputValue(),"");
+      assert.equal(new URL(page.url()).searchParams.get("price_max"),"250000");
+      assert.equal(new URL(page.url()).searchParams.get("type"),"motorhome");
+      assert.equal(await page.getByTestId("shop-grid-card").filter({hasText:"Trailer"}).count(),0);
+      // Exercise the retry path from a different query, not a cached response.
+      await page.goto(origin + "/shop");
+      await status.filter({hasText:/All RVs\s*2 matches/}).waitFor();
       await search.fill("im looking for a motorhome for 250k");
       failOnce = true;
       await search.press("Enter");

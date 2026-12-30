@@ -72,6 +72,11 @@ export function priceFloorFor(unit: CanonicalUnit, now = new Date()): { minUsd: 
 /** Check listing identity only. Cargo bays, capacities and toy hauler garages are RV features. */
 export function isCargoListing(unit: CanonicalUnit): boolean {
   const identity = [unit.make, unit.model, unit.title].join(" ").replace(/[-_]/g, " ");
+  // A commercial van feed labels stock cargo vans as Class B. Ignore free-text amenities.
+  if (/^mercedes(?: benz)?$/i.test(String(unit.make).replace(/-/g, " ")) &&
+      /^sprinter (?:2500|3500)(?: xd)?$/i.test(String(unit.model)) &&
+      !/\b(?:camper|converted|conversion|motorhome|rv)\b/i.test(identity) &&
+      (unit.images ?? []).some(url => /^https:\/\/cdn-ds\.com\/stock\/\d{4}-Mercedes-Benz-Sprinter-(?:2500|3500)-Cargo-(?:144|170)-WB-/i.test(url))) return true;
   return /\b(?:continental\s+cargo|(?:enclosed\s+)?cargo\s+trailers?|v\s*series\s+bp\s+cargo)\b/i.test(identity);
 }
 

@@ -38,36 +38,36 @@ const SPECIALTY = [
     make: "Newell Coach",
     copy: "Commissioned and pre-owned custom motorcoaches. Compare layout, build documentation, service history and installed equipment.",
     models: ["P50"],
-    href: "/newell",
+    href: "/newell" as string | undefined,
   },
   {
     make: "Prevost conversion",
     copy: "Find a finished motorcoach, not a passenger bus or bare shell. Specify your preferred platform, conversion year and layout.",
     models: ["H3-45", "X3-45", "Legacy Prevost"],
-    href: "/prevost",
+    href: "/prevost" as string | undefined,
   },
   {
     make: "Entegra Coach",
     copy: "Explore flagship and premium diesel coaches by model year, including pre-owned lines.",
     models: ["Cornerstone Reserve", "Cornerstone", "Anthem", "Aspire", "Reatta XL", "Reatta"],
-    href: undefined,
+    href: "/entegra" as string | undefined,
   },
   {
     make: "American Coach",
     copy: "Search for the floorplan and equipment you want in a premium American Coach diesel pusher.",
     models: ["American Eagle", "American Dream", "American Heritage"],
-    href: undefined,
+    href: "/american-coach" as string | undefined,
   },
 ] as const;
 
 // Names from Prevost's converter-partner directory. Chassis and converter are distinct.
 const CONVERTERS = [
-  { make: "Marathon Coach", copy: "Explore Marathon Prevost conversions and distinguish build number from chassis year.", href: "/marathon" },
-  { make: "Liberty Coach", copy: "Explore an Elegant Lady or a pre-owned Liberty conversion by build year.", href: undefined },
-  { make: "Millennium Luxury Coaches", copy: "Specify your preferred Millennium conversion, layout and installed systems.", href: undefined },
-  { make: "LOKI Coach", copy: "Explore verified H3-45 VIP motorcoach conversions by double-, triple- or quad-slide layout.", href: "/loki" },
-  { make: "Featherlite Coaches", copy: "Request a completed Featherlite motorcoach conversion with your preferred configuration.", href: undefined },
-  { make: "Emerald Luxury Coaches", copy: "Search for an Emerald-converted Prevost with the equipment and finish you prefer.", href: undefined },
+  { make: "Marathon Coach", copy: "Explore Marathon Prevost conversions and distinguish build number from chassis year.", href: "/marathon" as string | undefined },
+  { make: "Liberty Coach", copy: "Explore an Elegant Lady or a pre-owned Liberty conversion by build year.", href: "/liberty" as string | undefined },
+  { make: "Millennium Luxury Coaches", copy: "Specify your preferred Millennium conversion, layout and installed systems.", href: "/millennium" as string | undefined },
+  { make: "LOKI Coach", copy: "Explore verified H3-45 VIP motorcoach conversions by double-, triple- or quad-slide layout.", href: "/loki" as string | undefined },
+  { make: "Featherlite Coaches", copy: "Request a completed Featherlite motorcoach conversion with your preferred configuration.", href: "/featherlite" as string | undefined },
+  { make: "Emerald Luxury Coaches", copy: "Search for an Emerald-converted Prevost with the equipment and finish you prefer.", href: "/emerald" as string | undefined },
 ] as const;
 
 type RequestBrand =
@@ -703,8 +703,18 @@ export function Luxury() {
                         </a>
                       )}
                       {!isNewmar && make === "Newmar" && (
-                        <a href="https://newmar.matchrv.com/" className="text-xs underline text-[#A7A093] mt-3">
-                          Visit the dedicated Newmar experience
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3">
+                          <a href={luxuryServiceLink("/newmar-diesel")} className="text-xs underline text-[#A7A093]">
+                            View Newmar Diesel landing page
+                          </a>
+                          <a href="https://newmar.matchrv.com/" className="text-xs underline text-[#A7A093]">
+                            Visit dedicated Newmar storefront
+                          </a>
+                        </div>
+                      )}
+                      {!isNewmar && make === "Foretravel" && (
+                        <a href={luxuryServiceLink("/foretravel")} className="text-xs underline text-[#A7A093] mt-3">
+                          View Foretravel landing page
                         </a>
                       )}
                     </div>

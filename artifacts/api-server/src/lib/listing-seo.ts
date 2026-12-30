@@ -15,6 +15,13 @@ import {
 
 const SITE = "https://matchrv.com";
 
+export interface ListingSeoOptions {
+  origin?: string;
+  siteName?: string;
+  stripSitewideJsonLd?: boolean;
+  brandHub?: { label: string; url: string } | null;
+}
+
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -52,14 +59,15 @@ function condition(unit: CanonicalUnit): string {
     : "https://schema.org/UsedCondition";
 }
 
-export function listingCanonicalUrl(unitId: string): string {
+export function listingCanonicalUrl(unitId: string, origin = SITE): string {
   // Keep colon ids readable in paths (browsers + our SPA accept them).
   // publicListingId is a no-op except for ids that embed a dealer URL.
-  return `${SITE}/listing/${publicListingId(unitId)}`;
+  return `${origin}/listing/${publicListingId(unitId)}`;
 }
 
-export function buildUnitJsonLd(unit: CanonicalUnit): Record<string, unknown> {
-  const url = listingCanonicalUrl(unit.id);
+export function buildUnitJsonLd(unit: CanonicalUnit, options?: ListingSeoOptions): Record<string, unknown> {
+  const origin = options?.origin ?? SITE;
+  const url = listingCanonicalUrl(unit.id, origin);
   // A price that fails the sanity checks (below the class floor, or
   // contradicted by the dealer's own text) is not advertised.
   const price = advertisablePrice(unit);
@@ -105,10 +113,13 @@ export function buildUnitJsonLd(unit: CanonicalUnit): Record<string, unknown> {
   return ld;
 }
 
-function breadcrumbJsonLd(unit: CanonicalUnit, insights: UnitInsights): Record<string, unknown> {
-  const items: Array<{ name: string; item: string }> = [{ name: "MatchRV", item: `${SITE}/` }];
-  if (insights.hub) items.push({ name: insights.hub.label, item: insights.hub.url });
-  items.push({ name: unit.title, item: listingCanonicalUrl(unit.id) });
+function breadcrumbJsonLd(unit: CanonicalUnit, insights: UnitInsights, options?: ListingSeoOptions): Record<string, unknown> {
+  const origin = options?.origin ?? SITE;
+  const siteName = options?.siteName ?? "MatchRV";
+  const hub = options?.brandHub !== undefined ? options.brandHub : insights.hub;
+  const items: Array<{ name: string; item: string }> = [{ name: siteName, item: `${origin}/` }];
+  if (hub) items.push({ name: hub.label, item: hub.url });
+  items.push({ name: unit.title, item: listingCanonicalUrl(unit.id, origin) });
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -116,13 +127,21 @@ function breadcrumbJsonLd(unit: CanonicalUnit, insights: UnitInsights): Record<s
   };
 }
 
-export function buildListingHeadInjection(unit: CanonicalUnit, insights: UnitInsights = buildUnitInsights(unit)): string {
-  const url = listingCanonicalUrl(unit.id);
-  const title = insights.seo.title;
+export function buildListingHeadInjection(
+  unit: CanonicalUnit,
+  insights: UnitInsights = buildUnitInsights(unit),
+  options?: ListingSeoOptions,
+): string {
+  const origin = options?.origin ?? SITE;
+  const siteName = options?.siteName ?? "MatchRV";
+  const url = listingCanonicalUrl(unit.id, origin);
+  const title = origin === "https://luxury.matchrv.com"
+    ? insights.seo.title.replace(/\|\s*MatchRV$/, "| MatchRV Luxury")
+    : insights.seo.title;
   const desc = insights.seo.description;
   const image = listingPhotos(unit, 1)[0] ?? `${SITE}/opengraph.jpg`;
-  const ld = safeJsonLd(buildUnitJsonLd(unit));
-  const crumbs = safeJsonLd(breadcrumbJsonLd(unit, insights));
+  const ld = safeJsonLd(buildUnitJsonLd(unit, options));
+  const crumbs = safeJsonLd(breadcrumbJsonLd(unit, insights, options));
 
   return [
     `<title>${escapeHtml(title)}</title>`,
@@ -138,7 +157,7 @@ export function buildListingHeadInjection(unit: CanonicalUnit, insights: UnitIns
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
     `<meta property="og:image:alt" content="${escapeHtml(unit.title)}" />`,
-    `<meta property="og:site_name" content="MatchRV" />`,
+    `<meta property="og:site_name" content="${escapeHtml(siteName)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(desc)}" />`,
@@ -212,14 +231,24 @@ function photoGallery(unit: CanonicalUnit): string {
  * against similar listings, similar units and the shopping hub. React
  * replaces it on mount and shows the same sections (ListingInsights).
  */
-export function buildListingBodySummary(unit: CanonicalUnit, insights: UnitInsights = buildUnitInsights(unit)): string {
+export function buildListingBodySummary(
+  unit: CanonicalUnit,
+  insights: UnitInsights = buildUnitInsights(unit),
+  options?: ListingSeoOptions,
+): string {
+  const origin = options?.origin ?? SITE;
+  const siteName = options?.siteName ?? "MatchRV";
+  const hub = options?.brandHub !== undefined ? options.brandHub : insights.hub;
+  const isLuxury = origin === "https://luxury.matchrv.com";
   const dealer = dealerDisplayName(unit);
   const advertised = advertisablePrice(unit);
   const price = advertised != null ? usd(advertised) : "Price on request";
   const cond = unit.condition === "new" ? "New" : unit.condition === "used" ? "Used" : "";
   const parts: string[] = [];
-  if (insights.hub) {
-    parts.push(`<nav aria-label="Breadcrumb"><a href="/">MatchRV</a> › <a href="${escapeHtml(insights.hub.url)}">${escapeHtml(insights.hub.label)}</a></nav>`);
+  if (hub) {
+    parts.push(`<nav aria-label="Breadcrumb"><a href="/">${escapeHtml(siteName)}</a> › <a href="${escapeHtml(hub.url)}">${escapeHtml(hub.label)}</a></nav>`);
+  } else if (isLuxury) {
+    parts.push(`<nav aria-label="Breadcrumb"><a href="https://luxury.matchrv.com/">MatchRV Luxury</a></nav>`);
   }
   parts.push(
     `<h1>${escapeHtml(unit.title)}</h1>`,
@@ -267,19 +296,21 @@ export function buildListingBodySummary(unit: CanonicalUnit, insights: UnitInsig
     const items = insights.similar.map((s) => `<li><a href="${escapeHtml(s.url)}">${escapeHtml(s.title)}</a>${s.priceUsd != null ? ` — ${escapeHtml(usd(s.priceUsd))}` : ""}${s.location ? `, ${escapeHtml(s.location)}` : ""}</li>`).join("");
     parts.push(`<section id="similar"><h2>Similar ${escapeHtml(bareTitle(unit).replace(/^\d{4}\s+/, ""))} listings</h2><ul>${items}</ul></section>`);
   }
-  if (insights.hub) parts.push(`<p><a href="${escapeHtml(insights.hub.url)}">See all ${escapeHtml(insights.hub.label.replace(/ for Sale in /, " in "))}</a></p>`);
-  parts.push(`<p><a href="${escapeHtml(listingCanonicalUrl(unit.id))}">View on MatchRV</a></p>`);
+  if (hub) parts.push(`<p><a href="${escapeHtml(hub.url)}">See all ${escapeHtml(hub.label.replace(/ for Sale in /, " in "))}</a></p>`);
+  parts.push(`<p><a href="${escapeHtml(listingCanonicalUrl(unit.id, origin))}">View on ${escapeHtml(siteName)}</a></p>`);
   return `<div id="matchrv-crawler-summary" data-unit-id="${escapeHtml(unit.id)}">${parts.join("")}</div>`;
 }
 
-export function buildUnknownListingHead(unitId: string): string {
+export function buildUnknownListingHead(unitId: string, options?: ListingSeoOptions): string {
   // Unknown ids stay on the URL that was requested. Do not mint a slug for
   // a unit MatchRV does not have.
-  const url = `${SITE}/listing/${unitId}`;
+  const origin = options?.origin ?? SITE;
+  const siteName = options?.siteName ?? "MatchRV";
+  const url = `${origin}/listing/${unitId}`;
   return [
-    `<title>Listing not found | MatchRV</title>`,
+    `<title>Listing not found | ${escapeHtml(siteName)}</title>`,
     `<meta name="robots" content="noindex" />`,
-    `<meta name="description" content="This RV listing was not found on MatchRV." />`,
+    `<meta name="description" content="This RV listing was not found on ${escapeHtml(siteName)}." />`,
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
   ].join("\n    ");
 }
@@ -289,11 +320,15 @@ export function buildUnknownListingHead(unitId: string): string {
  * tags so crawlers see only the page-specific tags that follow.
  * Attribute order varies (`data-rh` may come first).
  */
-export function stripShellSeoTags(shellHtml: string): string {
-  return shellHtml
+export function stripShellSeoTags(shellHtml: string, options?: { stripSitewideJsonLd?: boolean }): string {
+  let out = shellHtml
     .replace(/<title>[^<]*<\/title>/gi, "")
-    .replace(/<meta\b[^>]*(?:name|property)=["'](?:description|og:title|og:description|og:url|og:type|og:image|og:image:alt|twitter:title|twitter:description|twitter:image|twitter:card)["'][^>]*>/gi, "")
+    .replace(/<meta\b[^>]*(?:name|property)=["'](?:description|og:site_name|og:title|og:description|og:url|og:type|og:image|og:image:alt|twitter:title|twitter:description|twitter:image|twitter:card)["'][^>]*>/gi, "")
     .replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi, "");
+  if (options?.stripSitewideJsonLd) {
+    out = out.replace(/<script\s+type=["']application\/ld\+json["']>\s*\{[\s\S]*?<\/script>\s*/gi, "");
+  }
+  return out;
 }
 
 /**
@@ -305,14 +340,18 @@ export function injectListingIntoShell(
   shellHtml: string,
   unit: CanonicalUnit | null,
   unitId: string,
+  options?: ListingSeoOptions,
 ): string {
   const insights = unit ? buildUnitInsights(unit) : null;
-  const headExtra = unit && insights ? buildListingHeadInjection(unit, insights) : buildUnknownListingHead(unitId);
+  const isLuxury = options?.origin === "https://luxury.matchrv.com";
+  const headExtra = unit && insights ? buildListingHeadInjection(unit, insights, options) : buildUnknownListingHead(unitId, options);
   const bodySummary = unit && insights
-    ? buildListingBodySummary(unit, insights)
-    : `<div id="matchrv-crawler-summary"><h1>Listing not found</h1><p>This RV is not in MatchRV's current inventory. The dealer may have sold it or taken it down.</p><p><a href="/rvs">Browse RVs for sale by type and state</a> · <a href="/app/">Search all RVs in the MatchRV app</a></p></div>`;
+    ? buildListingBodySummary(unit, insights, options)
+    : isLuxury
+      ? `<div id="matchrv-crawler-summary"><h1>Coach listing not found</h1><p>This motorcoach is not in MatchRV Luxury's verified active catalog. It may have been sold or withdrawn.</p><p><a href="https://luxury.matchrv.com/">Browse verified luxury motorcoaches</a> · <a href="https://luxury.matchrv.com/luxury-guides">Read Luxury Buyer Guides</a></p></div>`
+      : `<div id="matchrv-crawler-summary"><h1>Listing not found</h1><p>This RV is not in MatchRV's current inventory. The dealer may have sold it or taken it down.</p><p><a href="/rvs">Browse RVs for sale by type and state</a> · <a href="/app/">Search all RVs in the MatchRV app</a></p></div>`;
 
-  let html = stripShellSeoTags(shellHtml);
+  let html = stripShellSeoTags(shellHtml, { stripSitewideJsonLd: options?.stripSitewideJsonLd });
   html = html.replace(/<\/head>/i, `    ${headExtra}\n  </head>`);
   html = html.replace(
     /<div id="root"><\/div>/i,

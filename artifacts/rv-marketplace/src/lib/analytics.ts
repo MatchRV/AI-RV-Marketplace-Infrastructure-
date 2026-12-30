@@ -127,7 +127,7 @@ function sendInternalEvent(
   const shouldSendInternalAnalytics =
     trackingAllowed() &&
     ( !import.meta.env.DEV || import.meta.env.VITE_ENABLE_ANALYTICS_API === "true") &&
-    !document.querySelector('meta[name="matchrv-mode"][content="demo"]');
+    !document.querySelector('meta[name="matchrv-mode"][content="snapshot"], meta[name="matchrv-mode"][content="demo"]');
 
   if (shouldSendInternalAnalytics) {
     try {

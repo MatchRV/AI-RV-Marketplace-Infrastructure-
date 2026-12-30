@@ -369,11 +369,19 @@ export function LuxuryFooter({
         {!isNewmar && (
           <div>
             <p className="font-semibold text-[#F8F5ED] mb-2">Collections &amp; Guides</p>
-            <nav aria-label="Luxury collections and guides" className="grid grid-cols-1 gap-1.5">
+            <nav aria-label="Luxury collections and guides" className="grid grid-cols-2 gap-x-4 gap-y-1.5">
               <a href={luxuryServiceLink("/prevost")} className="hover:text-[#D9BD86]">Prevost Conversions</a>
-              <a href={luxuryServiceLink("/loki")} className="hover:text-[#D9BD86]">LOKI Coach Collection</a>
               <a href={luxuryServiceLink("/tiffin-diesel")} className="hover:text-[#D9BD86]">Tiffin Diesel Pushers</a>
+              <a href={luxuryServiceLink("/newmar-diesel")} className="hover:text-[#D9BD86]">Newmar Diesel Pushers</a>
+              <a href={luxuryServiceLink("/foretravel")} className="hover:text-[#D9BD86]">Foretravel Motorcoaches</a>
+              <a href={luxuryServiceLink("/entegra")} className="hover:text-[#D9BD86]">Entegra Coach</a>
+              <a href={luxuryServiceLink("/american-coach")} className="hover:text-[#D9BD86]">American Coach</a>
               <a href={luxuryServiceLink("/marathon")} className="hover:text-[#D9BD86]">Marathon Coach</a>
+              <a href={luxuryServiceLink("/liberty")} className="hover:text-[#D9BD86]">Liberty Coach</a>
+              <a href={luxuryServiceLink("/millennium")} className="hover:text-[#D9BD86]">Millennium Luxury</a>
+              <a href={luxuryServiceLink("/loki")} className="hover:text-[#D9BD86]">LOKI Coach</a>
+              <a href={luxuryServiceLink("/featherlite")} className="hover:text-[#D9BD86]">Featherlite Coaches</a>
+              <a href={luxuryServiceLink("/emerald")} className="hover:text-[#D9BD86]">Emerald Luxury</a>
               <a href={luxuryServiceLink("/newell")} className="hover:text-[#D9BD86]">Newell Coach</a>
               <a href={luxuryServiceLink("/luxury-guides")} className="hover:text-[#D9BD86]">Buyer Guides</a>
             </nav>

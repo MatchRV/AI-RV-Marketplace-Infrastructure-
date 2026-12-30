@@ -17,7 +17,15 @@ export const LUXURY_SERVICE_PATHS = [
   "/loki",
   "/prevost",
   "/tiffin-diesel",
+  "/newmar-diesel",
+  "/foretravel",
+  "/entegra",
+  "/american-coach",
   "/marathon",
+  "/liberty",
+  "/millennium",
+  "/featherlite",
+  "/emerald",
   "/newell",
   "/luxury-guides",
   "/luxury-guides/prevost-conversion-comparison",
@@ -96,9 +104,58 @@ export function isInfraPath(path: string): boolean {
   if (p === "/api" || p.startsWith("/api/")) return true;
   if (p.startsWith("/.well-known/") || p.startsWith("/ops/") || p === "/ops") return true;
   if (p === "/sitemap.xml" || p.startsWith("/sitemaps/")) return true;
-  if (p === "/robots.txt" || p === "/llms.txt") return true;
+  if (p === "/robots.txt" || p === "/llms.txt" || p === "/llms-full.txt") return true;
   if (p.startsWith("/assets/") || p.startsWith("/images/") || p.startsWith("/videos/") || p.startsWith("/fonts/") || p.startsWith("/visibility/")) return true;
   return /\.(css|js|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|mp4|webm|json|txt|xml)$/i.test(p);
+}
+
+const KNOWN_CONSUMER_EXACT = new Set([
+  "/about",
+  "/about-us",
+  "/contact",
+  "/privacy",
+  "/terms",
+  "/terms-and-conditions",
+  "/tow-guide",
+  "/tow-match",
+  "/buyer-guides",
+  "/mcp-setup",
+  "/mcp-docs",
+  "/answers",
+  "/outfitter",
+  "/match",
+  "/match-report",
+  "/find-the-right-rv-for-your-tow-vehicle",
+  "/rvs-for-sale",
+  "/travel-trailers-for-sale",
+  "/fifth-wheels-for-sale",
+  "/class-a-rvs-for-sale",
+  "/class-b-rvs-for-sale",
+  "/class-c-rvs-for-sale",
+  "/toy-haulers-for-sale",
+  "/rv-dealers",
+  "/sell",
+  "/finance",
+  "/campgrounds",
+  "/pricing",
+  "/dealers",
+  "/discover",
+  "/fleet",
+  "/ar",
+  "/alerts",
+  "/admin",
+]);
+
+function isKnownConsumerPath(path: string): boolean {
+  if (KNOWN_CONSUMER_EXACT.has(path)) return true;
+  return /^\/(rvs|guides|rv-financing|rv|app|browse|trips)(\/|$)/.test(path) || path === "/rvs.md";
+}
+
+export function isLuxuryMarkdownPath(path: string): boolean {
+  const normalized = normalizePath(path);
+  if (!normalized.endsWith(".md")) return false;
+  const stem = normalized.slice(0, -3);
+  return (LUXURY_SERVICE_PATHS as readonly string[]).includes(stem);
 }
 
 export function migrationTarget(hostname: string, path: string, search = ""): string | null {
@@ -113,6 +170,7 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
   const home = destPath === "/";
   const q = search && !search.startsWith("?") ? `?${search}` : search;
 
+  if (isLuxuryMarkdownPath(normalized)) return kind === "luxury" ? null : LUXURY_ORIGIN + normalized + q;
   if ((LUXURY_SERVICE_PATHS as readonly string[]).includes(normalized)) return kind === "luxury" ? null : LUXURY_ORIGIN + normalized + q;
   if (normalized === "/tiffin") {
     if (kind === "tiffin") return `/${q}`;
@@ -127,10 +185,11 @@ export function migrationTarget(hostname: string, path: string, search = ""): st
       params.set("view", "swipe");
       return `/?${params.toString()}`;
     }
-    if (normalized === "/" || normalized === "/compare" || normalized.startsWith("/listing/")) return null;
+    if (normalized === "/" || (kind === "luxury" && normalized === "/index.md") || normalized === "/compare" || normalized.startsWith("/listing/")) return null;
     if (/^\/(saved|searches|account|sign-in|sign-up|messages)(\/|$)/.test(normalized)) return null;
     if (dealer) return `${DEALER_ORIGIN}${destPath}${q}`;
-    return `${CONSUMER_ORIGIN}${destPath}${q}`;
+    if (kind === "newmar" || isKnownConsumerPath(destPath)) return `${CONSUMER_ORIGIN}${destPath}${q}`;
+    return null;
   }
   if (kind === "tiffin") {
     if (home || destPath === "/compare" || destPath.startsWith("/listing/")) return null;

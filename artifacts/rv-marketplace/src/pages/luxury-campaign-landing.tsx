@@ -16,8 +16,22 @@ import "./luxury.css";
 
 const BASE = import.meta.env.BASE_URL || "/";
 
+export type LuxuryCampaignPath =
+  | "/prevost"
+  | "/tiffin-diesel"
+  | "/newmar-diesel"
+  | "/foretravel"
+  | "/entegra"
+  | "/american-coach"
+  | "/marathon"
+  | "/liberty"
+  | "/millennium"
+  | "/featherlite"
+  | "/emerald"
+  | "/newell";
+
 interface CampaignConfig {
-  path: "/prevost" | "/tiffin-diesel" | "/marathon" | "/newell";
+  path: LuxuryCampaignPath;
   eyebrow: string;
   headline: string;
   description: string;
@@ -28,7 +42,7 @@ interface CampaignConfig {
   faqs: Array<{ question: string; answer: string }>;
 }
 
-const CAMPAIGNS: Record<CampaignConfig["path"], CampaignConfig> = {
+const CAMPAIGNS: Record<LuxuryCampaignPath, CampaignConfig> = {
   "/prevost": {
     path: "/prevost",
     eyebrow: "Completed Prevost H3-45 & X3-45 Conversions",
@@ -72,6 +86,98 @@ const CAMPAIGNS: Record<CampaignConfig["path"], CampaignConfig> = {
       },
     ],
   },
+  "/newmar-diesel": {
+    path: "/newmar-diesel",
+    eyebrow: "Flagship & Luxury Diesel Pushers",
+    headline: "Newmar Class A Diesel Pushers for Sale",
+    description:
+      "Browse verified Newmar King Aire, Essex, London Aire, Mountain Aire, New Aire, Dutch Star, and Ventana diesel pushers with exterior photography. Gas Bay Star and Super C models are excluded.",
+    query: { luxury: "1", make: "Newmar", limit: "12" },
+    catalogHref: "/?make=Newmar#luxury-explorer",
+    guideHref: "/luxury-guides/how-to-buy-pre-owned-luxury-coach",
+    guideLabel: "Read Pre-Owned Buying Checklist",
+    faqs: [
+      {
+        question: "Are Newmar Bay Star gas coaches or Super C models listed here?",
+        answer:
+          "No. MatchRV Luxury includes only verified Newmar Class A diesel-pusher motorcoaches with usable exterior photography.",
+      },
+      {
+        question: "Can I plan a custom Newmar factory build through MatchRV?",
+        answer:
+          "Newmar custom orders are placed through authorized dealers. Use the Factory Order Concierge to define your floorplan and preferences before requesting an independent introduction.",
+      },
+    ],
+  },
+  "/foretravel": {
+    path: "/foretravel",
+    eyebrow: "Nacogdoches Monocoque Diesel Motorcoaches",
+    headline: "Foretravel Motorcoaches for Sale",
+    description:
+      "Explore verified Foretravel REALM, Presidential, IH-45, and qualifying historical diesel motorcoaches with exterior photography, transparent pricing context, and independent search help.",
+    query: { luxury: "1", make: "Foretravel", limit: "12" },
+    catalogHref: "/?make=Foretravel#luxury-explorer",
+    guideHref: "/luxury-guides/luxury-motorcoach-ownership-costs",
+    guideLabel: "Read Ownership Costs Guide",
+    faqs: [
+      {
+        question: "Which Foretravel models appear in MatchRV Luxury?",
+        answer:
+          "Verified Foretravel REALM, Presidential, IH-45, Nimbus, Phenix, and qualifying historical Class A diesel motorcoaches with usable exterior photography.",
+      },
+      {
+        question: "Is MatchRV affiliated with Foretravel Motorcoach?",
+        answer:
+          "No. MatchRV is an independent marketplace and personal search concierge, not affiliated with Foretravel.",
+      },
+    ],
+  },
+  "/entegra": {
+    path: "/entegra",
+    eyebrow: "Flagship Spartan-Chassis Diesel Pushers",
+    headline: "Entegra Coach Diesel Pushers for Sale",
+    description:
+      "Shop verified Entegra Coach Cornerstone Reserve, Cornerstone, Anthem, Aspire, Reatta XL, and Reatta Class A diesel pushers with exterior photography. Class B, Class C, and gas models are excluded.",
+    query: { luxury: "1", make: "Entegra Coach", limit: "12" },
+    catalogHref: "/?make=Entegra%20Coach#luxury-explorer",
+    guideHref: "/luxury-guides/how-to-buy-pre-owned-luxury-coach",
+    guideLabel: "Read Pre-Owned Buying Checklist",
+    faqs: [
+      {
+        question: "Are Entegra Class B vans, Class C, or gas coaches included?",
+        answer:
+          "No. Only verified Entegra Coach Class A diesel pushers such as Cornerstone, Anthem, Aspire, and Reatta qualify for MatchRV Luxury.",
+      },
+      {
+        question: "What should I verify on a pre-owned Entegra diesel pusher?",
+        answer:
+          "Confirm Spartan chassis service logs, tire DOT date codes, Aqua-Hot hydronic service history, slide seal integrity, and independent chassis and house inspections.",
+      },
+    ],
+  },
+  "/american-coach": {
+    path: "/american-coach",
+    eyebrow: "Luxury Class A Diesel Motorcoaches",
+    headline: "American Coach Diesel Motorhomes for Sale",
+    description:
+      "Browse verified American Eagle, American Dream, American Heritage, and American Tradition Class A diesel pushers with exterior photography and direct inquiry verification.",
+    query: { luxury: "1", make: "American Coach", limit: "12" },
+    catalogHref: "/?make=American%20Coach#luxury-explorer",
+    guideHref: "/luxury-guides/luxury-motorcoach-ownership-costs",
+    guideLabel: "Read Ownership Costs Guide",
+    faqs: [
+      {
+        question: "Which American Coach series are eligible for MatchRV Luxury?",
+        answer:
+          "Verified Class A diesel pushers including American Eagle, American Dream, American Heritage, and American Tradition with usable exterior photography.",
+      },
+      {
+        question: "Does MatchRV share my contact info with dealers automatically?",
+        answer:
+          "Never. Personal search and price-verification requests stay with MatchRV until you explicitly ask for an introduction.",
+      },
+    ],
+  },
   "/marathon": {
     path: "/marathon",
     eyebrow: "Marathon Coach Prevost Conversions",
@@ -91,6 +197,98 @@ const CAMPAIGNS: Record<CampaignConfig["path"], CampaignConfig> = {
       {
         question: "Can MatchRV notify me when another Marathon hits the market?",
         answer: "Yes. Start a coach search to register consent-based alerts with 90-day expiry and instant withdrawal.",
+      },
+    ],
+  },
+  "/liberty": {
+    path: "/liberty",
+    eyebrow: "Elegant Lady Prevost Conversions",
+    headline: "Liberty Coach Prevost Conversions for Sale",
+    description:
+      "Explore verified completed Liberty Coach Elegant Lady Prevost H3-45 and X3-45 motorcoaches with lithium house engineering, exterior photography, and direct price verification.",
+    query: { luxury: "1", make: "Liberty Coach", limit: "12" },
+    catalogHref: "/?make=Liberty%20Coach#luxury-explorer",
+    guideHref: "/luxury-guides/marathon-vs-liberty-vs-millennium",
+    guideLabel: "Compare Marathon vs. Liberty vs. Millennium",
+    faqs: [
+      {
+        question: "How does Liberty Coach differ from other Prevost converters?",
+        answer:
+          "Liberty Coach is known for its long-running Elegant Lady lineage, proprietary lithium electrical engineering, and factory support centers in Illinois and Florida.",
+      },
+      {
+        question: "Why do some Liberty Coach listings require a price request?",
+        answer:
+          "Several Liberty Coach builds are marketed with private pricing. MatchRV verifies current asking price and availability within 1 business day without sharing your email without permission.",
+      },
+    ],
+  },
+  "/millennium": {
+    path: "/millennium",
+    eyebrow: "Bespoke Automated Prevost Conversions",
+    headline: "Millennium Luxury Coaches for Sale",
+    description:
+      "Shop verified Millennium Luxury Coaches Prevost H3-45 conversions featuring custom multi-slide floorplans, residential automation, and verified exterior galleries.",
+    query: { luxury: "1", make: "Millennium Luxury Coaches", limit: "12" },
+    catalogHref: "/?make=Millennium%20Luxury%20Coaches#luxury-explorer",
+    guideHref: "/luxury-guides/marathon-vs-liberty-vs-millennium",
+    guideLabel: "Compare Marathon vs. Liberty vs. Millennium",
+    faqs: [
+      {
+        question: "What defines a Millennium Prevost conversion?",
+        answer:
+          "Millennium builds custom Prevost H3-45 conversions in Sanford, Florida known for contemporary cabinetry, multi-slide layouts, and integrated Crestron or Savant-class coach automation.",
+      },
+      {
+        question: "Are sold portfolio coaches ever shown as available?",
+        answer:
+          "No. MatchRV Luxury re-syncs converter feeds every 6 hours and removes sold, pending, or unverified gallery builds.",
+      },
+    ],
+  },
+  "/featherlite": {
+    path: "/featherlite",
+    eyebrow: "Custom Prevost H3-45 & X3-45 Motorcoaches",
+    headline: "Featherlite Coaches Prevost Conversions for Sale",
+    description:
+      "Explore verified completed Featherlite Coaches Prevost conversions and Vogue luxury motorcoaches. Horse trailers, car haulers, and stacker trailers are strictly excluded.",
+    query: { luxury: "1", make: "Featherlite Coaches", limit: "12" },
+    catalogHref: "/?make=Featherlite%20Coaches#luxury-explorer",
+    guideHref: "/luxury-guides/prevost-conversion-comparison",
+    guideLabel: "Read Prevost Conversion Comparison",
+    faqs: [
+      {
+        question: "Are Featherlite trailers or stackers included on this page?",
+        answer:
+          "No. MatchRV Luxury strictly excludes trailers, haulers, and stackers; only completed Featherlite luxury motorcoach conversions appear here.",
+      },
+      {
+        question: "Does Featherlite convert both Prevost H3-45 and X3-45 shells?",
+        answer:
+          "Yes. Featherlite has converted both high-profile H3-45 and stainless-sided X3-45 Prevost platforms; always confirm both chassis year and conversion build number.",
+      },
+    ],
+  },
+  "/emerald": {
+    path: "/emerald",
+    eyebrow: "Boutique Prevost H3-45 Conversions",
+    headline: "Emerald Luxury Coaches for Sale",
+    description:
+      "Discover verified completed Emerald Luxury Coaches Prevost H3-45 motorcoaches with bespoke residential finishes, verified exterior photography, and personal acquisition support.",
+    query: { luxury: "1", make: "Emerald Luxury Coaches", limit: "12" },
+    catalogHref: "/?make=Emerald%20Luxury%20Coaches#luxury-explorer",
+    guideHref: "/luxury-guides/prevost-conversion-comparison",
+    guideLabel: "Read Prevost Conversion Comparison",
+    faqs: [
+      {
+        question: "Where are Emerald Luxury Coaches built?",
+        answer:
+          "Emerald Luxury Coaches builds boutique custom conversions on Prevost H3-45 platforms in Stephenville, Texas, focusing on residential craftsmanship and modern lithium/solar systems.",
+      },
+      {
+        question: "Can I join alerts when a rare Emerald Prevost is listed?",
+        answer:
+          "Yes. Enroll in the Luxury Registry with your preferred slide count and budget for opt-in alerts that expire in 90 days and can be withdrawn anytime.",
       },
     ],
   },
@@ -118,12 +316,12 @@ const CAMPAIGNS: Record<CampaignConfig["path"], CampaignConfig> = {
   },
 };
 
-export function LuxuryCampaignLanding({ ssrPath }: { ssrPath?: CampaignConfig["path"]; params?: unknown } = {}) {
+export function LuxuryCampaignLanding({ ssrPath }: { ssrPath?: LuxuryCampaignPath; params?: unknown } = {}) {
   const rawPath =
     ssrPath ??
     (typeof window === "undefined"
       ? "/prevost"
-      : (window.location.pathname.replace(/\/+$/, "") as CampaignConfig["path"]));
+      : (window.location.pathname.replace(/\/+$/, "") as LuxuryCampaignPath));
   const config = CAMPAIGNS[rawPath] ?? CAMPAIGNS["/prevost"];
 
   const [items, setItems] = useState<SwipeCard[]>([]);
@@ -193,7 +391,7 @@ export function LuxuryCampaignLanding({ ssrPath }: { ssrPath?: CampaignConfig["p
               model: card.model,
               vehicleModelDate: String(card.year),
               image: card.photo,
-              url: `https://luxury.matchrv.com/listing/${encodeURI(card.id)}`,
+              url: `https://luxury.matchrv.com/listing/${encodeURI(publicListingId(card.id))}`,
               ...(card.priceUsd > 0 && !card.priceOnRequest
                 ? {
                     offers: {

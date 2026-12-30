@@ -662,6 +662,7 @@ export function ShopExplorer({
       ? deck.pool.filter((c) => !deck.shown.some((s) => s.id === c.id)).length > 0 || swipeHasMore
       : false;
   const currentLimit = deck ? deckTargetLimit(deck) : DECK_LIMIT;
+  const matchCountLabel = (count: number) => count.toLocaleString("en-US") + (count === 1 ? " match" : " matches");
   const summary = [
     filters.rvType === "motorhome" ? "Motorhomes" : filters.rvType && RV_TYPE_LABELS[filters.rvType],
     filters.make, filters.q, filters.condition, filters.fuel,
@@ -730,10 +731,16 @@ export function ShopExplorer({
           <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={() => setShowFilters(!showFilters)}>
             {showFilters ? "Close filters" : "Filters"}
           </button>
-          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite">
-            {summary || "All RVs"} · {filters.view === "grid"
-              ? gridError ? "Search failed" : !gridData ? "Searching…" : totalCount.toLocaleString() + " matches"
-              : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : swipeTotal.toLocaleString() + " matches"}
+          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite"
+            aria-atomic="true" data-testid="discovery-summary">
+            <span key={filters.view + gridKey} className="block">
+              <span className="block">{summary || "All RVs"}</span>
+              <span className="block text-xs text-[#006f69]">
+                {filters.view === "grid"
+                  ? gridError ? "Search failed" : !gridData ? "Searching…" : matchCountLabel(totalCount)
+                  : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : matchCountLabel(swipeTotal)}
+              </span>
+            </span>
           </p>
           {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
         </div>}

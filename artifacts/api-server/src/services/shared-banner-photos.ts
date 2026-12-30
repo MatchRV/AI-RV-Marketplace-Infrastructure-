@@ -58,6 +58,10 @@ export function isSharedBannerUrl(url: string, banners = sharedBannerUrls()): bo
   if (!url) return false;
   const key = photoKey(url);
   if (banners.has(key)) return true;
+  // Confirmed placeholder and both broken CDN renditions. Keep replacement uploads eligible.
+  if (key === "https://d17qgzvii7d4wm.cloudfront.net/s3/img.rv/3200/i/5096859/o/1_3200_5096859_309192763.jpg" ||
+      (key.startsWith("https://assets-cdn.interactcp.com/wehrrvs/unit_photo/") &&
+       key.endsWith("/unit_photo_202609170346415559764421.jpg"))) return true;
   if (key.startsWith(dealerPhotoPrefix) && dealerPhotos.has(key.slice(dealerPhotoPrefix.length))) return true;
   const file = key.slice(key.lastIndexOf("/") + 1);
   return /(?:^|[-_.])(?:dealer(?:ship)?[-_]?(?:lot|aerial|sign|building|promo|banner|storefront)|membership[-_]?ad|financing[-_]?banner|promotional[-_]?banner|billboard)(?:[-_.]|$)/.test(file);

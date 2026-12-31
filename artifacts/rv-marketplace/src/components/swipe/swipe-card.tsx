@@ -1,5 +1,5 @@
 import { photoLedLead } from "@workspace/agent-core";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
 import { Heart, Info, MapPin, X } from "lucide-react";
 import { cardFacts, cardPlace, cardTitle, formatLuxuryPriceMeta, formatPrice, SWIPE_THRESHOLD_PX, type SwipeCard } from "@/lib/swipe-deck";
@@ -30,6 +30,7 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoC
     }
   };
 
+  const dragged = useRef(false);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-240, 0, 240], [-12, 0, 12]);
   const likeOpacity = useTransform(x, [20, SWIPE_THRESHOLD_PX], [0, 1]);
@@ -56,9 +57,17 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoC
         drag="x"
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.9}
-        onDragEnd={onDragEnd}
+        onDragStart={() => { dragged.current = true; }}
+        onDragEnd={(e, info) => {
+          onDragEnd(e, info);
+          window.setTimeout(() => { dragged.current = false; }, 0);
+        }}
       >
-        <motion.div onTap={onDetails} className="relative w-full cursor-pointer bg-slate-100 max-sm:max-h-[30svh]" style={{ aspectRatio: "4 / 3" }}>
+        <motion.div
+          onClick={() => { if (!dragged.current) onDetails(); }}
+          className="relative w-full cursor-pointer touch-manipulation bg-slate-100 max-sm:max-h-[30svh]"
+          style={{ aspectRatio: "4 / 3" }}
+        >
           <img src={currentPhoto} alt={title} loading="eager" decoding="async" draggable={false} className="w-full h-full object-cover pointer-events-none" referrerPolicy="no-referrer" onError={handleImgError} onLoad={e => {
             if (e.currentTarget.naturalWidth < 2 || e.currentTarget.naturalHeight < 2) handleImgError();
           }} />
@@ -82,7 +91,7 @@ export function SwipeCardView({ card, onSwipe, onDetails, onPhotoError, onPhotoC
             {place ? (
               <p className="flex items-center gap-1.5 text-sm font-medium text-slate-600" data-testid="card-place"><MapPin size={16} color={TEAL_DARK} /> {place}</p>
             ) : <span />}
-            <button type="button" onClick={onDetails} className="flex items-center gap-1 text-sm font-bold rounded-full px-3 py-1.5" style={{ color: NAVY, border: `1.5px solid ${NAVY}` }}>
+            <button type="button" onClick={(e) => { e.stopPropagation(); onDetails(); }} className="flex items-center gap-1 text-sm font-bold rounded-full px-3 py-1.5 touch-manipulation" style={{ color: NAVY, border: `1.5px solid ${NAVY}` }}>
               <Info size={15} /> Details
             </button>
           </div>

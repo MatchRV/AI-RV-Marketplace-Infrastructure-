@@ -210,7 +210,7 @@ router.post("/agent/compare", async (req: Request, res: Response) => {
   const units: import("@workspace/agent-core").CanonicalUnit[] = [];
   for (const id of parsed.data.unit_ids) {
     const u = inv.byId.get(id);
-    if (!u) {
+    if (!u || u.orderOnly) {
       return void res.status(404).json({ error: "unit_not_found", detail: id, guidance: "All unit_ids must come from search results." });
     }
     units.push(u);

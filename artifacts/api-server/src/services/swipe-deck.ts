@@ -103,6 +103,7 @@ const PRICE_SOURCES = new Set(["dealer_listing", "derived_text"]);
 const SPEC_SOURCES = new Set(["dealer_listing", "derived_text", "manufacturer_spec"]);
 
 export function publishedPrice(u: CanonicalUnit): number | null {
+  if (u.orderOnly) return null;
   const p = u.priceUsd;
   return p.value !== null && p.value > 0 && p.source !== null && PRICE_SOURCES.has(p.source) ? p.value : null;
 }

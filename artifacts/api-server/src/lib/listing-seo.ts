@@ -39,7 +39,8 @@ function isRealVin(vin: string | null | undefined): vin is string {
  * Unknown stays unknown: an `unknown` status emits no availability at all
  * (never InStock). `pending` means a buyer has it on hold → Reserved.
  */
-export function availability(unit: Pick<CanonicalUnit, "status">): string | undefined {
+export function availability(unit: Pick<CanonicalUnit, "status"> & { orderOnly?: boolean }): string | undefined {
+  if (unit.orderOnly) return "https://schema.org/PreOrder";
   if (unit.status === "available") return "https://schema.org/InStock";
   if (unit.status === "pending") return "https://schema.org/Reserved";
   if (unit.status === "sold") return "https://schema.org/SoldOut";

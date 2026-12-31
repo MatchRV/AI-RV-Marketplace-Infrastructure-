@@ -395,7 +395,7 @@ function buildV1Server(): McpServer {
       // All or nothing: a comparison with a unit missing is not a comparison.
       if (unit_ids.length > unitsLeft(ctx)) return quotaError(ctx, unit_ids.length);
       const inv = inventory();
-      const units = unit_ids.map((id) => inv.byId.get(id));
+      const units = unit_ids.map((id) => { const u = inv.byId.get(id); return u && !u.orderOnly ? u : undefined; });
       const missing = unit_ids.filter((_id, i) => !units[i]);
       if (missing.length) return result({ error: "unit_not_found", unit_ids: missing }, true);
       try {

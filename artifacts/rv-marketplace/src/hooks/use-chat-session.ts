@@ -176,9 +176,10 @@ export function useChatSession(mode: "report" | "shop" | "answers" = "report") {
           return attemptRequest(attemptsLeft - 1);
         }
         console.error("Failed to send message:", error);
-        setMessages(prev => [...prev, { 
-          role: "assistant", 
-          content: "Sorry — that took longer than expected on my end. Mind sending that again?" 
+        const apiMessage = error instanceof Error && error.name === "ApiError" ? error.message.replace(/^HTTP \d+[^:]*:\s*/, "") : "";
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: apiMessage || "Sorry — that took longer than expected on my end. Mind sending that again?"
         }]);
       }
     };

@@ -135,6 +135,11 @@ export interface CanonicalUnit {
    * set, and it is not an InventoryState value. `sold` is the dealer sold label.
    */
   status: "available" | "pending" | "sold" | "removed" | "unknown";
+  /**
+   * True when the dealer page is a factory-order / order-only ad, not a unit
+   * verified on the lot. Absent = treated as stock unless detection says otherwise.
+   */
+  orderOnly?: true;
 
   priceUsd: Fact<number>; // asking price (sale price when the dealer lists one)
   msrpUsd: Fact<number>;

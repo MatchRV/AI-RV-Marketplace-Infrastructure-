@@ -105,7 +105,7 @@ export function cleanReferrerHost(raw: unknown): string | null {
 }
 
 /** Landing page: path only, ids collapsed, no query string. */
-const SOURCE_HOSTS = new Set(["matchrv.com", "www.matchrv.com", "tiffin.matchrv.com", "dealer.matchrv.com"]);
+const SOURCE_HOSTS = new Set(["matchrv.com", "www.matchrv.com", "tiffin.matchrv.com", "dealer.matchrv.com", "newmar.matchrv.com"]);
 
 export function cleanSourceHost(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -367,8 +367,20 @@ export function resolveSource(input: {
   if (classification.is_bot && classification.bot_category === "ai_agent_user") {
     return { source: classification.bot_name === "chatgpt-user" ? "chatgpt_app" : "other_ai_agent", verified: false };
   }
+  // A ChatGPT referral stays ChatGPT even when the website labels the client "website".
+  if (d === "chatgpt_app" || chatgptReferral(attr)) return { source: "chatgpt_app", verified: false };
   if (d) return { source: d, verified: false };
   return { source: classification.is_bot ? "unknown" : "website", verified: false };
+}
+
+const CHATGPT_REFERRERS = new Set(["chatgpt.com", "www.chatgpt.com", "chat.openai.com"]);
+
+/** ChatGPT landing: utm_source or referrer host. Not a bot classification. */
+export function chatgptReferral(attr: Pick<CleanAttribution, "utm_source" | "referrer_host" | "declared_source">): boolean {
+  if (attr.declared_source === "chatgpt_app") return true;
+  const utm = (attr.utm_source ?? "").toLowerCase();
+  const ref = (attr.referrer_host ?? "").toLowerCase();
+  return utm === "chatgpt" || utm === "chatgpt.com" || utm === "openai" || CHATGPT_REFERRERS.has(ref) || ref.endsWith(".chatgpt.com");
 }
 
 /** What a caller hands to lead tracking for one inquiry send. Built per request; contains no contact details. */

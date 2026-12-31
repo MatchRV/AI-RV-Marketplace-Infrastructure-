@@ -15,7 +15,7 @@ const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_c
 export type WebsiteLeadSurface = "swipe" | "grid" | "ask_ai" | "favorites" | "compare" | "tow_fit" | "unit_detail" | "other";
 
 export interface WebsiteLeadAttribution {
-  client: "website";
+  client: "website" | "chatgpt_app";
   platform: "web";
   surface?: WebsiteLeadSurface;
   session_id?: string;
@@ -71,13 +71,23 @@ function storedLanding(): Landing {
   }
 }
 
+const CHATGPT_HOSTS = new Set(["chatgpt.com", "chat.openai.com", "www.chatgpt.com"]);
+
+/** True when the landing tags or referrer show the shopper arrived from ChatGPT. */
+export function isChatgptReferral(landing: { utm_source?: string; referrer?: string }): boolean {
+  const utm = (landing.utm_source ?? "").toLowerCase();
+  const ref = (landing.referrer ?? "").toLowerCase();
+  return utm === "chatgpt" || utm === "chatgpt.com" || utm === "openai" || CHATGPT_HOSTS.has(ref) || ref.endsWith(".chatgpt.com");
+}
+
 export function websiteLeadAttribution(surface?: WebsiteLeadSurface): WebsiteLeadAttribution {
-  const out: WebsiteLeadAttribution = { client: "website", platform: "web", ...storedLanding() };
+  const landing = storedLanding();
+  const out: WebsiteLeadAttribution = { client: isChatgptReferral(landing) ? "chatgpt_app" : "website", platform: "web", ...landing };
   if (surface) out.surface = surface;
   try { out.session_id = getAnalyticsSessionId(); } catch { /* no sessionStorage */ }
   try {
     const host = typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
-    if (host === "tiffin.matchrv.com" || host === "matchrv.com" || host === "www.matchrv.com") out.source_host = host;
+    if (host === "tiffin.matchrv.com" || host === "matchrv.com" || host === "www.matchrv.com" || host === "newmar.matchrv.com" || host === "dealer.matchrv.com") out.source_host = host;
   } catch { /* attribution stays optional */ }
   return out;
 }

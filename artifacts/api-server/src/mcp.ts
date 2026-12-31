@@ -61,7 +61,7 @@ import { unitWithLeadPhotos } from "./lib/photo-look";
 import { listingHasPhotoLedLead, photoLedInventoryUnits } from "./services/listing-photo-present";
 import { observeMcpFetch } from "./services/product-analytics";
 import { boundClientId, currentAttribution } from "./services/attribution";
-import { mcpLeadContext } from "./services/lead-mcp";
+import { mcpLeadContext, mcpReferralContext } from "./services/lead-mcp";
 import { attributeMcpFetch } from "./services/mcp-attribution";
 
 const OPT = "Optional. Pass only what the shopper actually said.";
@@ -1245,7 +1245,9 @@ function buildMatchRvServer(): McpServer {
         }
         return textResult({ error: "unit_not_found", guidance: "Use a unit_id returned by search_rvs." }, true);
       }
-      const prepared = prepareInquiry(unit, { name: input.name, email: input.email ?? null, phone: input.phone ?? null, message: input.message }, undefined, { clientId: boundClientId(currentAttribution()), leadAttribution: mcpLeadContext(["prepare_dealer_inquiry"], "mcp_send_dealer_inquiry", currentAttribution())?.attribution ?? null });
+      const mcpLead = mcpLeadContext(["prepare_dealer_inquiry"], "mcp_send_dealer_inquiry", currentAttribution());
+      const mcpReferral = mcpReferralContext(["prepare_dealer_inquiry"], "mcp_send_dealer_inquiry", currentAttribution());
+      const prepared = prepareInquiry(unit, { name: input.name, email: input.email ?? null, phone: input.phone ?? null, message: input.message }, undefined, { clientId: boundClientId(currentAttribution()), leadAttribution: mcpLead?.attribution ?? null, leadSource: mcpReferral?.attribution ?? null });
       if (!prepared.ok) return textResult({ error: "invalid_contact", errors: prepared.errors, guidance: "Ask the shopper to correct these fields. Nothing was sent." }, true);
       const projection = fresh?.project(unit) ?? null;
       return textResult({
@@ -1283,6 +1285,8 @@ function buildMatchRvServer(): McpServer {
         analyticsSource: "mcp",
         attribution: currentAttribution(),
         leadContext: mcpLeadContext(["send_dealer_inquiry"], "mcp_send_dealer_inquiry", currentAttribution()),
+        referral: mcpReferralContext(["send_dealer_inquiry"], "mcp_send_dealer_inquiry", currentAttribution())?.attribution ?? null,
+        userAgent: (() => { const raw = (ctx as { http?: { req?: { headers?: { "user-agent"?: string | string[] } } } }).http?.req?.headers?.["user-agent"]; return Array.isArray(raw) ? raw[0] ?? null : raw ?? null; })(),
         fitHint: recallFit(scope) ?? null,
         lookupUnit: (id) => inventoryFreshnessRecheckEnabled() ? recheckForRecommend().byId.get(id) : getInventory().byId.get(id),
       });

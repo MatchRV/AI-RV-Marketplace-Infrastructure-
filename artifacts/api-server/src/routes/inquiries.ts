@@ -52,6 +52,8 @@ router.post("/inquiries", async (req: Request, res: Response) => {
       analyticsSource: "website",
       attribution: { ...ANONYMOUS_CONTEXT, surface: "website" },
       leadContext: leadContextFor(req, body),
+      userAgent: req.get("user-agent") ?? null,
+      referral: buildLeadRequestContext({ channel: "http", entryPoint: "website_inquiry_api", headers: (n) => req.get(n), attribution: body.attribution, agent: null }).attribution,
       sourceHost: cleanSourceHost(req.hostname) ?? cleanSourceHost((body.attribution as { source_host?: unknown } | undefined)?.source_host),
       lookupUnit: (id) => getInventory().byId.get(id),
     });
@@ -82,7 +84,7 @@ fit: body.fit && typeof body.fit === "object" ? body.fit : undefined,
   }, undefined, {
     leadAttribution: leadContextFor(req, body)?.attribution ?? null,
     sourceHost: cleanSourceHost(req.hostname) ?? cleanAttributionObject(body.attribution).source_host,
-    leadSource: cleanAttributionObject(body.attribution),
+    leadSource: buildLeadRequestContext({ channel: "http", entryPoint: "website_inquiry_api", headers: (n) => req.get(n), attribution: body.attribution, agent: null }).attribution,
   });
   if (!prepared.ok) { res.status(400).json({ error: "invalid_contact", errors: prepared.errors }); return; }
   res.json({ preview: prepared.preview, confirmationToken: prepared.confirmationToken, expiresAt: prepared.expiresAt, next: "Nothing has been sent. POST again with { confirmation_token, confirmed: true } only after the shopper approves this exact preview." });

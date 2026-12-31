@@ -25,6 +25,7 @@ import {
 import { resolvePlace, scanForCity } from "./geo.js";
 import { looksLikeCustomerReview } from "./customer-review.js";
 import { lookupDealer } from "./dealer-registry.js";
+import { isOrderOnlyOffer } from "./order-only.js";
 
 /** Shape of one value in MatchRV-scraper/data/*.json (dealer-site scrape). */
 export interface RawScrapeRecord {
@@ -356,6 +357,8 @@ export function normalizeRecord(
       ...(toStr(rec.url) ? { listingUrl: toStr(rec.url)! } : {}),
     },
   };
+
+  if (isOrderOnlyOffer(unit)) unit.orderOnly = true;
 
   return { unit };
 }

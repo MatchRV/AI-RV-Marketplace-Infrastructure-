@@ -34,8 +34,8 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     model: u.model,
     year: u.year,
     type: u.rvType,
-    price: u.priceUsd.value ?? 0,
-    market_value: u.priceUsd.value ?? 0,
+    price: u.orderOnly === true ? 0 : (u.priceUsd.value ?? 0),
+    market_value: u.orderOnly === true ? 0 : (u.priceUsd.value ?? 0),
     deal_savings: 0,
     length: u.lengthFt.value,
     // Unknown slides and sleeps stay null. A missing count is not 0 slides or 2 sleeps.
@@ -59,6 +59,7 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     condition: u.condition,
     is_new: u.condition === "new",
     vin: u.vin,
+    order_only: u.orderOnly === true,
     description: listingDescription(u.description),
     features: u.features,
     bunkhouse: u.bunkhouse.value,
@@ -74,7 +75,8 @@ function toRow(u: CanonicalUnit, dealerId: number): ListingRow {
     solar_installed: u.solar.value === null ? null : u.solar.value === "installed",
     solar_ready: u.solar.value === null ? null : u.solar.value !== "none",
     four_season: u.fourSeason.value,
-    outdoor_kitchen: u.outdoorKitchen.value === true,
+    // Unknown stays unknown. A missing amenity is not "no outdoor kitchen".
+    outdoor_kitchen: u.outdoorKitchen.value ?? null,
     boondocking_score: u.boondocking.score,
     latitude: u.dealer.lat,
     longitude: u.dealer.lng,

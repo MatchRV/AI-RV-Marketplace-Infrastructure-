@@ -43,6 +43,7 @@ import { warmUnitIndexability } from "../lib/unit-insights";
 import { hubIndexStats, warmHubs } from "../lib/inventory-hubs";
 import { unitSitemapPageCount } from "../lib/sitemap";
 import { warmCardPhotoOrigins } from "../mcp";
+import { refreshValidatedProductFeed } from "./product-feed";
 
 /** Largest allowed drop in unit count versus the snapshot being served. */
 export const MAX_RELOAD_DROP = 0.1;
@@ -111,6 +112,7 @@ export async function warmSnapshotCaches(log = true): Promise<{ indexable: numbe
   const hubStats = hubIndexStats();
   const hubs = hubStats.total;
   unitSitemapPageCount();
+  refreshValidatedProductFeed();
   const ms = Math.round(performance.now() - t0);
   if (log) console.log(`[seo] ${indexable} indexable unit pages, ${hubs} shopping hubs (${hubStats.indexed} indexed, ${hubStats.noindexed} noindexed)`);
   return { indexable, hubs, ms };

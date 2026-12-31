@@ -23,7 +23,12 @@ function hasPhotos(row: ListingRow): boolean {
   return photoLedRowIds().has(String(row.id));
 }
 
+function isOrderOnlyRow(row: ListingRow): boolean {
+  return row.order_only === true;
+}
+
 function matchesQuery(row: ListingRow, q: ListingQuery): boolean {
+  if (isOrderOnlyRow(row)) return false;
   if (!hasPhotos(row)) return false;
 
   if (q.type) {

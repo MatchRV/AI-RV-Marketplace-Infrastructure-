@@ -394,7 +394,8 @@ export function ListingDetail() {
   const aboutText = cleanDescription(listing.description) || cleanDescription(insights?.dealerDescription);
   const facts = listing as unknown as { generator?: boolean | null; solar?: boolean | null };
   const cleanLocation = (listing.location ?? "").replace(/^\s*,\s*|\s*,\s*$/g, "").trim();
-  const isPor = Boolean((listing as { priceOnRequest?: boolean }).priceOnRequest) || !(Number(listing.price) > 0);
+  const orderOnly = Boolean((listing as { orderOnly?: boolean }).orderOnly);
+  const isPor = orderOnly || Boolean((listing as { priceOnRequest?: boolean }).priceOnRequest) || !(Number(listing.price) > 0);
   const knownSpecs: Array<{ label: string; value: string | number }> = [];
   if (typeof listing.length === "number" && listing.length > 0) {
     knownSpecs.push({ label: "Length", value: `${listing.length} ft` });
@@ -562,7 +563,7 @@ export function ListingDetail() {
 
           <div className="text-left md:text-right">
             <div className="font-display font-black text-4xl text-[#0B1117] tracking-tight">
-              {isPor ? "Price on request" : formatCurrency(listing.price)}
+              {orderOnly ? "Order-only" : isPor ? "Price on request" : formatCurrency(listing.price)}
             </div>
             {priceAnalysis && (
               <div className="flex items-center md:justify-end gap-2 mt-1">
@@ -580,9 +581,11 @@ export function ListingDetail() {
                   <Star className="w-3 h-3" /> Deal Scored
                 </span>
               )}
+              {!orderOnly && !isPor && (
               <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-purple-50 text-purple-700 border border-purple-200 px-2 py-1 rounded">
                 <BadgeCheck className="w-3 h-3" /> AI Matched
               </span>
+              )}
               {priceAnalysis && savingsPercent > 0 && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded">
                   <Tag className="w-3 h-3" /> {savingsPercent}% Below Market
@@ -839,9 +842,9 @@ export function ListingDetail() {
             <div className="bg-white rounded-[2rem] border border-[#E2E8F0] p-6 shadow-xl sticky top-24">
               <div className="text-center mb-6">
                 <div className="font-display font-black text-4xl text-[#0B1117] tracking-tight">
-                  {formatCurrency(listing.price)}
+                  {orderOnly ? "Order-only" : isPor ? "Price on request" : formatCurrency(listing.price)}
                 </div>
-                <p className="text-xs text-[#3b4949] mt-1">Excludes tax, title, and license</p>
+                <p className="text-xs text-[#3b4949] mt-1">{orderOnly ? "Ask about build time and a quote" : "Excludes tax, title, and license"}</p>
               </div>
 
               <div className="space-y-3">
@@ -852,12 +855,14 @@ export function ListingDetail() {
                     document.getElementById("contact-dealer-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
                   }}
                 >
-                  Ask the dealer
+                  {orderOnly ? "Ask about build time and a quote" : "Ask the dealer"}
                 </button>
-                <p className="-mt-1 text-center text-xs text-[#3b4949]">Check availability with this dealership. Free through MatchRV.</p>
+                <p className="-mt-1 text-center text-xs text-[#3b4949]">{orderOnly ? "This is a factory-order offer, not a unit verified on the lot." : "Check availability with this dealership. Free through MatchRV."}</p>
+                {!isPor && (
                 <button className="w-full py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-[#161d1d] font-bold text-sm hover:border-[#0B1117] transition-colors">
                   Calculate Payments
                 </button>
+                )}
               </div>
 
               <div className="flex gap-2 mt-4">
@@ -1033,8 +1038,9 @@ export function ListingDetail() {
                     <div className="mb-4 p-4 bg-[#eef5f4] rounded-2xl border border-[#E2E8F0]">
                       <div className="text-[10px] font-black uppercase tracking-widest text-[#924c00] mb-1.5">Why MatchRV?</div>
                       <p className="text-xs text-[#3b4949] leading-relaxed">
-                        Details come from {listing.dealer.name}'s own listing. Ask the dealer to confirm it's still
-                        available and the current price before you visit.
+                        {orderOnly
+                          ? "This dealer page is a factory-order offer, not a unit verified on the lot. Ask about build time and a quote."
+                          : `Details come from ${listing.dealer.name}'s own listing. Ask the dealer to confirm it's still available and the current price before you visit.`}
                       </p>
                     </div>
 

@@ -61,6 +61,9 @@ export async function checkDiscovery(browser, origin, image) {
         await tile.locator("img").evaluate(async img => {img.loading="eager"; await img.decode();});
       }
       await fits();
+      const columns = locator => locator.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+      assert.equal(await columns(page.locator(".rv-tiles")),2);
+      assert.equal(await page.locator(".rv-tiles").evaluate(el => el.clientWidth), Math.min(width,430)-32);
       await shot("home");
       await page.locator('[data-rv-type="travel_trailer"]').click();
       await dialog.waitFor();
@@ -68,17 +71,27 @@ export async function checkDiscovery(browser, origin, image) {
       assert.equal(await page.getByTestId("filter-place").inputValue(),"98444");
       assert.equal(await page.getByTestId("filter-radius").inputValue(),"40");
       assert.equal(events.filter(e=>e.cta==="rv_type_select" && e.rv_type==="travel_trailer" && e.campaign==="tacoma_rv_show_2027").length,1);
+      assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+      assert.equal(await page.evaluate(()=>document.activeElement?.tagName==="INPUT"),false);
+      await page.getByTestId("filter-price-max").fill("400");
+      await dialog.getByRole("button",{name:"Show RVs",exact:true}).click();
+      await dialog.getByRole("alert").waitFor();
+      assert.equal(new URL(page.url()).searchParams.has("price_max"),false);
       await page.getByTestId("filter-price-max").fill("40k");
+      assert.equal(await columns(dialog.locator("form > div").first()),2);
       await shot("filters");
       await dialog.getByRole("button",{name:"Show RVs",exact:true}).click();
       await dialog.waitFor({state:"hidden"});
       await page.waitForURL(url => url.searchParams.get("price_max")==="40000" && !url.searchParams.has("refine"));
       await page.getByTestId("shop-grid-card").waitFor();
       await fits();
+      assert.equal(await columns(page.getByTestId("shop-grid-list")),1);
       await shot("grid");
       assert.match(await page.getByTestId("view-swipe").innerText(),/Try swiping!/i);
       await page.getByTestId("view-swipe").click();
       await page.getByTestId("swipe-card").waitFor();
+      await fits();
+      await shot("swipe");
       assert.equal(new URL(page.url()).searchParams.get("utm_campaign"),"tacoma_rv_show_2027");
       assert.equal(requests.at(-1).get("zip"),"98444");
       assert.equal(requests.at(-1).get("radius_miles"),"40");
@@ -92,11 +105,20 @@ export async function checkDiscovery(browser, origin, image) {
       await page.locator('[data-rv-type="travel_trailer"]').click();
       await dialog.waitFor();
       assert.equal(await page.getByTestId("filter-condition").inputValue(),"used");
+      await page.getByTestId("filter-price-max").fill("35000");
+      await page.getByTestId("filter-condition").selectOption("new");
+      assert.equal(new URL(page.url()).searchParams.get("condition"),"used");
       await page.keyboard.press("Escape");
       await dialog.waitFor({state:"hidden"});
       await page.waitForURL(url => !url.searchParams.has("refine"));
       await page.getByTestId("shop-grid-card").waitFor();
       assert.equal(requests.at(-1).get("condition"),"used");
+      assert.equal(requests.at(-1).has("price_max"),false);
+      await page.getByRole("button",{name:"Filters",exact:true}).click();
+      assert.equal(await page.getByTestId("filter-price-max").inputValue(),"");
+      assert.equal(await page.getByTestId("filter-condition").inputValue(),"used");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
       await page.getByTestId("view-swipe").click();
       await page.getByTestId("swipe-card").waitFor();
       assert.equal(requests.at(-1).get("condition"),"used");
@@ -144,6 +166,13 @@ export async function checkDiscovery(browser, origin, image) {
       await page.locator("main select").first().selectOption("Ford");
       await page.locator("main select").nth(1).selectOption("2025");
       assert.match(await page.getByText("Open 2025 Ford towing guide (PDF)").getAttribute("href"),/ford\.com\/.*2025/);
+      await page.evaluate(()=>localStorage.setItem("mrv_privacy_optout","1"));
+      const previous = events.filter(e=>e.cta==="rv_type_select").length;
+      await page.goto(origin+"/");
+      await page.locator('[data-rv-type="class_c"]').click();
+      await dialog.waitFor();
+      assert.equal(await page.getByTestId("filter-type").inputValue(),"class_c");
+      assert.equal(events.filter(e=>e.cta==="rv_type_select").length,previous);
       assert.deepEqual(errors,[]);
       console.log("PASS Discover, filtered Grid, search recovery, photos, guest compare and Tow Fit at width", width);
     } finally {
@@ -151,3 +180,4 @@ export async function checkDiscovery(browser, origin, image) {
     }
   }
 }
+

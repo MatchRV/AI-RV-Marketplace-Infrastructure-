@@ -149,6 +149,112 @@ function parseOptionalInt(raw: string, min: number, max: number): number | null 
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+// Keep edits local until the shopper chooses Show RVs. Unmounting discards the draft.
+function DiscoveryFilters({ filters, onApply }: { filters: ShopFilters; onApply: (next: ShopFilters) => void }) {
+  const [draft, setDraft] = useState(filters);
+  const [place, setPlace] = useState(filters.zip || filters.place);
+  const [max, setMax] = useState(String(filters.priceMaxUsd ?? ""));
+  const [min, setMin] = useState(String(filters.priceMinUsd ?? ""));
+  const [error, setError] = useState("");
+  const patch = (changes: Partial<ShopFilters>) => setDraft(prev => ({ ...prev, ...changes }));
+  const radius = draft.radiusMiles ?? 150;
+  function clear() {
+    setDraft(defaultShopFilters(filters.view));
+    setPlace("");
+    setMin("");
+    setMax("");
+    setError("");
+  }
+  function apply(e: FormEvent) {
+    e.preventDefault();
+    const readPrice = (input: string) => {
+      const value = input.trim();
+      if (!value) return null;
+      if (!/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*k)$/i.test(value)) return NaN;
+      const price = dollars(value);
+      return Number.isInteger(price) && price >= 1000 && price <= 2000000 ? price : NaN;
+    };
+    const priceMinUsd = readPrice(min);
+    const priceMaxUsd = readPrice(max);
+    if (Number.isNaN(priceMinUsd) || Number.isNaN(priceMaxUsd)) return setError("Enter a price from $1,000 to $2,000,000, or leave it blank.");
+    if (priceMinUsd != null && priceMaxUsd != null && priceMinUsd > priceMaxUsd) return setError("Minimum price exceeds your budget. Check More filters.");
+    if (draft.lengthMinFt && draft.lengthMaxFt && draft.lengthMinFt > draft.lengthMaxFt) return setError("Minimum length exceeds maximum length. Check More filters.");
+    const location = place.trim();
+    const zip = /^\d{5}$/.test(location) ? location : "";
+    if (location && !zip && (!/^[A-Za-z0-9 .,'-]{2,80}$/.test(location) || !/[a-z]/i.test(location))) return setError("Enter a city, state or five-digit ZIP code.");
+    onApply({ ...draft, q: draft.q.trim(), priceMinUsd, priceMaxUsd, zip, place: zip ? "" : location,
+      radiusMiles: location ? radius : null, page: 1 });
+  }
+  return (
+    <form aria-label="Filter inventory" onSubmit={apply} onChange={() => setError("")}>
+      <div>
+        <label>RV type
+          <select data-testid="filter-type" value={draft.rvType} onChange={e => patch({ rvType: e.target.value as ShopFilters["rvType"] })}>
+            <option value="">All RV types</option>
+            <option value="motorhome">All motorhomes</option>
+            {RV_TYPE_OPTIONS.map(([type,label]) => <option key={type} value={type}>{label}</option>)}
+          </select>
+        </label>
+        <label>Max budget ($)
+          <input data-testid="filter-price-max" inputMode="numeric" placeholder="Any budget" value={max} onChange={e => setMax(e.target.value)} />
+        </label>
+        <label>Condition
+          <select data-testid="filter-condition" value={draft.condition} onChange={e => patch({ condition: e.target.value as ShopCondition })}>
+            <option value="">New or used</option><option value="new">New only</option><option value="used">Used only</option>
+          </select>
+        </label>
+        <label>Sleeps at least
+          <select data-testid="filter-sleeps" value={draft.sleepsMin ?? ""} onChange={e => patch({ sleepsMin: Number(e.target.value) || null })}>
+            <option value="">Any</option>
+            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i+1}>{i+1}+</option>)}
+          </select>
+        </label>
+        <label>City, state or ZIP
+          <input data-testid="filter-place" maxLength={80} placeholder="Nationwide" value={place} onChange={e => setPlace(e.target.value)} />
+        </label>
+        <label>Distance
+          <select data-testid="filter-radius" disabled={!place.trim()} value={radius} onChange={e => patch({ radiusMiles: Number(e.target.value) })}>
+            {!RADIUS_OPTIONS.some(o => o.value === radius) && <option value={radius}>{radius} miles</option>}
+            {RADIUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <details>
+        <summary data-testid="toggle-more-filters">More filters</summary>
+        <div>
+          <label>Make or model
+            <input data-testid="filter-q" maxLength={120} value={draft.q} onChange={e => patch({ q:e.target.value })} placeholder="Any" />
+          </label>
+          <label>Min price ($)
+            <input data-testid="filter-price-min" inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} placeholder="Any" />
+          </label>
+          <label>Sort
+            <select data-testid="filter-sort" value={draft.sort} onChange={e => patch({ sort:e.target.value as ShopSort })}>
+              {SHOP_SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          <label>Min length (ft)
+            <input data-testid="filter-length-min" type="number" min={8} max={60} step="any" value={draft.lengthMinFt ?? ""} onChange={e => patch({ lengthMinFt: e.target.value ? Number(e.target.value) : null })} placeholder="Any" />
+          </label>
+          <label>Max length (ft)
+            <input data-testid="filter-length-max" type="number" min={8} max={60} step="any" value={draft.lengthMaxFt ?? ""} onChange={e => patch({ lengthMaxFt: e.target.value ? Number(e.target.value) : null })} placeholder="Any" />
+          </label>
+          <label>Fuel
+            <select data-testid="filter-fuel" value={draft.fuel ?? ""} onChange={e => patch({ fuel:e.target.value as ShopFilters["fuel"] })}>
+              <option value="">Any fuel</option><option value="diesel">Diesel</option><option value="gas">Gas</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      {error && <p role="alert" className="rounded-lg p-2 text-sm">{error}</p>}
+      <div className="mrv-filter-actions">
+        <button type="button" data-testid="clear-filters" onClick={clear}>Clear filters</button>
+        <button type="submit" data-testid="filter-apply">Show RVs</button>
+      </div>
+    </form>
+  );
+}
+
 function buildRestoredDeck(
   pool: SwipeCard[],
   radiusMiles: number,
@@ -580,11 +686,11 @@ export function ShopExplorer({
   const switchView = (targetView: ShopView) => {
     if (targetView === filters.view) return;
     if (targetView === "swipe") trackShopCta("try_swiping");
-    commitFilters({ ...(discovery && showFilters ? draftFilters() : filters), view: targetView }, { preserveCurrentScroll: true });
+    commitFilters({ ...filters, view: targetView }, { preserveCurrentScroll: true });
   };
 
   const updateFilterPatch = (patch: Partial<ShopFilters>) => {
-    const next = { ...(discovery ? draftFilters() : filters), ...patch, page: 1 };
+    const next = { ...filters, ...patch, page: 1 };
     if (luxuryMode) {
       trackLuxuryEvent("luxury_filter_change", {
         surface: "shop_explorer",
@@ -630,9 +736,7 @@ export function ShopExplorer({
   function applyDraftFilters(event: FormEvent) {
     event.preventDefault();
     const next = draftFilters();
-    trackShopCta("filters_applied", next.rvType);
     commitFilters(next, { resetScroll: true });
-    if (discovery) setShowFilters(false);
   }
 
   const clearAllFilters = () => {
@@ -693,67 +797,13 @@ export function ShopExplorer({
     (filters.zip || filters.place) && [filters.zip || filters.place, filters.radiusMiles && filters.radiusMiles + " mi"].filter(Boolean).join(" · "),
   ].filter(Boolean).join(" · ");
 
-  const filterForm = (
+  const filterForm = discovery ? null : (
     <form
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
           aria-label="Filter inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {discovery && <>
-              <div>
-                <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Max budget ($)
-                </label>
-                <input
-                  id={`${sectionId}-price-max`}
-                  data-testid="filter-price-max"
-                  inputMode="numeric"
-                  value={priceMaxDraft}
-                  onChange={(e) => setPriceMaxDraft(e.target.value)}
-                  placeholder={discovery ? "Any budget" : luxuryMode ? "1500000" : "60000"}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                />
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Sleeps min
-                </label>
-                <select
-                  id={`${sectionId}-sleeps`}
-                  data-testid="filter-sleeps"
-                  value={filters.sleepsMin ?? ""}
-                  onChange={(e) => updateFilterPatch({ sleepsMin: e.target.value ? Number(e.target.value) : null })}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
-                >
-                  <option value="">Any</option>
-                  {[2, 4, 6, 8, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {n}+ people
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor={`${sectionId}-radius`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
-                  Distance
-                </label>
-                <select
-                  id={`${sectionId}-radius`}
-                  data-testid="filter-radius"
-                  value={filters.radiusMiles ?? 150}
-                  disabled={!filters.zip && !filters.place && !placeDraft.trim()}
-                  onChange={(e) => updateFilterPatch({ radiusMiles: Number(e.target.value) })}
-                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] disabled:opacity-40 outline-none focus:border-[#2DE2D2]"
-                >
-                  {RADIUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>}
             {sharedLuxuryLabels ? (
               <LuxuryFilterFields
                 variant="catalog"
@@ -1035,7 +1085,6 @@ export function ShopExplorer({
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
-              {!discovery && <>
               <div>
                 <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Max price ($)
@@ -1046,11 +1095,10 @@ export function ShopExplorer({
                   inputMode="numeric"
                   value={priceMaxDraft}
                   onChange={(e) => setPriceMaxDraft(e.target.value)}
-                  placeholder={discovery ? "Any budget" : luxuryMode ? "1500000" : "60000"}
+                  placeholder={luxuryMode ? "1500000" : "60000"}
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
-              </>}
               {hideTypeFilter && (
                 <>
                   <div>
@@ -1111,7 +1159,6 @@ export function ShopExplorer({
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
-              {!discovery && <>
               <div>
                 <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Sleeps min
@@ -1150,18 +1197,16 @@ export function ShopExplorer({
                   ))}
                 </select>
               </div>
-              </>}
               <div className="col-span-2 sm:col-span-3 lg:col-span-6 flex justify-end">
                 <button
                   type="submit"
                   className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-5 py-2 text-sm hover:brightness-110 transition-all"
                 >
-                  {discovery ? "Show RVs" : "Apply range filters"}
+                  Apply range filters
                 </button>
               </div>
             </div>
           )}
-          {discovery && !filtersExpanded && <button className="min-h-11 px-4 rounded-xl bg-[#102d47] text-white font-bold" type="submit">Show RVs</button>}
         </form>
   );
 
@@ -1243,8 +1288,12 @@ export function ShopExplorer({
           <Dialog open={showFilters} onOpenChange={(open) => open ? openDiscoveryFilters() : closeDiscoveryFilters()}>
             <DialogContent className="mrv-discovery mrv-filter-modal" onOpenAutoFocus={e => { e.preventDefault(); (e.target as HTMLElement).querySelector<HTMLElement>("h2")?.focus(); }}>
               <DialogTitle tabIndex={-1} className="text-xl font-bold outline-none">Refine your search</DialogTitle>
-              <DialogDescription className="text-sm text-slate-600">Set your budget and filters, or close to browse all matching RVs.</DialogDescription>
-              {filterForm}
+              <DialogDescription className="text-sm text-slate-600">Set a budget or close to keep browsing.</DialogDescription>
+              <DiscoveryFilters filters={filters} onApply={next => {
+                trackShopCta("filters_applied", next.rvType);
+                commitFilters(next, { resetScroll: true });
+                setShowFilters(false);
+              }} />
             </DialogContent>
           </Dialog>
         ) : filterForm}
@@ -1665,5 +1714,6 @@ export function ShopExplorer({
     </section>
   );
 }
+
 
 

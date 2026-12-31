@@ -37,6 +37,13 @@ import { classifyHost, migrationTarget, type SiteSurface } from "./lib/site-host
 import { createLiveListingCount, inventorySummaryForHost } from "./lib/home-inventory-summary";
 import type { SitemapSite } from "./lib/sitemap-core-urls";
 import { hubPageData, parseHubPath, renderHubDirectory, renderHubDirectoryMarkdown, renderHubPageVisual } from "./lib/inventory-hubs";
+import {
+  catalogHubPageData,
+  parseCatalogPath,
+  renderCatalogHubPageVisual,
+  renderCatalogMarkdown,
+  renderMakesDirectoryMarkdown,
+} from "./lib/catalog-hubs";
 import { isShopperGuidePath, renderShopperGuide, renderShopperGuideIndex } from "./lib/shopper-guides";
 import { publicSnapshotStats, publicUnitCount } from "./lib/public-snapshot";
 import { listingCanonicalUrl } from "./lib/listing-seo";
@@ -688,15 +695,34 @@ app.get(/^\/rvs(\.md|\/.*)?$/, (req: Request, res: Response, next: NextFunction)
     }
     return;
   }
+  if (path === "/rvs/makes" || path === "/rvs/makes/") {
+    try {
+      const md = renderMakesDirectoryMarkdown();
+      if (!md) {
+        sendMarkdown(res, 404, renderNotFoundMarkdown("page"), null);
+        return;
+      }
+      sendMarkdown(res, 200, md, "https://matchrv.com/rvs/makes");
+    } catch (err) {
+      console.error("[hubs-md] makes directory failed:", err);
+      res.status(503).vary("Accept").type("text/plain").send("temporarily unavailable");
+    }
+    return;
+  }
   const rawPage = typeof req.query.page === "string" ? req.query.page : undefined;
   const page = rawPage === undefined ? 1 : /^[1-9]\d{0,3}$/.test(rawPage) ? Number(rawPage) : NaN;
   try {
     const data = Number.isFinite(page) ? hubPageData(path, page) : null;
-    if (!data) {
+    if (data) {
+      sendMarkdown(res, 200, renderHubMarkdown(data), data.url);
+      return;
+    }
+    const catalog = Number.isFinite(page) ? catalogHubPageData(path, page) : null;
+    if (!catalog) {
       sendMarkdown(res, 404, renderNotFoundMarkdown("page"), null);
       return;
     }
-    sendMarkdown(res, 200, renderHubMarkdown(data), data.url);
+    sendMarkdown(res, 200, renderCatalogMarkdown(catalog), catalog.url);
   } catch (err) {
     console.error("[hubs-md] render failed:", err);
     res.status(503).vary("Accept").type("text/plain").send("temporarily unavailable");
@@ -767,7 +793,7 @@ app.get(/^\/rvs(\/.*)?$/, async (req: Request, res: Response) => {
   }
   // The SPA has no /rvs routes, so anything that isn't a hub is a real 404
   // rather than the shell's soft 404.
-  if (!parseHubPath(req.path)) {
+  if (!parseHubPath(req.path) && !parseCatalogPath(req.path)) {
     res.status(404).type("html").send(HUB_NOT_FOUND);
     return;
   }
@@ -786,7 +812,9 @@ app.get(/^\/rvs(\/.*)?$/, async (req: Request, res: Response) => {
     return;
   }
   try {
-    const html = await renderHubPageVisual(req.path, page);
+    const html = parseCatalogPath(req.path)
+      ? await renderCatalogHubPageVisual(req.path, page)
+      : await renderHubPageVisual(req.path, page);
     if (!html) {
       res.status(404).type("html").send(HUB_NOT_FOUND);
       return;

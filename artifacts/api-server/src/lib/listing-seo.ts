@@ -12,6 +12,7 @@ import {
   dealerDisplayName,
   type UnitInsights,
 } from "./unit-insights";
+import { catalogHubsForUnit } from "./catalog-hubs";
 
 const SITE = "https://matchrv.com";
 
@@ -105,9 +106,16 @@ export function buildUnitJsonLd(unit: CanonicalUnit): Record<string, unknown> {
   return ld;
 }
 
+function catalogCrumbs(unit: CanonicalUnit): Array<{ name: string; item: string }> {
+  return catalogHubsForUnit(unit)
+    .filter((h) => /\/rvs\/make\//.test(h.url))
+    .map((h) => ({ name: h.label, item: h.url }));
+}
+
 function breadcrumbJsonLd(unit: CanonicalUnit, insights: UnitInsights): Record<string, unknown> {
   const items: Array<{ name: string; item: string }> = [{ name: "MatchRV", item: `${SITE}/` }];
   if (insights.hub) items.push({ name: insights.hub.label, item: insights.hub.url });
+  items.push(...catalogCrumbs(unit));
   items.push({ name: unit.title, item: listingCanonicalUrl(unit.id) });
   return {
     "@context": "https://schema.org",
@@ -218,8 +226,13 @@ export function buildListingBodySummary(unit: CanonicalUnit, insights: UnitInsig
   const price = advertised != null ? usd(advertised) : "Price on request";
   const cond = unit.condition === "new" ? "New" : unit.condition === "used" ? "Used" : "";
   const parts: string[] = [];
-  if (insights.hub) {
-    parts.push(`<nav aria-label="Breadcrumb"><a href="/">MatchRV</a> › <a href="${escapeHtml(insights.hub.url)}">${escapeHtml(insights.hub.label)}</a></nav>`);
+  {
+    const crumbs = [
+      `<a href="/">MatchRV</a>`,
+      ...(insights.hub ? [`<a href="${escapeHtml(insights.hub.url)}">${escapeHtml(insights.hub.label)}</a>`] : []),
+      ...catalogCrumbs(unit).map((c) => `<a href="${escapeHtml(c.item)}">${escapeHtml(c.name)}</a>`),
+    ];
+    if (crumbs.length > 1) parts.push(`<nav aria-label="Breadcrumb">${crumbs.join(" › ")}</nav>`);
   }
   parts.push(
     `<h1>${escapeHtml(unit.title)}</h1>`,
@@ -268,6 +281,12 @@ export function buildListingBodySummary(unit: CanonicalUnit, insights: UnitInsig
     parts.push(`<section id="similar"><h2>Similar ${escapeHtml(bareTitle(unit).replace(/^\d{4}\s+/, ""))} listings</h2><ul>${items}</ul></section>`);
   }
   if (insights.hub) parts.push(`<p><a href="${escapeHtml(insights.hub.url)}">See all ${escapeHtml(insights.hub.label.replace(/ for Sale in /, " in "))}</a></p>`);
+  {
+    const related = catalogHubsForUnit(unit);
+    if (related.length) {
+      parts.push(`<section id="related-hubs"><h2>Browse related RVs</h2><ul>${related.map((h) => `<li><a href="${escapeHtml(h.url)}">${escapeHtml(h.label)}</a></li>`).join("")}</ul></section>`);
+    }
+  }
   parts.push(`<p><a href="${escapeHtml(listingCanonicalUrl(unit.id))}">View on MatchRV</a></p>`);
   return `<div id="matchrv-crawler-summary" data-unit-id="${escapeHtml(unit.id)}">${parts.join("")}</div>`;
 }

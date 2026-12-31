@@ -179,6 +179,8 @@ describe("travel distance slider", () => {
     expect(radiusLabel(RADIUS_STOPS[RADIUS_STOPS.length - 1])).toBe("Nationwide");
     expect(RADIUS_STOPS[radiusStopIndex(null)]).toBe(150);
     expect(RADIUS_STOPS[radiusStopIndex(30)]).toBe(25);
+    expect(RADIUS_STOPS.includes(40)).toBe(true);
+    expect(RADIUS_STOPS[radiusStopIndex(40)]).toBe(40);
     expect(RADIUS_STOPS[radiusStopIndex(3000)]).toBe(3000);
     expect(initialTravelRadius(30)).toBe(30);
     expect(initialTravelRadius(null)).toBe(150);

@@ -14,6 +14,7 @@ import type { CanonicalUnit } from "@workspace/agent-core";
 import { listingCanonicalUrl } from "./listing-seo";
 import { advertisablePrice, bareTitle, buildUnitInsights, dealerDisplayName, unitLocation, unitUrl } from "./unit-insights";
 import type { HubPageData } from "./inventory-hubs";
+import { catalogHubsForUnit } from "./catalog-hubs";
 
 export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
 
@@ -113,6 +114,10 @@ export function renderListingMarkdown(unit: CanonicalUnit): string {
   if (insights.hub) {
     const hub = mdUrl(insights.hub.url);
     if (hub) lines.push(`More like this: [${mdText(insights.hub.label)}](${hub})`);
+  }
+  for (const related of catalogHubsForUnit(unit)) {
+    const href = mdUrl(related.url);
+    if (href) lines.push(`More like this: [${mdText(related.label)}](${href})`);
   }
   lines.push("Source: MatchRV inventory snapshot of dealer websites. Specs and prices can change; confirm with the dealership.", "");
   return lines.join("\n");

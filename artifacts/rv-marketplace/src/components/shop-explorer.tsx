@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LuxuryPriceRequestModal } from "@/components/luxury-chrome";
 import {
   LuxuryBudgetSelect,
@@ -146,6 +147,126 @@ function parseOptionalInt(raw: string, min: number, max: number): number | null 
   if (!cleaned) return null;
   const n = Number(cleaned);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+// Interleave dealers on each campaign results page without dropping listings,
+// changing pagination, or reordering units within any one dealer's inventory.
+function spreadCampaignDealers(items: SwipeCard[]) {
+  const counts = new Map<string, number>();
+  const rows: SwipeCard[][] = [];
+  for (const item of items) {
+    const dealer = item.dealerKey?.trim().toLowerCase() || "";
+    const round = counts.get(dealer) ?? 0;
+    (rows[round] ??= []).push(item);
+    counts.set(dealer, round + 1);
+  }
+  return rows.flat();
+}
+
+// Keep edits local until the shopper chooses Show RVs. Unmounting discards the draft.
+function DiscoveryFilters({ filters, onApply }: { filters: ShopFilters; onApply: (next: ShopFilters) => void }) {
+  const [draft, setDraft] = useState(filters);
+  const [place, setPlace] = useState(filters.zip || filters.place);
+  const [max, setMax] = useState(String(filters.priceMaxUsd ?? ""));
+  const [min, setMin] = useState(String(filters.priceMinUsd ?? ""));
+  const [error, setError] = useState("");
+  const patch = (changes: Partial<ShopFilters>) => setDraft(prev => ({ ...prev, ...changes }));
+  const radius = draft.radiusMiles ?? 150;
+  function clear() {
+    setDraft(defaultShopFilters(filters.view));
+    setPlace("");
+    setMin("");
+    setMax("");
+    setError("");
+  }
+  function apply(e: FormEvent) {
+    e.preventDefault();
+    const readPrice = (input: string) => {
+      const value = input.trim();
+      if (!value) return null;
+      if (!/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*k)$/i.test(value)) return NaN;
+      const price = dollars(value);
+      return Number.isInteger(price) && price >= 1000 && price <= 2000000 ? price : NaN;
+    };
+    const priceMinUsd = readPrice(min);
+    const priceMaxUsd = readPrice(max);
+    if (Number.isNaN(priceMinUsd) || Number.isNaN(priceMaxUsd)) return setError("Enter a price from $1,000 to $2,000,000, or leave it blank.");
+    if (priceMinUsd != null && priceMaxUsd != null && priceMinUsd > priceMaxUsd) return setError("Minimum price exceeds your budget. Check More filters.");
+    if (draft.lengthMinFt && draft.lengthMaxFt && draft.lengthMinFt > draft.lengthMaxFt) return setError("Minimum length exceeds maximum length. Check More filters.");
+    const location = place.trim();
+    const zip = /^\d{5}$/.test(location) ? location : "";
+    if (location && !zip && (!/^[A-Za-z0-9 .,'-]{2,80}$/.test(location) || !/[a-z]/i.test(location))) return setError("Enter a city, state or five-digit ZIP code.");
+    onApply({ ...draft, q: draft.q.trim(), priceMinUsd, priceMaxUsd, zip, place: zip ? "" : location,
+      radiusMiles: location ? radius : null, page: 1 });
+  }
+  return (
+    <form aria-label="Filter inventory" onSubmit={apply} onChange={() => setError("")}>
+      <div>
+        <label>RV type
+          <select data-testid="filter-type" value={draft.rvType} onChange={e => patch({ rvType: e.target.value as ShopFilters["rvType"] })}>
+            <option value="">All RV types</option>
+            <option value="motorhome">All motorhomes</option>
+            {RV_TYPE_OPTIONS.map(([type,label]) => <option key={type} value={type}>{label}</option>)}
+          </select>
+        </label>
+        <label>Max budget ($)
+          <input data-testid="filter-price-max" inputMode="numeric" placeholder="Any budget" value={max} onChange={e => setMax(e.target.value)} />
+        </label>
+        <label>Condition
+          <select data-testid="filter-condition" value={draft.condition} onChange={e => patch({ condition: e.target.value as ShopCondition })}>
+            <option value="">New or used</option><option value="new">New only</option><option value="used">Used only</option>
+          </select>
+        </label>
+        <label>Sleeps at least
+          <select data-testid="filter-sleeps" value={draft.sleepsMin ?? ""} onChange={e => patch({ sleepsMin: Number(e.target.value) || null })}>
+            <option value="">Any</option>
+            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i+1}>{i+1}+</option>)}
+          </select>
+        </label>
+        <label>City, state or ZIP
+          <input data-testid="filter-place" maxLength={80} placeholder="Nationwide" value={place} onChange={e => setPlace(e.target.value)} />
+        </label>
+        <label>Distance
+          <select data-testid="filter-radius" disabled={!place.trim()} value={radius} onChange={e => patch({ radiusMiles: Number(e.target.value) })}>
+            {!RADIUS_OPTIONS.some(o => o.value === radius) && <option value={radius}>{radius} miles</option>}
+            {RADIUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <details>
+        <summary data-testid="toggle-more-filters">More filters</summary>
+        <div>
+          <label>Make or model
+            <input data-testid="filter-q" maxLength={120} value={draft.q} onChange={e => patch({ q:e.target.value })} placeholder="Any" />
+          </label>
+          <label>Min price ($)
+            <input data-testid="filter-price-min" inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} placeholder="Any" />
+          </label>
+          <label>Sort
+            <select data-testid="filter-sort" value={draft.sort} onChange={e => patch({ sort:e.target.value as ShopSort })}>
+              {SHOP_SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          <label>Min length (ft)
+            <input data-testid="filter-length-min" type="number" min={8} max={60} step="any" value={draft.lengthMinFt ?? ""} onChange={e => patch({ lengthMinFt: e.target.value ? Number(e.target.value) : null })} placeholder="Any" />
+          </label>
+          <label>Max length (ft)
+            <input data-testid="filter-length-max" type="number" min={8} max={60} step="any" value={draft.lengthMaxFt ?? ""} onChange={e => patch({ lengthMaxFt: e.target.value ? Number(e.target.value) : null })} placeholder="Any" />
+          </label>
+          <label>Fuel
+            <select data-testid="filter-fuel" value={draft.fuel ?? ""} onChange={e => patch({ fuel:e.target.value as ShopFilters["fuel"] })}>
+              <option value="">Any fuel</option><option value="diesel">Diesel</option><option value="gas">Gas</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      {error && <p role="alert" className="rounded-lg p-2 text-sm">{error}</p>}
+      <div className="mrv-filter-actions">
+        <button type="button" data-testid="clear-filters" onClick={clear}>Clear filters</button>
+        <button type="submit" data-testid="filter-apply">Show RVs</button>
+      </div>
+    </form>
+  );
 }
 
 function buildRestoredDeck(
@@ -503,6 +624,7 @@ export function ShopExplorer({
   // Keyboard shortcuts for swipe view (ArrowLeft pass, ArrowRight like)
   useEffect(() => {
     if (typeof window === "undefined" || filters.view !== "swipe" || !deck?.current || deckSig !== sig || detail) return;
+    if (discovery && showFilters) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
@@ -518,7 +640,7 @@ export function ShopExplorer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deck?.current, deckSig, sig, detail, filters.view, handleSwipe]);
+  }, [deck?.current, deckSig, sig, detail, filters.view, handleSwipe, discovery, showFilters]);
 
   const activeSearch = useRef(sig);
   useEffect(() => { activeSearch.current = sig; }, [sig]);
@@ -560,13 +682,29 @@ export function ShopExplorer({
     saveSwipeCursor(basePath, sig, { shownIds: [], currentId: null, roundLimit: DECK_LIMIT, catalogOffset: 0 });
   };
 
+  const trackShopCta = (cta: "filter_open" | "filters_applied" | "filter_dismiss" | "try_swiping" | "ask_ai", rvType = filters.rvType) => {
+    if (discovery) trackWebsiteProductEvent({ event: "website_cta_click", cta, path: basePath, surface: "discover", rvType });
+  };
+
+  function closeDiscoveryFilters() {
+    trackShopCta("filter_dismiss");
+    setShowFilters(false);
+    // Dismissing or applying consumes the one-time category entry marker.
+    if (new URLSearchParams(search).has("refine")) commitFilters(filters, { preserveCurrentScroll: true });
+  }
+  function openDiscoveryFilters() {
+    trackShopCta("filter_open");
+    setShowFilters(true);
+  }
+
   const switchView = (targetView: ShopView) => {
     if (targetView === filters.view) return;
-    commitFilters({ ...(discovery && showFilters ? draftFilters() : filters), view: targetView }, { preserveCurrentScroll: true });
+    if (targetView === "swipe") trackShopCta("try_swiping");
+    commitFilters({ ...filters, view: targetView }, { preserveCurrentScroll: true });
   };
 
   const updateFilterPatch = (patch: Partial<ShopFilters>) => {
-    const next = { ...(discovery ? draftFilters() : filters), ...patch, page: 1 };
+    const next = { ...filters, ...patch, page: 1 };
     if (luxuryMode) {
       trackLuxuryEvent("luxury_filter_change", {
         surface: "shop_explorer",
@@ -611,8 +749,8 @@ export function ShopExplorer({
 
   function applyDraftFilters(event: FormEvent) {
     event.preventDefault();
-    commitFilters(draftFilters(), { resetScroll: true });
-    if (discovery) setShowFilters(false);
+    const next = draftFilters();
+    commitFilters(next, { resetScroll: true });
   }
 
   const clearAllFilters = () => {
@@ -648,10 +786,13 @@ export function ShopExplorer({
     }
   };
 
-  const visibleGridItems = useMemo(
-    () => (gridData?.items ?? []).filter((c) => !brokenCardIds[c.id]),
-    [gridData, brokenCardIds],
-  );
+  const campaign = new URLSearchParams(search).get("utm_campaign");
+  const mixDealers = discovery && filters.sort === "best_match" &&
+    (campaign === "tacoma_rv_show_2027" || campaign === "tacoma_rv_show_used_2027");
+  const visibleGridItems = useMemo(() => {
+    const items = (gridData?.items ?? []).filter(c => !brokenCardIds[c.id]);
+    return mixDealers ? spreadCampaignDealers(items) : items;
+  }, [gridData, brokenCardIds, mixDealers]);
   const hiddenCount = (gridData?.items.length ?? 0) - visibleGridItems.length;
   const adjustedTotal = Math.max(0, (gridData?.total ?? 0) - hiddenCount);
   const totalCount = filters.view === "grid" ? adjustedTotal : swipeTotal;
@@ -673,81 +814,8 @@ export function ShopExplorer({
     (filters.zip || filters.place) && [filters.zip || filters.place, filters.radiusMiles && filters.radiusMiles + " mi"].filter(Boolean).join(" · "),
   ].filter(Boolean).join(" · ");
 
-  return (
-    <section
-      id={sectionId}
-      ref={explorerRef}
-      data-testid="shop-explorer"
-      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
-      aria-labelledby={`${sectionId}-title`}
-    >
-      <div className="max-w-6xl mx-auto">
-        {/* Header + Grid / Swipe switch */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-          <div>
-            {!discovery && <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">Dealer catalog</p>}
-            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
-              {heading}
-            </h2>
-            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Browse view"
-            className="inline-flex self-start md:self-auto rounded-2xl bg-[#07131D] border border-white/15 p-1 gap-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filters.view === "grid"}
-              data-testid="view-grid"
-              onClick={() => switchView("grid")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
-                filters.view === "grid"
-                  ? "bg-[#2DE2D2] text-[#040B12]"
-                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" /> Grid
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filters.view === "swipe"}
-              data-testid="view-swipe"
-              onClick={() => switchView("swipe")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
-                filters.view === "swipe"
-                  ? "bg-[#2DE2D2] text-[#040B12]"
-                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
-              }`}
-            >
-              <Layers className="w-4 h-4" /> Swipe
-            </button>
-          </div>
-        </div>
-
-        {discovery && <div className="flex gap-3 flex-wrap items-center mb-3">
-          <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={() => setShowFilters(!showFilters)}>
-            {showFilters ? "Close filters" : "Filters"}
-          </button>
-          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite"
-            aria-atomic="true" data-testid="discovery-summary">
-            <span key={filters.view + gridKey} className="block">
-              <span className="block">{summary || "All RVs"}</span>
-              <span className="block text-xs text-[#006f69]">
-                {filters.view === "grid"
-                  ? gridError ? "Search failed" : !gridData ? "Searching…" : matchCountLabel(totalCount)
-                  : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : matchCountLabel(swipeTotal)}
-              </span>
-            </span>
-          </p>
-          {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
-        </div>}
-        {/* Shared URL-synced filter bar */}
-        <form
-          style={discovery && !showFilters ? { display: "none" } : undefined}
+  const filterForm = discovery ? null : (
+    <form
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
           aria-label="Filter inventory"
@@ -1156,8 +1224,96 @@ export function ShopExplorer({
               </div>
             </div>
           )}
-          {discovery && !filtersExpanded && <button className="min-h-11 px-4 rounded-xl bg-[#102d47] text-white font-bold" type="submit">Show results</button>}
         </form>
+  );
+
+  return (
+    <section
+      id={sectionId}
+      ref={explorerRef}
+      data-testid="shop-explorer"
+      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
+      aria-labelledby={`${sectionId}-title`}
+    >
+      <div className="max-w-6xl mx-auto">
+        {/* Header + Grid / Swipe switch */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            {!discovery && <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">Dealer catalog</p>}
+            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
+              {heading}
+            </h2>
+            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Browse view"
+            className="inline-flex self-start md:self-auto rounded-2xl bg-[#07131D] border border-white/15 p-1 gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filters.view === "grid"}
+              data-testid="view-grid"
+              onClick={() => switchView("grid")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                filters.view === "grid"
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" /> Grid
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filters.view === "swipe"}
+              data-testid="view-swipe"
+              onClick={() => switchView("swipe")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                filters.view === "swipe"
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
+              }`}
+            >
+              <Layers className="w-4 h-4" /> {discovery && filters.view === "grid" ? "Try swiping!" : "Swipe"}
+            </button>
+          </div>
+        </div>
+
+        {discovery && <div className="flex gap-3 flex-wrap items-center mb-3">
+          <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={openDiscoveryFilters}>
+            Filters
+          </button>
+          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite"
+            aria-atomic="true" data-testid="discovery-summary">
+            <span key={filters.view + gridKey} className="block">
+              <span className="block">{summary || "All RVs"}</span>
+              <span className="block text-xs text-[#006f69]">
+                {filters.view === "grid"
+                  ? gridError ? "Search failed" : !gridData ? "Searching…" : matchCountLabel(totalCount)
+                  : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : matchCountLabel(swipeTotal)}
+              </span>
+            </span>
+          </p>
+          <a href="/outfitter" className="font-bold text-sm text-[#006f69] underline" onClick={() => trackShopCta("ask_ai")}>Ask AI</a>
+          {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
+        </div>}
+        {/* On a category entry the results load behind a real, dismissible keyboard-accessible dialog. */}
+        {discovery ? (
+          <Dialog open={showFilters} onOpenChange={(open) => open ? openDiscoveryFilters() : closeDiscoveryFilters()}>
+            <DialogContent className="mrv-discovery mrv-filter-modal" onOpenAutoFocus={e => { e.preventDefault(); (e.target as HTMLElement).querySelector<HTMLElement>("h2")?.focus(); }}>
+              <DialogTitle tabIndex={-1} className="text-xl font-bold outline-none">Refine your search</DialogTitle>
+              <DialogDescription className="text-sm text-slate-600">Set a budget or close to keep browsing.</DialogDescription>
+              <DiscoveryFilters filters={filters} onApply={next => {
+                trackShopCta("filters_applied", next.rvType);
+                commitFilters(next, { resetScroll: true });
+                setShowFilters(false);
+              }} />
+            </DialogContent>
+          </Dialog>
+        ) : filterForm}
 
         {/* GRID VIEW */}
         {filters.view === "grid" && (
@@ -1575,5 +1731,6 @@ export function ShopExplorer({
     </section>
   );
 }
+
 
 

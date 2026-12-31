@@ -115,6 +115,18 @@ describe("product analytics privacy allowlist", () => {
     })).toMatchObject({ event: "website_page_view", path: "/swipe" });
   });
 
+  it("records each photo-first category click with a fixed campaign and rejects unknown categories", () => {
+    for (const rv_type of ["travel_trailer", "fifth_wheel", "class_a", "class_c", "class_b", "truck_camper", "toy_hauler", "popup_camper"]) {
+      expect(sanitizeProductEvent({ event: "website_cta_click", source: "website", path: "/", surface: "home",
+        cta: "rv_type_select", rv_type, campaign: "tacoma_rv_show_2027" })).toMatchObject({ cta: "rv_type_select", rv_type, campaign: "tacoma_rv_show_2027" });
+    }
+    expect(sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "rv_type_select", rv_type: "unknown" })).toBeNull();
+    const cta = sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "filters_applied", surface: "discover",
+      rv_type: "class_c", campaign: "someone@example.com" });
+    expect(cta).toMatchObject({ cta: "filters_applied", rv_type: "class_c" });
+    expect(cta).not.toHaveProperty("campaign");
+  });
+
   it("keeps named homepage and /app clicks and drops unknown or free-text ones", () => {
     const click = sanitizeProductEvent({ event: "website_cta_click", source: "website", cta: "enter_site", surface: "home", label: "Enter site", href: "https://x.example" });
     expect(click).toMatchObject({ event: "website_cta_click", cta: "enter_site", surface: "home" });

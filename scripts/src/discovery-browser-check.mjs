@@ -37,6 +37,16 @@ export async function checkDiscovery(browser, origin, image) {
             condition:"used", priceUsd:coach ? 240000 : 30000, city:"Tacoma", state:"WA", dealerKey:"example",
             photo:origin+"/missing.jpg", photos:[origin+"/missing.jpg",origin+"/floorplan.jpg",origin+"/unit.jpg"],
           };
+          if (url.searchParams.get("type")==="travel_trailer" && url.searchParams.get("zip")==="98444") {
+            item.photo = origin+"/images/site/lot/travel-trailer.webp";
+            item.photos = [item.photo];
+          }
+          if (url.searchParams.get("type")==="class_c") {
+            const items = ["Alpha","Bravo","Charlie","Delta"].map((model,i) => ({
+              ...item, model, id:"stk:demo:"+model, rvType:"class_c", dealerKey:i===2?"second":"first", priceUsd:55000+1000*i,
+            }));
+            return route.fulfill({json:{items,total:items.length,offset:0,limit:24,nextOffset:null,hasMore:false}});
+          }
           return route.fulfill({json:{items:[item], total:coach ? 1 : 2, offset:0, limit:24, nextOffset:null, hasMore:false}});
         }
         if (url.pathname.startsWith("/api/swipe/units/")) return route.fulfill({ json:{dealer:{name:"Example",city:"Tacoma",state:"WA"},specs:[]} });
@@ -86,6 +96,8 @@ export async function checkDiscovery(browser, origin, image) {
       await page.getByTestId("shop-grid-card").waitFor();
       await fits();
       assert.equal(await columns(page.getByTestId("shop-grid-list")),1);
+      assert.equal(await page.getByTestId("shop-explorer").evaluate(el => el.clientWidth), Math.min(width,430));
+      await page.getByTestId("shop-grid-card").locator("img").first().evaluate(img=>img.decode());
       await shot("grid");
       assert.match(await page.getByTestId("view-swipe").innerText(),/Try swiping!/i);
       await page.getByTestId("view-swipe").click();
@@ -166,6 +178,16 @@ export async function checkDiscovery(browser, origin, image) {
       await page.locator("main select").first().selectOption("Ford");
       await page.locator("main select").nth(1).selectOption("2025");
       assert.match(await page.getByText("Open 2025 Ford towing guide (PDF)").getAttribute("href"),/ford\.com\/.*2025/);
+      // Best match rotates through the available stores. An explicit price sort wins.
+      for (const query of [campaign,used]) {
+        for (const sort of ["","&sort=price_asc"]) {
+          await page.goto(origin+"/shop"+query+"&type=class_c"+sort);
+          const titles = page.getByTestId("shop-grid-card").locator("h3");
+          await titles.nth(3).waitFor();
+          const order = (await titles.allTextContents()).map(t=>t.trim().split(" ").at(-1).toLowerCase());
+          assert.deepEqual(order,sort ? ["alpha","bravo","charlie","delta"] : ["alpha","charlie","bravo","delta"]);
+        }
+      }
       await page.evaluate(()=>localStorage.setItem("mrv_privacy_optout","1"));
       const previous = events.filter(e=>e.cta==="rv_type_select").length;
       await page.goto(origin+"/");

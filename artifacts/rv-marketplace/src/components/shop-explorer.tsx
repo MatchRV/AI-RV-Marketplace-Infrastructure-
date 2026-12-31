@@ -149,6 +149,20 @@ function parseOptionalInt(raw: string, min: number, max: number): number | null 
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+// Interleave dealers on each campaign results page without dropping listings,
+// changing pagination, or reordering units within any one dealer's inventory.
+function spreadCampaignDealers(items: SwipeCard[]) {
+  const counts = new Map<string, number>();
+  const rows: SwipeCard[][] = [];
+  for (const item of items) {
+    const dealer = item.dealerKey?.trim().toLowerCase() || "";
+    const round = counts.get(dealer) ?? 0;
+    (rows[round] ??= []).push(item);
+    counts.set(dealer, round + 1);
+  }
+  return rows.flat();
+}
+
 // Keep edits local until the shopper chooses Show RVs. Unmounting discards the draft.
 function DiscoveryFilters({ filters, onApply }: { filters: ShopFilters; onApply: (next: ShopFilters) => void }) {
   const [draft, setDraft] = useState(filters);
@@ -772,10 +786,13 @@ export function ShopExplorer({
     }
   };
 
-  const visibleGridItems = useMemo(
-    () => (gridData?.items ?? []).filter((c) => !brokenCardIds[c.id]),
-    [gridData, brokenCardIds],
-  );
+  const campaign = new URLSearchParams(search).get("utm_campaign");
+  const mixDealers = discovery && filters.sort === "best_match" &&
+    (campaign === "tacoma_rv_show_2027" || campaign === "tacoma_rv_show_used_2027");
+  const visibleGridItems = useMemo(() => {
+    const items = (gridData?.items ?? []).filter(c => !brokenCardIds[c.id]);
+    return mixDealers ? spreadCampaignDealers(items) : items;
+  }, [gridData, brokenCardIds, mixDealers]);
   const hiddenCount = (gridData?.items.length ?? 0) - visibleGridItems.length;
   const adjustedTotal = Math.max(0, (gridData?.total ?? 0) - hiddenCount);
   const totalCount = filters.view === "grid" ? adjustedTotal : swipeTotal;

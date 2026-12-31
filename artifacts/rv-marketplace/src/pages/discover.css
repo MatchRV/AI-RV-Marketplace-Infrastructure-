@@ -15,7 +15,9 @@
 .mrv-discovery button:hover { text-decoration:underline;text-underline-offset:3px }
 
 /* Keep the same shopping layout as a large phone at every wider viewport. */
-.mrv-discovery.flex-1{width:100%;max-width:430px;margin-inline:auto}
+.mrv-discovery.flex-1{width:100%;background:#fff}
+.mrv-discovery.flex-1>:is(form,section,details){width:100%;max-width:430px;margin-inline:auto}
+body:has(.mrv-discovery.flex-1) [aria-label="Privacy notice"]>div{max-width:406px;margin-inline:auto}
 .mrv-discovery [data-testid=shop-explorer]{padding-top:12px}
 .mrv-discovery [data-testid=shop-explorer]>div:first-child>div:first-child{flex-direction:row;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .mrv-discovery [role=tab]{padding-inline:8px}

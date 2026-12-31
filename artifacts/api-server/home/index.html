@@ -82,6 +82,7 @@ main{width:min(100% - 32px,1120px)}
 <!--MATCHRV_SHOPPER_HEADER-->
 <main id="main">
   <section class="hero" aria-labelledby="choose-heading">
+    <p class="kicker" id="campaign-scope" hidden></p>
     <h1 id="choose-heading">Choose what you're interested in.</h1>
     <div class="rv-tiles" aria-label="Choose an RV type">
       <a class="rv-tile" href="/shop?type=travel_trailer&amp;refine=1" data-cta="rv_type_select" data-rv-type="travel_trailer"><img src="/images/site/lot/travel-trailer.webp" alt="" width="720" height="540" loading="eager" decoding="async"><span>Travel trailer<span aria-hidden="true" class="tile-arrow">›</span></span></a>
@@ -134,6 +135,12 @@ main{width:min(100% - 32px,1120px)}
   var source = new URLSearchParams(location.search);
   var campaign = source.get("utm_campaign");
   var utm = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+  var scope = document.getElementById("campaign-scope");
+  if (source.get("zip") === "98444" && source.get("radius_miles") === "40") {
+    scope.textContent = (source.get("condition") === "used" ? "Used RVs" : source.get("condition") === "new" ? "New RVs" : "RVs") + " within 40 miles of 98444";
+    scope.hidden = false;
+    document.querySelector(".hero .fresh").textContent = "Compare listings from local dealers. No account needed.";
+  }
   // Preserve campaign attribution and intentional local/used scope when a shopper chooses a type.
   document.querySelectorAll('a[data-cta="rv_type_select"],a[data-cta="browse_all"],a[data-cta="ask_ai"]').forEach(function (a) {
     var url = new URL(a.getAttribute("href"), location.origin);
@@ -149,7 +156,10 @@ main{width:min(100% - 32px,1120px)}
         url.searchParams.set("zip", zip);
         if (Number.isInteger(radius) && radius >= 5 && radius <= 3000) url.searchParams.set("radius_miles", String(radius));
       }
-      if (condition === "new" || condition === "used") url.searchParams.set("condition", condition);
+      if (condition === "new" || condition === "used") {
+        url.searchParams.set("condition", condition);
+        if (a.dataset.cta === "browse_all") a.textContent = "Browse " + condition + " RVs";
+      }
     }
     a.setAttribute("href", url.pathname + url.search);
   });

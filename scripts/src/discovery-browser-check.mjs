@@ -1,9 +1,10 @@
+import { discoveryHeader } from "../../lib/agent-core/src/discovery-navigation.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 // The harness serves the compiled app locally. Never contact production or a real dealer.
 export async function checkDiscovery(browser, origin, image) {
-  const home = await readFile(new URL("../../artifacts/api-server/home/index.html", import.meta.url), "utf8");
+  const home = (await readFile(new URL("../../artifacts/api-server/home/index.html", import.meta.url), "utf8")).replace("<!--MATCHRV_SHOPPER_HEADER-->", discoveryHeader());
   for (const width of [390, 1366]) {
     const context = await browser.newContext({ viewport: { width, height: 850 }, serviceWorkers: "block" });
     try {
@@ -11,12 +12,16 @@ export async function checkDiscovery(browser, origin, image) {
       page.setDefaultTimeout(10000);
       const errors = [];
       page.on("pageerror", e => errors.push(String(e)));
-      const requests = [];
+      const requests = [], events = [];
       let failOnce = false;
       await context.route("**/*", async route => {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
         if (url.pathname === "/") return route.fulfill({ contentType:"text/html", body:home });
+        if (url.pathname === "/api/analytics/product") {
+          events.push(route.request().postDataJSON());
+          return route.fulfill({status:204});
+        }
         if (url.pathname === "/missing.jpg") return route.fulfill({ status:404 });
         if (url.pathname === "/unit.jpg") return route.fulfill({ contentType:"image/png", body:image });
         if (url.pathname === "/api/swipe/catalog") {
@@ -29,7 +34,7 @@ export async function checkDiscovery(browser, origin, image) {
           const item = {
             id: coach ? "stk:demo:coach" : "stk:demo:trailer", year:2025, make:"Example",
             model:coach ? "Motor Coach" : "Trailer", rvType:coach ? "class_a" : "travel_trailer",
-            priceUsd:coach ? 240000 : 30000, city:"Tacoma", state:"WA", dealerKey:"example",
+            condition:"used", priceUsd:coach ? 240000 : 30000, city:"Tacoma", state:"WA", dealerKey:"example",
             photo:origin+"/missing.jpg", photos:[origin+"/missing.jpg",origin+"/floorplan.jpg",origin+"/unit.jpg"],
           };
           return route.fulfill({json:{items:[item], total:coach ? 1 : 2, offset:0, limit:24, nextOffset:null, hasMore:false}});
@@ -38,16 +43,65 @@ export async function checkDiscovery(browser, origin, image) {
         if (url.pathname.startsWith("/api/")) return route.fulfill({json:{}});
         return route.continue();
       });
-      await page.goto(origin);
-      await page.locator('[name="type"]').selectOption("travel_trailer");
-      await page.locator('[name="price_max"]').fill("40000");
-      await page.getByRole("button",{name:"Start Swiping"}).click();
+      const campaign = "?zip=98444&radius_miles=40&utm_source=email&utm_medium=email&utm_campaign=tacoma_rv_show_2027";
+      const used = campaign.replace("show_2027","show_used_2027") + "&condition=used";
+      const dialog = page.getByRole("dialog");
+      const shot = name => page.screenshot({path:"luxury-ui-check/discover-"+width+"-"+name+".png",fullPage:true});
+      const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),true);
+      await page.goto(origin + "/" + campaign);
+      const types = ["travel_trailer","fifth_wheel","class_a","class_c","class_b","truck_camper","toy_hauler","popup_camper"];
+      assert.equal(await page.locator(".rv-tile").count(),types.length);
+      for (const type of types) {
+        const tile = page.locator('.rv-tile[data-rv-type="'+type+'"]');
+        const href = new URL(await tile.getAttribute("href"),origin);
+        assert.equal(href.pathname,"/shop");
+        assert.equal(href.searchParams.get("type"),type);
+        assert.equal(href.searchParams.get("refine"),"1");
+        assert.equal(href.searchParams.get("zip"),"98444");
+        await tile.locator("img").evaluate(async img => {img.loading="eager"; await img.decode();});
+      }
+      await fits();
+      await shot("home");
+      await page.locator('[data-rv-type="travel_trailer"]').click();
+      await dialog.waitFor();
+      assert.equal(await page.getByTestId("filter-type").inputValue(),"travel_trailer");
+      assert.equal(await page.getByTestId("filter-place").inputValue(),"98444");
+      assert.equal(await page.getByTestId("filter-radius").inputValue(),"40");
+      assert.equal(events.filter(e=>e.cta==="rv_type_select" && e.rv_type==="travel_trailer" && e.campaign==="tacoma_rv_show_2027").length,1);
+      await page.getByTestId("filter-price-max").fill("40k");
+      await shot("filters");
+      await dialog.getByRole("button",{name:"Show RVs",exact:true}).click();
+      await dialog.waitFor({state:"hidden"});
+      await page.waitForURL(url => url.searchParams.get("price_max")==="40000" && !url.searchParams.has("refine"));
+      await page.getByTestId("shop-grid-card").waitFor();
+      await fits();
+      await shot("grid");
+      assert.match(await page.getByTestId("view-swipe").innerText(),/Try swiping!/i);
+      await page.getByTestId("view-swipe").click();
       await page.getByTestId("swipe-card").waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("utm_campaign"),"tacoma_rv_show_2027");
+      assert.equal(requests.at(-1).get("zip"),"98444");
+      assert.equal(requests.at(-1).get("radius_miles"),"40");
       assert.equal(requests.at(-1).get("type"),"travel_trailer");
       assert.equal(requests.at(-1).get("price_max"),"40000");
       await page.getByTestId("view-grid").click();
       await page.getByTestId("shop-grid-card").waitFor();
       assert.equal(requests.at(-1).get("price_max"),"40000");
+      await page.goto(origin + "/" + used);
+      assert.equal(await page.locator(".browse-link").innerText(),"Browse used RVs");
+      await page.locator('[data-rv-type="travel_trailer"]').click();
+      await dialog.waitFor();
+      assert.equal(await page.getByTestId("filter-condition").inputValue(),"used");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      await page.waitForURL(url => !url.searchParams.has("refine"));
+      await page.getByTestId("shop-grid-card").waitFor();
+      assert.equal(requests.at(-1).get("condition"),"used");
+      await page.getByTestId("view-swipe").click();
+      await page.getByTestId("swipe-card").waitFor();
+      assert.equal(requests.at(-1).get("condition"),"used");
+      assert.equal(requests.at(-1).get("radius_miles"),"40");
+      assert.equal(new URL(page.url()).searchParams.get("utm_campaign"),"tacoma_rv_show_used_2027");
       // Reproduce a fresh Shop search without carrying over a type or budget from Discover.
       await page.goto(origin + "/shop");
       const status = page.getByTestId("discovery-summary");
@@ -57,7 +111,9 @@ export async function checkDiscovery(browser, origin, image) {
       await page.getByRole("search").getByRole("button",{name:"Search",exact:true}).click();
       await status.filter({hasText:/Motorhomes · Up to \$250,000\s*1 match$/}).waitFor();
       await page.getByTestId("shop-grid-card").filter({hasText:"Motor Coach"}).waitFor();
+      await page.getByRole("button",{name:"Filters",exact:true}).click();
       assert.equal(await page.getByTestId("filter-q").inputValue(),"");
+      await page.keyboard.press("Escape");
       assert.equal(new URL(page.url()).searchParams.get("price_max"),"250000");
       assert.equal(new URL(page.url()).searchParams.get("type"),"motorhome");
       assert.equal(await page.getByTestId("shop-grid-card").filter({hasText:"Trailer"}).count(),0);

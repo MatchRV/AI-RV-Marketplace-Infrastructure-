@@ -504,6 +504,7 @@ export function ShopExplorer({
   // Keyboard shortcuts for swipe view (ArrowLeft pass, ArrowRight like)
   useEffect(() => {
     if (typeof window === "undefined" || filters.view !== "swipe" || !deck?.current || deckSig !== sig || detail) return;
+    if (discovery && showFilters) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
@@ -519,7 +520,7 @@ export function ShopExplorer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deck?.current, deckSig, sig, detail, filters.view, handleSwipe]);
+  }, [deck?.current, deckSig, sig, detail, filters.view, handleSwipe, discovery, showFilters]);
 
   const activeSearch = useRef(sig);
   useEffect(() => { activeSearch.current = sig; }, [sig]);
@@ -1240,8 +1241,8 @@ export function ShopExplorer({
         {/* On a category entry the results load behind a real, dismissible keyboard-accessible dialog. */}
         {discovery ? (
           <Dialog open={showFilters} onOpenChange={(open) => open ? openDiscoveryFilters() : closeDiscoveryFilters()}>
-            <DialogContent className="mrv-discovery mrv-filter-modal">
-              <DialogTitle className="text-xl font-bold">Refine your search</DialogTitle>
+            <DialogContent className="mrv-discovery mrv-filter-modal" onOpenAutoFocus={e => { e.preventDefault(); (e.target as HTMLElement).querySelector<HTMLElement>("h2")?.focus(); }}>
+              <DialogTitle tabIndex={-1} className="text-xl font-bold outline-none">Refine your search</DialogTitle>
               <DialogDescription className="text-sm text-slate-600">Set your budget and filters, or close to browse all matching RVs.</DialogDescription>
               {filterForm}
             </DialogContent>

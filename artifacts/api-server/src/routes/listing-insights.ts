@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { getInventory } from "../services/agent-inventory";
 import { decideListingRequest } from "../lib/listing-public-id";
 import { buildUnitInsights } from "../lib/unit-insights";
+import { catalogHubsForUnit } from "../lib/catalog-hubs";
 
 /**
  * GET /api/listing-insights/:id — what the unit page adds over the dealer's
@@ -27,7 +28,7 @@ router.get(/^\/listing-insights\/(.+)$/, (req: Request, res: Response) => {
       return;
     }
     res.setHeader("Cache-Control", "public, max-age=900");
-    res.json(buildUnitInsights(unit));
+    res.json({ ...buildUnitInsights(unit), relatedHubs: catalogHubsForUnit(unit) });
   } catch (err) {
     console.error("[listing-insights] failed:", err);
     res.status(503).json({ error: "unavailable" });

@@ -39,6 +39,7 @@ export interface UnitInsights {
   offGrid: null | { score: number; knownInputs: string[]; missingInputs: string[] };
   similar: Array<{ url: string; title: string; priceUsd: number | null; location: string }>;
   hub: null | { url: string; label: string };
+  relatedHubs?: Array<{ url: string; label: string }>;
   dealerDescription: string | null;
 }
 
@@ -72,7 +73,7 @@ const card = "bg-white rounded-[2rem] border border-[#E2E8F0] p-5 sm:p-8";
 const h3 = "font-display font-black text-xl text-[#161d1d] mb-4 cursor-default select-none";
 
 export function ListingInsights({ insights }: { insights: UnitInsights }) {
-  const { priceContext: pc, tow, specs, similar, hub, offGrid } = insights;
+  const { priceContext: pc, tow, specs, similar, hub, offGrid, relatedHubs } = insights;
   return (
     <>
       {pc && (
@@ -159,6 +160,18 @@ export function ListingInsights({ insights }: { insights: UnitInsights }) {
       )}
       {similar.length === 0 && hub && (
         <p><a className="underline" href={localHref(hub.url)}>See all {hub.label.replace(/ for Sale in /, " in ")}</a></p>
+      )}
+      {relatedHubs && relatedHubs.length > 0 && (
+        <section id="related-hubs" className={card}>
+          <h2 className={h3}>Browse related RVs</h2>
+          <ul className="space-y-2">
+            {relatedHubs.map((h) => (
+              <li key={h.url}>
+                <a className="font-semibold text-[#0B1117] underline" href={localHref(h.url)}>{h.label}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

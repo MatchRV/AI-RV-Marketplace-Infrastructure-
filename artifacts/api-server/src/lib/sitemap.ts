@@ -8,6 +8,7 @@ import type { SitemapSite } from "./sitemap-core-urls";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { isIndexableUnit } from "./unit-insights";
 import { listIndexableHubUrls } from "./inventory-hubs";
+import { listIndexableCatalogHubUrls } from "./catalog-hubs";
 
 const SITE = CONSUMER_ORIGIN;
 /** Sitemap protocol soft limit is 50k; stay under for safety. */
@@ -105,7 +106,7 @@ ${urls.join("\n")}
 /** State directory (/rvs) and state × type × price shopping hubs (see inventory-hubs.ts). */
 export function renderHubSitemap(): string {
   const lastmod = snapshotDay();
-  const hubUrls = listIndexableHubUrls();
+  const hubUrls = [...listIndexableHubUrls(), ...listIndexableCatalogHubUrls()];
   const allUrls = hubUrls.length > 0 ? [`${SITE}/rvs`, ...hubUrls] : hubUrls;
   const urls = allUrls.map(
     (loc) => `  <url>

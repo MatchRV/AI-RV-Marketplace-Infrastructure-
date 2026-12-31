@@ -118,6 +118,14 @@ describe("shop-state URL filters & personal scroll/swipe persistence", () => {
     expect(apiQuery).not.toMatch(/exclude|session|token|user|like/i);
   });
 
+  it("keeps a 40-mile ZIP 98444 radius for the Tacoma-area shop filter", () => {
+    const parsed = parseShopSearch("?zip=98444&radius_miles=40", "grid");
+    expect(parsed.zip).toBe("98444");
+    expect(parsed.radiusMiles).toBe(40);
+    expect(serializeShopSearch(parsed)).toContain("radius_miles=40");
+    expect(catalogQueryString(parsed, 0, 24)).toContain("radius_miles=40");
+  });
+
   it("ignores inverted price/length ranges and invalid values safely", () => {
     const bad = parseShopSearch("?price_min=90000&price_max=20000&length_min=40&length_max=15&page=-2&view=bogus", "grid");
     expect(bad).toEqual(defaultShopFilters("grid"));

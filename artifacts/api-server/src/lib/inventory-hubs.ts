@@ -190,7 +190,12 @@ export function resetHubCache(): void {
   hubState.reset();
 }
 
-/** The state × type hub that links to this unit, when it exists. */
+/** True when a state/type/price/brand/city hub currently exists for this path. */
+export function hubExists(path: string): boolean {
+  const k = parseHubPath(path);
+  return !!(k && hubs().has(keyStr(k)));
+}
+
 export function hubForUnit(unit: CanonicalUnit): HubRef | null {
   const state = (unit.dealer.state ?? "").toUpperCase();
   if (!US_STATES[state] || !TYPE_SLUG[unit.rvType]) return null;
@@ -442,7 +447,7 @@ ${discoveryHeader()}
 <div class="stat"><b>${totalDealers.toLocaleString("en-US")}</b>state dealerships</div>
 </div>
 <h2>Browse nationwide by RV type</h2>
-<ul class="links">${CANONICAL_TYPE_PAGES.map((t) => `<li><a href="${esc(t.href)}">${esc(t.label)}</a></li>`).join("")}<li><a href="/rvs-for-sale">All RVs for Sale</a></li></ul>
+<ul class="links">${CANONICAL_TYPE_PAGES.map((t) => `<li><a href="${esc(t.href)}">${esc(t.label)}</a></li>`).join("")}<li><a href="/rvs-for-sale">All RVs for Sale</a></li><li><a href="/rvs/makes">RVs by make</a></li><li><a href="/rvs/near-tacoma">RVs near Tacoma</a></li></ul>
 <h2>Browse by state</h2>
 <ul class="grid">${cards}</ul>
 <h2>Need help narrowing it down?</h2>
@@ -468,6 +473,8 @@ export function renderHubDirectoryMarkdown(): string | null {
     ``,
     `## Browse by RV Type`,
     ...CANONICAL_TYPE_PAGES.map((t) => `- [${t.label}](${SITE}${t.href})`),
+    `- [RVs by make](${SITE}/rvs/makes)`,
+    `- [RVs near Tacoma](${SITE}/rvs/near-tacoma)`,
     ``,
     `## Active State Hubs`,
     ...states.map(
@@ -639,6 +646,20 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
     }
     brandLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
   }
+  const makeLinks: Array<HubRef & { units: number }> = [];
+  if (k.city || k.state) {
+    const counts = new Map<string, { name: string; n: number }>();
+    for (const u of units) {
+      const brand = unitBrand(u);
+      if (!brand) continue;
+      const slug = slugify(brand);
+      const cur = counts.get(slug);
+      if (cur) cur.n += 1;
+      else counts.set(slug, { name: brand, n: 1 });
+    }
+    for (const [slug, v] of counts) makeLinks.push({ url: `/rvs/make/${slug}`, label: v.name, units: v.n });
+    makeLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
+  }
   // Dealer-city links on the state hub and on city hubs (other cities in the state).
   const cityLinks: Array<HubRef & { units: number }> = [];
   if (!k.type && !k.brand) {
@@ -676,7 +697,16 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
       mainEntity: {
         "@type": "ItemList",
         numberOfItems: units.length,
-        itemListElement: shown.map((u, i) => ({ "@type": "ListItem", position: (page - 1) * HUB_PAGE_UNITS + i + 1, url: unitUrl(u.id), name: u.title })),
+        itemListElement: shown.map((u, i) => {
+          const item: Record<string, unknown> = { "@type": "Vehicle", name: u.title, url: unitUrl(u.id) };
+          const brand = unitBrand(u);
+          if (brand) item.brand = { "@type": "Brand", name: brand };
+          if (u.model) item.model = u.model;
+          if (u.year) item.vehicleModelDate = String(u.year);
+          const price = advertisablePrice(u);
+          if (price != null) item.offers = { "@type": "Offer", priceCurrency: "USD", price, url: unitUrl(u.id) };
+          return { "@type": "ListItem", position: (page - 1) * HUB_PAGE_UNITS + i + 1, url: unitUrl(u.id), name: u.title, item };
+        }),
       },
     },
     {
@@ -722,8 +752,10 @@ ${pages > 1 ? `<p class="muted">Most recently seen first. Showing ${((page - 1) 
 ${pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a rel="prev" href="${esc(pageUrl(page - 1))}">← Previous</a>` : ""} Page ${page} of ${pages} ${page < pages ? `<a rel="next" href="${esc(pageUrl(page + 1))}">Next →</a>` : ""}</nav>` : ""}
 ${related.length ? `<h2>By price</h2><ul class="links">${related.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${brandLinks.length ? `<h2>By brand</h2><ul class="links">${brandLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${makeLinks.length ? `<h2>By make</h2><ul class="links">${makeLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${cityLinks.length ? `<h2>${k.city ? `Other cities in ${esc(stateName)}` : "By dealer city"}</h2><ul class="links">${cityLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${typeLinks.length ? `<h2>${brandName ? `Other ${esc(brandRvs(brandName))}` : "Other RV types"} in ${esc(stateName)}</h2><ul class="links">${typeLinks.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+<p><a href="/rvs/makes">Browse RVs by make</a>${k.state === "WA" ? ` · <a href="/rvs/near-tacoma">RVs near Tacoma</a> · <a href="/shop?zip=98444&amp;radius_miles=40">Search within 40 miles of ZIP 98444</a>` : ""}</p>
 ${guideLinksForHub(k)}
 <h2>Not sure which one fits?</h2>
 <p>Tell the <a href="/shop">MatchRV RV Outfitter</a> how you camp, who is coming and what you tow with, and it narrows this list to the units that actually fit. The <a href="/tow-guide">tow guide</a> explains GVWR, hitch weight and payload.</p>

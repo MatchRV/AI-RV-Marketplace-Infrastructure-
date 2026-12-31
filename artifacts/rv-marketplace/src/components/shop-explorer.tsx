@@ -128,6 +128,7 @@ export interface ShopExplorerProps {
 
 const RV_TYPE_OPTIONS = Object.entries(RV_TYPE_LABELS) as Array<[RvType, string]>;
 const RADIUS_OPTIONS = [
+  { value: 40, label: "40 miles" },
   { value: 50, label: "50 miles" },
   { value: 100, label: "100 miles" },
   { value: 150, label: "150 miles" },

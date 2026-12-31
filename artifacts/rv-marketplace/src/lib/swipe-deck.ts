@@ -50,7 +50,7 @@ export const DEFAULT_ZIP = "98444";
 /** Travel distance stops for the slider: 5 miles up to nationwide. The server's default radius is 150. */
 export const NATIONWIDE_RADIUS_MILES = 3000;
 export const DEFAULT_RADIUS_MILES = 150;
-export const RADIUS_STOPS = [5, 10, 25, 50, 75, 100, 150, 200, 300, 500, NATIONWIDE_RADIUS_MILES] as const;
+export const RADIUS_STOPS = [5, 10, 25, 40, 50, 75, 100, 150, 200, 300, 500, NATIONWIDE_RADIUS_MILES] as const;
 export function radiusLabel(miles: number): string {
   return miles >= NATIONWIDE_RADIUS_MILES ? "Nationwide" : `${miles} miles`;
 }

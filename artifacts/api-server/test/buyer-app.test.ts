@@ -89,15 +89,16 @@ function hit(path: string, host: string): Promise<{ status: number; location?: s
 }
 
 describe("matchrv.com/ home", () => {
-  it("opens the shopping homepage by default, with search and browse leading into the shop", async () => {
+  it("opens the photo-first shopping homepage by default, with category tiles leading into a filtered grid", async () => {
     const res = await hit("/", "matchrv.com");
     expect(res.status).toBe(200);
-    expect(res.body).toContain("Find your next RV.");
+    expect(res.body).toContain("Choose what you\'re interested in.");
     expect(res.body).toContain('<link rel="canonical" href="https://matchrv.com/">');
-    expect(res.body).toContain('placeholder="Travel trailer under $40,000"');
-    expect(res.body).toContain(">Search RVs</button>");
-    expect(res.body).toContain('name="view" value="swipe" data-cta="swipe">Start Swiping');
-    expect(res.body).toContain('name="view" value="grid"');
+    for (const type of ["travel_trailer", "class_a", "class_c", "class_b", "fifth_wheel", "toy_hauler", "truck_camper", "popup_camper"]) {
+      expect(res.body).toContain(`href="/shop?type=${type}&amp;refine=1" data-cta="rv_type_select" data-rv-type="${type}"`);
+    }
+    expect(res.body).toContain('href="/outfitter" data-cta="ask_ai">Not sure? Ask AI');
+    expect(res.body).not.toContain('aria-label="Choose your RV filters"');
     expect(res.body).toContain('href="/tow-guide">Tow Fit');
     expect(res.body).toContain('href="/outfitter">Ask AI');
     expect(res.body).not.toContain("home-cards");
@@ -122,7 +123,7 @@ describe("matchrv.com/ home", () => {
 
   it("says plainly what MatchRV is, answers the FAQ with schema, and shows a real freshness date", () => {
     const html = renderConsumerHome(156377, "2026-12-09T00:30:00.000Z");
-    expect(html).toMatch(/<h1[^>]*>Find your next RV\.<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Choose what you\'re interested in\.<\/h1>/);
     expect(html).toContain('id="how-it-works"');
     expect(html).not.toMatch(/coming soon/i);
     expect(html).toContain("Inventory updated December 8, 2026");
@@ -140,6 +141,9 @@ describe("matchrv.com/ home", () => {
   it("serves the page's photo, logo and fonts", async () => {
     for (const a of ["hero-night.webp", "matchrv-logo-light.png", "bricolage-grotesque.ttf", "inter.ttf", "jetbrains-mono.ttf"]) {
       expect((await hit(`/home-assets/${a}`, "matchrv.com")).status, a).toBe(200);
+    }
+    for (const type of ["travel-trailer", "fifth-wheel", "class-a", "class-c", "class-b", "truck-camper", "toy-hauler", "popup-camper"]) {
+      expect((await hit(`/images/site/lot/${type}.webp`, "matchrv.com")).status, type).toBe(200);
     }
   });
 

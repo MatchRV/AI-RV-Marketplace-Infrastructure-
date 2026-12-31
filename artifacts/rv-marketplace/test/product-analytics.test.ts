@@ -42,6 +42,18 @@ describe("website product events", () => {
     }
   });
 
+  it("keeps intentional filter CTA repeats separate and includes only fixed campaigns", async () => {
+    vi.stubGlobal("window", { location: { search: "?utm_campaign=tacoma_rv_show_2027" } });
+    const { trackWebsiteProductEvent } = await import("@/lib/product-analytics");
+    const click = { event: "website_cta_click", cta: "filters_applied", path: "/shop", surface: "discover", rvType: "class_c" } as const;
+    expect(trackWebsiteProductEvent(click)).toBe(true);
+    expect(trackWebsiteProductEvent(click)).toBe(true);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
+      event: "website_cta_click", cta: "filters_applied", rv_type: "class_c", campaign: "tacoma_rv_show_2027"
+    });
+  });
+
   it("emits a page view once for the same path and strips the query string", async () => {
     const { trackWebsiteProductEvent } = await import("@/lib/product-analytics");
     expect(trackWebsiteProductEvent({ event: "website_page_view", path: "/listing/vin:1HGCM82633A004352?token=sekret&q=family", sessionId: "sess_abc12345" })).toBe(true);

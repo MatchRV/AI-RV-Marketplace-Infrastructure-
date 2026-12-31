@@ -21,3 +21,14 @@
   .mrv-discovery [role=tab] { padding-inline:10px }
   .mrv-discovery [data-testid=shop-explorer] h2[id] { font-size:23px }
 }
+
+/* Category selection opens a real modal over the existing grid. Keep it light even in the dialog portal. */
+.mrv-filter-modal{width:min(calc(100vw - 24px),760px);max-width:760px;max-height:85vh;max-height:85dvh;overflow:auto;overscroll-behavior:contain;border-radius:16px;padding:20px;background:#fff;color:#102d47;gap:10px}
+.mrv-filter-modal [aria-label="Filter inventory"]{padding:0;border:0;margin:0;background:#fff}
+.mrv-filter-modal [aria-label="Filter inventory"]>div:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mrv-filter-modal [aria-label="Filter inventory"] label{font-size:12px;color:#425b6f;letter-spacing:0}
+.mrv-filter-modal :is(input,select){min-height:44px;border-color:#b6c7d5}
+.mrv-filter-modal button[type="submit"]{min-height:44px}
+.mrv-filter-modal button:focus-visible,.mrv-filter-modal :is(input,select):focus-visible{outline:2px solid #00746d;outline-offset:2px}
+@media(max-width:640px){.mrv-filter-modal{padding:16px}.mrv-filter-modal [aria-label="Filter inventory"]>div:first-child{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:340px){.mrv-filter-modal [aria-label="Filter inventory"]>div:first-child{grid-template-columns:1fr}}

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { SwipeCardView } from "@/components/swipe/swipe-card";
 import { DetailSheet } from "@/components/swipe/detail-sheet";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LuxuryPriceRequestModal } from "@/components/luxury-chrome";
 import {
   LuxuryBudgetSelect,
@@ -560,8 +561,24 @@ export function ShopExplorer({
     saveSwipeCursor(basePath, sig, { shownIds: [], currentId: null, roundLimit: DECK_LIMIT, catalogOffset: 0 });
   };
 
+  const trackShopCta = (cta: "filter_open" | "filters_applied" | "filter_dismiss" | "try_swiping" | "ask_ai", rvType = filters.rvType) => {
+    if (discovery) trackWebsiteProductEvent({ event: "website_cta_click", cta, path: basePath, surface: "discover", rvType });
+  };
+
+  function closeDiscoveryFilters() {
+    trackShopCta("filter_dismiss");
+    setShowFilters(false);
+    // Dismissing or applying consumes the one-time category entry marker.
+    if (new URLSearchParams(search).has("refine")) commitFilters(filters, { preserveCurrentScroll: true });
+  }
+  function openDiscoveryFilters() {
+    trackShopCta("filter_open");
+    setShowFilters(true);
+  }
+
   const switchView = (targetView: ShopView) => {
     if (targetView === filters.view) return;
+    if (targetView === "swipe") trackShopCta("try_swiping");
     commitFilters({ ...(discovery && showFilters ? draftFilters() : filters), view: targetView }, { preserveCurrentScroll: true });
   };
 
@@ -611,7 +628,9 @@ export function ShopExplorer({
 
   function applyDraftFilters(event: FormEvent) {
     event.preventDefault();
-    commitFilters(draftFilters(), { resetScroll: true });
+    const next = draftFilters();
+    trackShopCta("filters_applied", next.rvType);
+    commitFilters(next, { resetScroll: true });
     if (discovery) setShowFilters(false);
   }
 
@@ -673,86 +692,67 @@ export function ShopExplorer({
     (filters.zip || filters.place) && [filters.zip || filters.place, filters.radiusMiles && filters.radiusMiles + " mi"].filter(Boolean).join(" · "),
   ].filter(Boolean).join(" · ");
 
-  return (
-    <section
-      id={sectionId}
-      ref={explorerRef}
-      data-testid="shop-explorer"
-      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
-      aria-labelledby={`${sectionId}-title`}
-    >
-      <div className="max-w-6xl mx-auto">
-        {/* Header + Grid / Swipe switch */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-          <div>
-            {!discovery && <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">Dealer catalog</p>}
-            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
-              {heading}
-            </h2>
-            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Browse view"
-            className="inline-flex self-start md:self-auto rounded-2xl bg-[#07131D] border border-white/15 p-1 gap-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filters.view === "grid"}
-              data-testid="view-grid"
-              onClick={() => switchView("grid")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
-                filters.view === "grid"
-                  ? "bg-[#2DE2D2] text-[#040B12]"
-                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" /> Grid
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filters.view === "swipe"}
-              data-testid="view-swipe"
-              onClick={() => switchView("swipe")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
-                filters.view === "swipe"
-                  ? "bg-[#2DE2D2] text-[#040B12]"
-                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
-              }`}
-            >
-              <Layers className="w-4 h-4" /> Swipe
-            </button>
-          </div>
-        </div>
-
-        {discovery && <div className="flex gap-3 flex-wrap items-center mb-3">
-          <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={() => setShowFilters(!showFilters)}>
-            {showFilters ? "Close filters" : "Filters"}
-          </button>
-          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite"
-            aria-atomic="true" data-testid="discovery-summary">
-            <span key={filters.view + gridKey} className="block">
-              <span className="block">{summary || "All RVs"}</span>
-              <span className="block text-xs text-[#006f69]">
-                {filters.view === "grid"
-                  ? gridError ? "Search failed" : !gridData ? "Searching…" : matchCountLabel(totalCount)
-                  : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : matchCountLabel(swipeTotal)}
-              </span>
-            </span>
-          </p>
-          {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
-        </div>}
-        {/* Shared URL-synced filter bar */}
-        <form
-          style={discovery && !showFilters ? { display: "none" } : undefined}
+  const filterForm = (
+    <form
           onSubmit={applyDraftFilters}
           className="rounded-2xl bg-[#07131D] border border-white/10 p-4 mb-6 space-y-3"
           aria-label="Filter inventory"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {discovery && <>
+              <div>
+                <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                  Max budget ($)
+                </label>
+                <input
+                  id={`${sectionId}-price-max`}
+                  data-testid="filter-price-max"
+                  inputMode="numeric"
+                  value={priceMaxDraft}
+                  onChange={(e) => setPriceMaxDraft(e.target.value)}
+                  placeholder={discovery ? "Any budget" : luxuryMode ? "1500000" : "60000"}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                  Sleeps min
+                </label>
+                <select
+                  id={`${sectionId}-sleeps`}
+                  data-testid="filter-sleeps"
+                  value={filters.sleepsMin ?? ""}
+                  onChange={(e) => updateFilterPatch({ sleepsMin: e.target.value ? Number(e.target.value) : null })}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
+                >
+                  <option value="">Any</option>
+                  {[2, 4, 6, 8, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n}+ people
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${sectionId}-radius`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
+                  Distance
+                </label>
+                <select
+                  id={`${sectionId}-radius`}
+                  data-testid="filter-radius"
+                  value={filters.radiusMiles ?? 150}
+                  disabled={!filters.zip && !filters.place && !placeDraft.trim()}
+                  onChange={(e) => updateFilterPatch({ radiusMiles: Number(e.target.value) })}
+                  className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] disabled:opacity-40 outline-none focus:border-[#2DE2D2]"
+                >
+                  {RADIUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>}
             {sharedLuxuryLabels ? (
               <LuxuryFilterFields
                 variant="catalog"
@@ -1034,6 +1034,7 @@ export function ShopExplorer({
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
+              {!discovery && <>
               <div>
                 <label htmlFor={`${sectionId}-price-max`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Max price ($)
@@ -1044,10 +1045,11 @@ export function ShopExplorer({
                   inputMode="numeric"
                   value={priceMaxDraft}
                   onChange={(e) => setPriceMaxDraft(e.target.value)}
-                  placeholder={luxuryMode ? "1500000" : "60000"}
+                  placeholder={discovery ? "Any budget" : luxuryMode ? "1500000" : "60000"}
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
+              </>}
               {hideTypeFilter && (
                 <>
                   <div>
@@ -1108,6 +1110,7 @@ export function ShopExplorer({
                   className="w-full rounded-xl bg-[#040B12] border border-white/15 px-3 py-2 text-sm text-[#EAF2F5] outline-none focus:border-[#2DE2D2]"
                 />
               </div>
+              {!discovery && <>
               <div>
                 <label htmlFor={`${sectionId}-sleeps`} className="block text-[11px] font-bold uppercase tracking-wider text-[#A3B5C1] mb-1">
                   Sleeps min
@@ -1146,18 +1149,104 @@ export function ShopExplorer({
                   ))}
                 </select>
               </div>
+              </>}
               <div className="col-span-2 sm:col-span-3 lg:col-span-6 flex justify-end">
                 <button
                   type="submit"
                   className="rounded-xl bg-[#2DE2D2] text-[#040B12] font-bold px-5 py-2 text-sm hover:brightness-110 transition-all"
                 >
-                  Apply range filters
+                  {discovery ? "Show RVs" : "Apply range filters"}
                 </button>
               </div>
             </div>
           )}
-          {discovery && !filtersExpanded && <button className="min-h-11 px-4 rounded-xl bg-[#102d47] text-white font-bold" type="submit">Show results</button>}
+          {discovery && !filtersExpanded && <button className="min-h-11 px-4 rounded-xl bg-[#102d47] text-white font-bold" type="submit">Show RVs</button>}
         </form>
+  );
+
+  return (
+    <section
+      id={sectionId}
+      ref={explorerRef}
+      data-testid="shop-explorer"
+      className="bg-[#040B12] text-[#EAF2F5] px-4 py-12 border-b border-white/10"
+      aria-labelledby={`${sectionId}-title`}
+    >
+      <div className="max-w-6xl mx-auto">
+        {/* Header + Grid / Swipe switch */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            {!discovery && <p className="font-app-mono text-[#2DE2D2] text-xs font-bold uppercase tracking-widest mb-2">Dealer catalog</p>}
+            <h2 id={`${sectionId}-title`} className="font-app-display font-extrabold text-3xl text-[#EAF2F5]">
+              {heading}
+            </h2>
+            <p className="text-sm text-[#A3B5C1] mt-1">{subheading}</p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Browse view"
+            className="inline-flex self-start md:self-auto rounded-2xl bg-[#07131D] border border-white/15 p-1 gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filters.view === "grid"}
+              data-testid="view-grid"
+              onClick={() => switchView("grid")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                filters.view === "grid"
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" /> Grid
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filters.view === "swipe"}
+              data-testid="view-swipe"
+              onClick={() => switchView("swipe")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                filters.view === "swipe"
+                  ? "bg-[#2DE2D2] text-[#040B12]"
+                  : "text-[#A3B5C1] hover:text-[#EAF2F5]"
+              }`}
+            >
+              <Layers className="w-4 h-4" /> {discovery && filters.view === "grid" ? "Try swiping!" : "Swipe"}
+            </button>
+          </div>
+        </div>
+
+        {discovery && <div className="flex gap-3 flex-wrap items-center mb-3">
+          <button aria-expanded={showFilters} type="button" className="min-h-11 px-4 border rounded-xl font-bold" onClick={openDiscoveryFilters}>
+            Filters
+          </button>
+          <p className="flex-1 text-sm font-semibold break-words min-w-32" role="status" aria-live="polite"
+            aria-atomic="true" data-testid="discovery-summary">
+            <span key={filters.view + gridKey} className="block">
+              <span className="block">{summary || "All RVs"}</span>
+              <span className="block text-xs text-[#006f69]">
+                {filters.view === "grid"
+                  ? gridError ? "Search failed" : !gridData ? "Searching…" : matchCountLabel(totalCount)
+                  : swipeError ? "Search failed" : deckSig !== sig ? "Searching…" : matchCountLabel(swipeTotal)}
+              </span>
+            </span>
+          </p>
+          <a href="/outfitter" className="font-bold text-sm text-[#006f69] underline" onClick={() => trackShopCta("ask_ai")}>Ask AI</a>
+          {compareIds.length > 0 && <a href="/compare" className="font-bold text-sm underline">Compare ({compareIds.length})</a>}
+        </div>}
+        {/* On a category entry the results load behind a real, dismissible keyboard-accessible dialog. */}
+        {discovery ? (
+          <Dialog open={showFilters} onOpenChange={(open) => open ? openDiscoveryFilters() : closeDiscoveryFilters()}>
+            <DialogContent className="mrv-discovery mrv-filter-modal">
+              <DialogTitle className="text-xl font-bold">Refine your search</DialogTitle>
+              <DialogDescription className="text-sm text-slate-600">Set your budget and filters, or close to browse all matching RVs.</DialogDescription>
+              {filterForm}
+            </DialogContent>
+          </Dialog>
+        ) : filterForm}
 
         {/* GRID VIEW */}
         {filters.view === "grid" && (

@@ -40,6 +40,7 @@ const WEBSITE_EVENTS = new Set([
 export const CTA_NAMES = new Set([
   "enter_site", "sign_in", "start_search", "waitlist", "contact", "dealers", "pulse", "hubs",
   "about", "privacy", "terms", "faq", "verified_inquiry", "contact_dealer", "contact_dealer_send",
+  "rv_type_select", "browse_all", "ask_ai", "filter_open", "filters_applied", "filter_dismiss", "try_swiping", "guides",
 ]);
 
 const SERVER_EVENTS = new Set([
@@ -413,8 +414,11 @@ export function sanitizeProductEvent(event: ProductEvent): ProductEvent | null {
   if (typeof event.action === "string" && ACTIONS.has(event.action)) clean.action = event.action;
   if (name === "website_cta_click") {
     if (typeof event.cta !== "string" || !CTA_NAMES.has(event.cta)) return null;
+    if (event.cta === "rv_type_select" && !clean.rv_type) return null;
     clean.cta = event.cta;
   }
+  // Only first-party, fixed campaign IDs; never pass arbitrary URL content into analytics.
+  if (event.campaign === "tacoma_rv_show_2027" || event.campaign === "tacoma_rv_show_used_2027") clean.campaign = event.campaign;
   const resultCount = safeCount(event.result_count);
   const matched = safeCount(event.matched_count);
   if (resultCount !== undefined) clean.result_count = resultCount;

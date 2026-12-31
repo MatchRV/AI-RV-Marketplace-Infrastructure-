@@ -18,6 +18,7 @@ const EVENTS = new Set([
   "website_card_viewed",
   "website_inventory_attention",
   "website_search_results",
+  "website_cta_click",
 ]);
 
 const RV_TYPES = new Set([
@@ -29,9 +30,11 @@ const SURFACES = new Set([
 ]);
 
 const ACTIONS = new Set(["like", "detail_open", "save"]);
+const CTAS = new Set(["filter_open", "filters_applied", "filter_dismiss", "try_swiping", "ask_ai"]);
 
 export interface WebsiteProductEvent {
-  event: "website_page_view" | "website_listing_view" | "website_card_viewed" | "website_inventory_attention" | "website_search_results";
+  event: "website_page_view" | "website_listing_view" | "website_card_viewed" | "website_inventory_attention" | "website_search_results" | "website_cta_click";
+  cta?: "filter_open" | "filters_applied" | "filter_dismiss" | "try_swiping" | "ask_ai";
   path?: string;
   listingId?: string;
   dealerId?: string;
@@ -145,6 +148,14 @@ export function trackWebsiteProductEvent(event: WebsiteProductEvent): boolean {
     if (event.surface && SURFACES.has(event.surface)) body.surface = event.surface;
     if (event.rvType && RV_TYPES.has(event.rvType)) body.rv_type = event.rvType;
     if (event.action && ACTIONS.has(event.action)) body.action = event.action;
+    if (event.event === "website_cta_click") {
+      if (!event.cta || !CTAS.has(event.cta)) return false;
+      body.cta = event.cta;
+    }
+    if (typeof window !== "undefined") {
+      const campaign = new URLSearchParams(window.location?.search ?? "").get("utm_campaign");
+      if (campaign === "tacoma_rv_show_2027" || campaign === "tacoma_rv_show_used_2027") body.campaign = campaign;
+    }
     if (Number.isInteger(event.resultCount) && (event.resultCount as number) >= 0 && (event.resultCount as number) <= 100_000) body.result_count = event.resultCount;
     if (Number.isInteger(event.matchedCount) && (event.matchedCount as number) >= 0 && (event.matchedCount as number) <= 100_000) body.matched_count = event.matchedCount;
     const sid = sessionId(event.sessionId);
@@ -155,7 +166,8 @@ export function trackWebsiteProductEvent(event: WebsiteProductEvent): boolean {
     if (ph.distinctId) body.distinct_id = ph.distinctId;
     if (ph.sessionId) body.$session_id = ph.sessionId;
     const dedupe = [event.event, path ?? "", listing === "missing" || listing === "reject" ? "" : listing.raw, body.surface ?? "", body.action ?? "", body.rv_type ?? ""].join("|");
-    if (!claim(dedupe)) return false;
+    // User-initiated CTA clicks are distinct; do not debounce repeat intentional taps.
+    if (event.event !== "website_cta_click" && !claim(dedupe)) return false;
     const base = import.meta.env.BASE_URL || "/";
     const url = `${base.endsWith("/") ? base : `${base}/`}api/analytics/product`;
     void (async () => {

@@ -364,7 +364,7 @@ export interface InquiryForLead {
 export type LeadCreateResult =
   | { kind: "created"; lead: LeadRecord }
   | { kind: "repeat"; lead: LeadRecord }
-  | { kind: "skipped"; reason: "disabled" | "frozen" | "bot" | "read_only" | "error" };
+  | { kind: "skipped"; reason: "disabled" | "frozen" | "bot" | "anomaly" | "read_only" | "error" };
 
 const MAX_REPEATS_KEPT = 50;
 
@@ -388,7 +388,7 @@ function windowMs(): number { return dedupeWindowDays() * 86_400_000; }
  * Record the canonical lead for one inquiry that was actually sent (not a dry run).
  * Never throws: lead tracking must not change how an inquiry is handled.
  */
-export function recordLeadFromInquiry(input: { inquiry: InquiryForLead; unit: CanonicalUnit | null; ctx: LeadRequestContext; receiptTokenHash?: string | null; now?: number }): LeadCreateResult {
+export function recordLeadFromInquiry(input: { inquiry: InquiryForLead; unit: CanonicalUnit | null; ctx: LeadRequestContext; receiptTokenHash?: string | null; now?: number; leadId?: string | null }): LeadCreateResult {
   try {
     if (!leadTrackingEnabled()) return { kind: "skipped", reason: "disabled" };
     if (isDataDirFrozen() || !dataDirAcceptsWrites()) return { kind: "skipped", reason: "frozen" };
@@ -400,6 +400,10 @@ export function recordLeadFromInquiry(input: { inquiry: InquiryForLead; unit: Ca
     if (traffic === "bot") {
       recordFunnelStep({ step: "inquiry", source: "unknown", surface: null, traffic: "bot", botCategory: classification.is_bot ? classification.bot_category : "other_crawler", now });
       return { kind: "skipped", reason: "bot" };
+    }
+    const landing = ctx.attribution.landing_page;
+    if (landing === "/ar" || (landing ?? "").startsWith("/ar/")) {
+      return { kind: "skipped", reason: "anomaly" };
     }
     if (byInquiry.has(inquiry.inquiryId)) {
       const existing = leads.get(byInquiry.get(inquiry.inquiryId)!)!;
@@ -445,7 +449,7 @@ export function recordLeadFromInquiry(input: { inquiry: InquiryForLead; unit: Ca
     const sentAt = new Date(now).toISOString();
     const lead: LeadRecord = {
       schema_version: LEAD_SCHEMA_VERSION,
-      lead_id: `lead_${randomBytes(12).toString("base64url")}`,
+      lead_id: input.leadId && /^lead_[A-Za-z0-9_-]{8,40}$/.test(input.leadId) ? input.leadId : `lead_${randomBytes(12).toString("base64url")}`,
       created_at: sentAt,
       entry_point: ctx.entryPoint,
       inquiry_ids: [inquiry.inquiryId],

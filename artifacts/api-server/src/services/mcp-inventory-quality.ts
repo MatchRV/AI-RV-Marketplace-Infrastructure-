@@ -1,9 +1,10 @@
-import type { CanonicalUnit, InventoryIndex } from "@workspace/agent-core";
+import { isOrderOnlyOffer, type CanonicalUnit, type InventoryIndex } from "@workspace/agent-core";
 import { collapseStockDuplicates } from "./stock-duplicates";
 
 export const PRICE_FLOOR_REASON = "price_below_class_floor";
 export const STALE_LISTING_REASON = "stale_listing";
 export const CATEGORY_CONFLICT_REASON = "category_conflict";
+export const ORDER_ONLY_REASON = "order_only";
 
 /**
  * A unit whose dealer listing was last seen more than this many days before the
@@ -129,12 +130,13 @@ export function screenMcpInventory(original: InventoryIndex, opts: {
   const builtAt = Date.parse(original.snapshot?.builtAt ?? "");
   const referenceTime = opts.referenceTime ?? (Number.isFinite(builtAt) ? new Date(builtAt) : undefined);
   const staleAfterDays = opts.staleAfterDays ?? STALE_LISTING_MAX_AGE_DAYS;
-  const heldBackByReason: Record<string, number> = { [STALE_LISTING_REASON]: 0, [PRICE_FLOOR_REASON]: 0, [CATEGORY_CONFLICT_REASON]: 0 };
+  const heldBackByReason: Record<string, number> = { [STALE_LISTING_REASON]: 0, [PRICE_FLOOR_REASON]: 0, [CATEGORY_CONFLICT_REASON]: 0, [ORDER_ONLY_REASON]: 0 };
   const units = original.units.filter(unit => {
     const judged = opts.anchor
       ? { ...unit, provenance: { ...unit.provenance, lastSeenAt: opts.anchor(unit) ?? "" } }
       : unit;
     const issues = inventoryQualityIssues(judged, { referenceTime, staleAfterDays, clock: opts.clock });
+    if (isOrderOnlyOffer(unit)) issues.push(`[${ORDER_ONLY_REASON}] Factory-order / order-only offer; not verified lot stock.`);
     if (issues.length) {
       quarantined.set(unit.id, issues);
       for (const reason of new Set(issues.map(i => /^\[([a-z_]+)\]/.exec(i)?.[1] ?? "other"))) heldBackByReason[reason] = (heldBackByReason[reason] ?? 0) + 1;

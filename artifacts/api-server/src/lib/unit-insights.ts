@@ -263,6 +263,7 @@ function computePriceConflict(unit: CanonicalUnit): boolean {
 
 /** Price safe to advertise (meta, JSON-LD, page copy): null when it fails a check. */
 export function advertisablePrice(unit: CanonicalUnit): number | null {
+  if (unit.orderOnly) return null;
   const price = priceOf(unit);
   if (price == null) return null;
   if (priceConflictsWithDescription(unit)) return null;

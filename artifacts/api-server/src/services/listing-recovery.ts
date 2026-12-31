@@ -30,7 +30,7 @@ function supplement(target: CanonicalUnit, source: CanonicalUnit) {
 // ratings inferred from prose, size badges or borrowed floorplan specs.
 const labels = [
   ["sleeps", /\bsleeps(?:\s+up\s+to)?\s*:?\s*(\d{1,2})\b(?!\s*(?:[-–/+]|\bto\b|\bor\b))/gi, 1, 14],
-  ["slideouts", /\b(?:number of )?slide[ -]?outs?\s*:\s*(\d)\b/gi, 0, 6],
+  ["slideouts", /\b(?:# of |number of )?slide[ -]?outs?\s*:\s*(\d)\b/gi, 0, 6],
   ["freshWaterGal", /\bfresh water(?: tank)?(?: capacity)?\s*:\s*(\d{1,3})\s*gal(?:lons?)?\b/gi, 1, 300],
   ["greyWaterGal", /\bgr[ae]y water(?: tank)?(?: capacity)?\s*:\s*(\d{1,3})\s*gal(?:lons?)?\b/gi, 1, 300],
   ["blackWaterGal", /\bblack water(?: tank)?(?: capacity)?\s*:\s*(\d{1,3})\s*gal(?:lons?)?\b/gi, 1, 300],
@@ -38,18 +38,18 @@ const labels = [
 
 export function fillLabeledSpecs(u: CanonicalUnit) {
   const labelsOnly = (u.features ?? []).filter(s => typeof s === "string" &&
-    /^(?:sleeps|(?:number of )?slide[ -]?outs?|(?:fresh|gr[ae]y|black) water|(?:exterior|overall) length)\b/i.test(s.trim()));
-  const relevant = /\bsleeps\b|water.{0,16}:|slide.{0,6}:|(?:exterior|overall) length/i;
+    /^(?:sleeps|(?:# of |number of )?slide[ -]?outs?|(?:fresh|gr[ae]y|black) water|(?:exterior |overall )?length)\b/i.test(s.trim()));
+  const relevant = /\bsleeps\b|water.{0,16}:|slide.{0,6}:|(?:exterior |overall )?length\s*:/i;
   if (!labelsOnly.length && !relevant.test(u.description ?? "")) return;
   const description = cleanDescriptionText(u.description);
   const text = [description, ...labelsOnly].filter(Boolean).join("\n");
   if (!text) return;
-  if (u.lengthFt?.value == null && /\b(?:exterior|overall) length\b/i.test(text)) {
+  if (u.lengthFt?.value == null && /\b(?:(?:exterior|overall) length|length)\s*:/i.test(text)) {
     const lengths = new Set<number>();
     for (const line of text.split(/\n|[;!]|\.\s/)) {
-      if (!/\b(?:exterior|overall) length\b/i.test(line) || /\b(?:bed|awning|garage|box|body|slide|sofa|dinette|shower|to|or)\b/i.test(line)) continue;
-      for (const part of line.split(/(?=\b(?:exterior|overall) length\b)/i)) {
-        if (!/^(?:exterior|overall) length\b/i.test(part)) continue;
+      if (!/\b(?:(?:exterior|overall) length|length)\s*:/i.test(line) || /\b(?:bed|awning|garage|box|body|slide|sofa|dinette|shower|to|or)\b/i.test(line)) continue;
+      for (const part of line.split(/(?=\b(?:(?:exterior|overall) length|length)\s*:)/i)) {
+        if (!/^(?:(?:exterior|overall) length|length)\s*:/i.test(part)) continue;
         const ft = extractSpecsFromText(buildCorpus(null, part, [])).lengthFt;
         if (ft != null) lengths.add(ft);
       }

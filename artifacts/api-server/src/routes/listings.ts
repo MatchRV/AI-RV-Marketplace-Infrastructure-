@@ -86,7 +86,19 @@ function formatListing(row: Record<string, unknown>) {
     isFeatured: Boolean(row.is_featured ?? row.isFeatured),
     vin: row.vin,
     pricePerFoot: length ? Math.round(price / length) : undefined,
+    ...(withholdListingPrice(row, price) ? { priceOnRequest: true, price: 0, marketValue: 0, pricePerFoot: undefined, dealSavings: 0 } : {}),
+    ...(row.order_only === true ? { orderOnly: true } : {}),
   };
+}
+
+const UNVERIFIED_PRICE_TEXT = /\b(?:price\s*:\s*contact us|call for price|price on request|contact (?:us )?for (?:a |the )?price)\b/i;
+
+/** A displayed price must be a positive number published for this unit, not an order ad or a contact-us placeholder. */
+function withholdListingPrice(row: Record<string, unknown>, price: number): boolean {
+  if (row.order_only === true) return true;
+  if (!(price > 0)) return true;
+  const text = [row.description, row.title].filter((v) => typeof v === "string").join(" ");
+  return UNVERIFIED_PRICE_TEXT.test(text);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

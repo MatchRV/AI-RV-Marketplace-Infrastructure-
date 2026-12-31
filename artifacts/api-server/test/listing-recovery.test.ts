@@ -88,6 +88,18 @@ it("shows dealer-listed option ratings in both views without treating prep as in
   expect(specFacts(u).some(r => /solar|inverter/i.test(r.label))).toBe(false);
 });
 
+it("reads dealer labels Length and # of Slideouts, and leaves unlabeled specs missing", () => {
+  const labeled = record("stk:steinbring.com:garfield:27EXDP", "Length: 45' 0\"\n# of Slideouts: 3");
+  fillLabeledSpecs(labeled);
+  expect(labeled.lengthFt).toMatchObject({ value: 45, source: "derived_text" });
+  expect(labeled.slideouts).toMatchObject({ value: 3, source: "derived_text" });
+  const bare = record("stk:steinbring.com:garfield:27EXDP", "Now ordering 2027 Newmar motorhomes! Contact us now for more details.");
+  fillLabeledSpecs(bare);
+  expect(bare.lengthFt.value).toBeNull();
+  expect(bare.slideouts.value).toBeNull();
+  expect(bare.sleeps.value).toBeNull();
+});
+
 it("accepts labeled feature rows and rejects conflicting and component lengths", () => {
   const u = record("vin:Q", "");
   u.features = ["Overall length: 25 ft 6 in", "Sleeps: 5", "Fresh water tank: 42 gallons"];

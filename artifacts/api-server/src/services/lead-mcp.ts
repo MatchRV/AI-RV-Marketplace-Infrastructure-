@@ -38,6 +38,15 @@ function rawAttribution(peek: McpLeadPeek, tools: readonly string[]): unknown {
 export function mcpLeadContext(tools: readonly string[], entryPoint: EntryPoint, agent: AttributionContext | null): LeadRequestContext | null {
   try {
     if (!leadTrackingEnabled()) return null;
+    return mcpReferralContext(tools, entryPoint, agent);
+  } catch {
+    return null;
+  }
+}
+
+/** Same attribution as mcpLeadContext, including when lead tracking is off, so the inquiry can keep the ChatGPT source and lead id. */
+export function mcpReferralContext(tools: readonly string[], entryPoint: EntryPoint, agent: AttributionContext | null): LeadRequestContext | null {
+  try {
     const peek = store.getStore();
     if (!peek) return buildLeadRequestContext({ channel: "mcp", entryPoint, headers: () => null, agent });
     return buildLeadRequestContext({ channel: "mcp", entryPoint, headers: (n) => peek.headers.get(n), attribution: rawAttribution(peek, tools), agent });

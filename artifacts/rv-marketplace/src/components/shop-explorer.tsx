@@ -1236,7 +1236,7 @@ export function ShopExplorer({
                         <button
                           type="button"
                           onClick={() => handleOpenDetailSheet(card)}
-                          className="text-left flex-1 flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2DE2D2]"
+                          className="text-left flex-1 flex flex-col touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2DE2D2]"
                         >
                           <div className="relative w-full bg-[#0A1A27]" style={{ aspectRatio: "4 / 3" }}>
                             <img
@@ -1249,7 +1249,7 @@ export function ShopExplorer({
                               onLoad={(e) => {
                                 if (e.currentTarget.naturalWidth < 2 || e.currentTarget.naturalHeight < 2) handlePhotoFail();
                               }}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-cover pointer-events-none"
                             />
                             {card.condition && (
                               <span className="absolute top-3 left-3 rounded-full bg-[#040B12]/80 border border-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#EAF2F5]">
@@ -1320,7 +1320,7 @@ export function ShopExplorer({
                             type="button"
                             onClick={() => handleOpenDetailSheet(card)}
                             data-testid="card-quick-details"
-                            className="min-h-11 text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA]"
+                            className="min-h-11 touch-manipulation text-xs font-bold text-[#2DE2D2] hover:text-[#8FF5EA]"
                           >
                             Quick details &amp; dealer
                           </button>

@@ -202,7 +202,7 @@ export function DetailSheet({ card, onClose, initialForm = false, luxuryMode = f
                 <p className="mt-1.5 text-center text-xs text-slate-600">Check availability. Your name and message go to this dealership. Free, and you keep a record of it.</p>
               </>
             )}
-            {detail?.hasDealerPage && (
+            {detail?.hasDealerPage && !(card as { orderOnly?: boolean }).orderOnly && (
               <p className="mt-3 text-center">
                 <DealerSiteLink unitId={card.id} surface="swipe_detail" priceUsd={card.priceUsd} dealerName={detail.dealer.name} onCheckAvailability={openForm}>Dealer's own page</DealerSiteLink>
               </p>

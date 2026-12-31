@@ -123,7 +123,7 @@ function receiptBody(lead: LeadRecord, note: string | null): string {
 <button type="submit">Save outcome</button></form>`;
   return `${note ? `<section><p>${esc(note)}</p></section>` : ""}
 <section><h2>${esc(lead.unit.title ?? "RV")}</h2><dl>${rows([
-    ["MatchRV ref", lead.inquiry_ids[0]], ["Stock #", lead.unit.stock_number], ["VIN", lead.unit.vin], ["Last listed price", money(lead.unit.price_usd)],
+    ["MatchRV ref", lead.inquiry_ids[0]], ["Lead ID", lead.lead_id], ["Referral source", lead.source], ["Stock #", lead.unit.stock_number], ["VIN", lead.unit.vin], ["Last listed price", money(lead.unit.price_usd)],
     ["Dealership", lead.dealer.name], ["Sent", fmt(lc.sent_at)],
   ])}</dl></section>
 <section><h2>Shopper</h2>${c ? `<dl>${rows([["Name", c.name], ["Email", c.email], ["Phone", c.phone]])}</dl><div class="msg">${esc(c.message ?? "")}</div>` : `<p class="muted">Contact details for this lead are no longer kept by MatchRV.</p>`}</section>

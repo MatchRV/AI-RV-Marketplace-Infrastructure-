@@ -48,7 +48,8 @@ import { recordInquiryOutcome } from "./product-analytics";
 import { DELIVERY_RETRY_BACKOFF_MS } from "./inquiry-safety-policy";
 import { dataDir, writeFileAtomic } from "./atomic-file";
 import { boundClientId, inquiryAttribution, recordAttributionEvent, type AttributionContext, type InquiryAttribution } from "./attribution";
-import { cleanSourceHost, compactAttribution, expandCompactAttribution, overlayAttribution, type CleanAttribution, type LeadRequestContext } from "./lead-attribution";
+import { chatgptReferral, classifyTraffic, cleanSourceHost, compactAttribution, expandCompactAttribution, overlayAttribution, resolveSource, type CleanAttribution, type LeadRequestContext, type LeadSource } from "./lead-attribution";
+import { classifyUserAgent } from "./bot-detect";
 import { buildReceiptUrl, mintReceiptToken, recordDuplicateInquiry, recordLeadFromInquiry, syncInquiryDelivery } from "./lead-store";
 import { leadTrackingEnabled, receiptLinksInEmailEnabled } from "./lead-tracking-config";
 import { reportOffsiteGenerateLead } from "./ga4-measurement-protocol";
@@ -177,7 +178,13 @@ export interface DealerInquiry {
   /** Public host the shopper used, stored even when lead tracking is off. */
   sourceHost?: string;
   /** Campaign tags from the inquiry, stored even when lead tracking is off. */
-  leadSource?: { utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_term: string | null; utm_content: string | null; landing_page: string | null };
+  leadSource?: { utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_term: string | null; utm_content: string | null; landing_page: string | null; referrer_host?: string | null };
+  /** Stable lead id carried through queue, send, delivery and dealer acknowledgment. */
+  leadId?: string;
+  /** Resolved referral source, including chatgpt_app. */
+  referralSource?: LeadSource;
+  /** human, ai_agent_user, bot, test, or anomaly. Only human and ai_agent_user are real leads. */
+  trafficClass?: "human" | "ai_agent_user" | "bot" | "test" | "anomaly";
 }
 
 export interface InquiryTransport {
@@ -305,7 +312,7 @@ interface TokenPayload {
   /** Public host the preview was prepared on, kept even when lead tracking is off. */
   h?: string;
   /** UTM and landing path from the preview, kept even when lead tracking is off. */
-  s?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string; utm_content?: string; landing_page?: string };
+  s?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string; utm_content?: string; landing_page?: string; referrer_host?: string; source?: string };
 }
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
 const sign = (body: string) => createHmac("sha256", signingSecret()).update(body).digest("base64url");
@@ -330,14 +337,17 @@ export function buildPreview(unit: CanonicalUnit, contact: InquiryContact, messa
   const stockUrl = unitListingUrl(unit);
   // The website's public listing rule: never show a stored price that fails it.
   const price = advertisablePrice(unit);
+  const orderOnly = unit.orderOnly === true;
   return {
     unit: {
-      id: unit.id, title: unit.title, vin: unit.vin, stockNumber: unit.stockNumber, priceUsd: price, condition: unit.condition,
-      priceLabel: INQUIRY_PRICE_LABEL,
-      priceDisplay: price != null ? usdText(price) : INQUIRY_PRICE_ON_REQUEST,
-      priceOnRequest: price == null,
-      stockUrl,
-      stockUrlNote: stockUrl
+      id: unit.id, title: unit.title, vin: unit.vin, stockNumber: unit.stockNumber, priceUsd: orderOnly ? null : price, condition: unit.condition,
+      priceLabel: orderOnly ? "Order-only" : INQUIRY_PRICE_LABEL,
+      priceDisplay: orderOnly ? "Ask about build time and a quote" : price != null ? usdText(price) : INQUIRY_PRICE_ON_REQUEST,
+      priceOnRequest: orderOnly || price == null,
+      stockUrl: orderOnly ? null : stockUrl,
+      stockUrlNote: orderOnly
+        ? "This dealer page is a factory-order offer, not a unit verified on the lot. Ask about build time and a quote."
+        : stockUrl
         ? `The dealer's own listing page for this RV, last seen by MatchRV on ${unit.provenance.lastSeenAt.slice(0, 10)}. The dealer may have changed or removed it since.`
         : `MatchRV's snapshot does not store a per-unit listing URL for this RV; the dealership website is ${unit.dealer.website ?? unit.provenance.dealerDomain}.`,
     },
@@ -383,6 +393,9 @@ function compactLeadSource(a: CleanAttribution | null): TokenPayload["s"] | null
   if (a.utm_term) out.utm_term = a.utm_term;
   if (a.utm_content) out.utm_content = a.utm_content;
   if (a.landing_page) out.landing_page = a.landing_page;
+  if (a.referrer_host) out.referrer_host = a.referrer_host;
+  if (a.declared_source) out.source = a.declared_source;
+  else if (chatgptReferral(a)) out.source = "chatgpt_app";
   return Object.keys(out).length ? out : null;
 }
 
@@ -528,6 +541,10 @@ interface SendArgs {
   leadContext?: LeadRequestContext | null;
   /** matchrv.com or tiffin.matchrv.com. Recorded on the inquiry itself. */
   sourceHost?: string | null;
+  /** User agent, used to keep bot traffic off real leads even when lead tracking is off. */
+  userAgent?: string | null;
+  /** Referral attribution kept even when LEAD_TRACKING_ENABLED is off. */
+  referral?: CleanAttribution | null;
 }
 
 /** Sends that have passed every check and are being delivered, by preview nonce. */
@@ -635,15 +652,36 @@ async function performSend(args: SendArgs, p: TokenPayload, now: number, durable
     ...(fit ? { fit } : {}),
     ...(args.attribution ? { attribution: inquiryAttribution(args.attribution, unit.id, now) } : {}),
     ...((cleanSourceHost(args.sourceHost) || cleanSourceHost(p.h)) ? { sourceHost: cleanSourceHost(args.sourceHost) || cleanSourceHost(p.h)! } : {}),
-    ...(p.s ? { leadSource: { utm_source: p.s.utm_source ?? null, utm_medium: p.s.utm_medium ?? null, utm_campaign: p.s.utm_campaign ?? null, utm_term: p.s.utm_term ?? null, utm_content: p.s.utm_content ?? null, landing_page: p.s.landing_page ?? null } } : {}),
+    ...(p.s ? { leadSource: { utm_source: p.s.utm_source ?? null, utm_medium: p.s.utm_medium ?? null, utm_campaign: p.s.utm_campaign ?? null, utm_term: p.s.utm_term ?? null, utm_content: p.s.utm_content ?? null, landing_page: p.s.landing_page ?? null, referrer_host: p.s.referrer_host ?? null } } : {}),
   };
+  const referral = referralForSend(args, p);
+  inquiry.referralSource = referral.source;
+  const sendUa = args.userAgent ?? args.leadContext?.userAgent ?? null;
+  const identifiedBot = isCrawlerUserAgent(sendUa);
+  // Empty or generic script user agents are tagged bot by analytics, but they are
+  // not crawler traffic. Keep those confirmed sends as shopper inquiries.
+  inquiry.trafficClass = identifiedBot ? "bot" : referral.traffic === "bot" ? "human" : referral.traffic;
+  if (isArAnomaly(inquiry, args, p)) inquiry.trafficClass = "anomaly";
+  if (!identifiedBot && inquiry.trafficClass !== "anomaly") inquiry.leadId = `lead_${randomBytes(12).toString("base64url")}`;
   // Duplicate guard: same contact + unit within 24h returns a duplicate notice instead of resending.
   let receipt: { token: string; hash: string } | null = null;
   const dup = [...inquiries.values()].find((i) => !i.dryRun && !dryRun && i.preview.unit.id === unit.id && (i.preview.shopper.email ?? i.preview.shopper.phone ?? "").toLowerCase() === contactKey && now - Date.parse(i.createdAt) < 24 * 60 * 60 * 1000 && i.status !== "failed");
 
+  if (isTestInquiry(inquiry) || dryRun) inquiry.trafficClass = "test";
+  // Hold crawler and /ar traffic, plus explicit dry runs. A TEST name is marked
+  // test and kept out of real-lead counts, but ops can still see the queued inquiry.
+  // generic_script user agents (node fetch, curl) are not treated as crawlers here.
+  const heldBack = dryRun || identifiedBot || inquiry.trafficClass === "anomaly";
   if (dryRun) {
     inquiry.status = "dry_run";
     inquiry.statusDetail = "Dry run: validated and recorded for testing. Nothing was sent to the dealership or to MatchRV staff.";
+  } else if (heldBack) {
+    inquiry.status = "dry_run";
+    inquiry.statusDetail = inquiry.trafficClass === "bot"
+      ? "Bot traffic: recorded separately. Nothing was sent to the dealership or counted as a shopper lead."
+      : inquiry.trafficClass === "anomaly"
+        ? "Anomaly traffic from /ar: recorded separately. Nothing was sent to the dealership or counted as a shopper lead."
+        : "Test inquiry: recorded separately. Nothing was sent to the dealership or counted as a shopper lead.";
   } else if (dup) {
     if (args.leadContext) recordDuplicateInquiry(dup.id, leadContextWithToken(args.leadContext, p), now);
     return { ok: true, inquiry: toPublic(dup), statusToken: "(use the status token from the first send)", duplicate: true };
@@ -662,13 +700,14 @@ async function performSend(args: SendArgs, p: TokenPayload, now: number, durable
   inquiries.set(inquiry.id, inquiry);
   byNonce.set(inquiry.nonce, inquiry.id);
   if (durable || dataDirAcceptsWrites()) persistSoon();
-  if (!dryRun && args.leadContext && leadTrackingEnabled()) {
-    recordLeadFromInquiry({ inquiry: leadInputFor(inquiry), unit, ctx: leadContextWithToken(args.leadContext, p), receiptTokenHash: receipt?.hash ?? null, now });
+  if (!dryRun && inquiry.trafficClass !== "anomaly" && args.leadContext && leadTrackingEnabled()) {
+    const recorded = recordLeadFromInquiry({ inquiry: leadInputFor(inquiry), unit, ctx: leadContextWithToken(args.leadContext, p), receiptTokenHash: receipt?.hash ?? null, now, leadId: inquiry.leadId ?? null });
+    if (recorded.kind === "created" || recorded.kind === "repeat") inquiry.leadId = recorded.lead.lead_id;
   }
   // GA4 MP is independent of LEAD_TRACKING_ENABLED. Website browser leads
   // already send generate_lead from gtag; this only fires for off-site
   // sources (ChatGPT/MCP, LotAI, native app) and never throws.
-  if (!dryRun && !isTestInquiry(inquiry)) {
+  if (!heldBack) {
     reportOffsiteGenerateLead({
       ctx: args.leadContext ? leadContextWithToken(args.leadContext, p) : null,
       unitId: unit.id,
@@ -681,6 +720,57 @@ async function performSend(args: SendArgs, p: TokenPayload, now: number, durable
 }
 
 /** Prepare-time attribution from the signed token, overlaid by what the send call said. */
+const CRAWLER_HOLD_CATEGORIES = new Set(["search_crawler", "ai_crawler", "seo_tool", "social_preview", "other_crawler", "headless"]);
+
+function isCrawlerUserAgent(userAgent: string | null | undefined): boolean {
+  const classification = classifyUserAgent(userAgent);
+  return classification.is_bot && CRAWLER_HOLD_CATEGORIES.has(classification.bot_category);
+}
+
+/** /ar is the driveway viewer, not a shopper inquiry surface. Traffic that lands there stays out of real leads. */
+function isArLanding(page: string | null | undefined): boolean {
+  if (!page) return false;
+  const path = page.split("?")[0].split("#")[0];
+  return path === "/ar" || path.startsWith("/ar/");
+}
+
+function isArAnomaly(inquiry: DealerInquiry, args: SendArgs, p: TokenPayload): boolean {
+  const pages = [
+    inquiry.leadSource?.landing_page,
+    args.leadContext?.attribution?.landing_page,
+    args.referral?.landing_page,
+    p.s?.landing_page,
+  ];
+  return pages.some((page) => isArLanding(page));
+}
+
+function opsAttribution(i: DealerInquiry): string {
+  const bits = [
+    i.leadId ? `Lead ID: ${i.leadId}` : null,
+    i.referralSource ? `Referral source: ${i.referralSource}` : null,
+    i.trafficClass ? `Traffic: ${i.trafficClass}` : null,
+  ].filter(Boolean);
+  return bits.length ? ` ${bits.join(". ")}.` : "";
+}
+
+function referralForSend(args: SendArgs, p: TokenPayload): { source: LeadSource; traffic: "human" | "ai_agent_user" | "bot" | "test" } {
+  const attr = args.leadContext?.attribution ?? args.referral ?? expandCompactAttribution(p.a) ?? null;
+  const merged = attr ?? {
+    declared_source: (p.s?.source as LeadSource | undefined) ?? null,
+    platform: null, app_version: null, surface: null, campaign: null,
+    utm_source: p.s?.utm_source ?? null, utm_medium: p.s?.utm_medium ?? null, utm_campaign: p.s?.utm_campaign ?? null,
+    utm_term: p.s?.utm_term ?? null, utm_content: p.s?.utm_content ?? null,
+    referrer_host: p.s?.referrer_host ?? null, landing_page: p.s?.landing_page ?? null, source_host: p.h ?? null,
+    session_id: null, device_id: null, anonymous_id: null, journey: null,
+  };
+  const ua = args.userAgent ?? args.leadContext?.userAgent ?? null;
+  const channel = args.leadContext?.channel ?? (args.analyticsSource === "mcp" ? "mcp" : "http");
+  const { traffic, classification } = classifyTraffic(ua, merged, channel);
+  const { source } = resolveSource({ channel, attr: merged, agent: args.leadContext?.agent ?? args.attribution ?? null, classification });
+  if (traffic === "bot") return { source, traffic: "bot" };
+  return { source: chatgptReferral(merged) ? "chatgpt_app" : source, traffic };
+}
+
 function leadContextWithToken(ctx: LeadRequestContext, p: TokenPayload): LeadRequestContext {
   const fromToken = p.a ? expandCompactAttribution(p.a) : null;
   return fromToken ? { ...ctx, attribution: overlayAttribution(fromToken, ctx.attribution) } : ctx;
@@ -714,7 +804,11 @@ function dealerEmailText(i: DealerInquiry, receiptUrl: string | null = null): st
   const s = i.preview.shopper; const u = i.preview.unit;
   const fitLines = formatFitLines(i.fit);
   return [
-    `New shopper inquiry via MatchRV (ref ${i.id})`, "",
+    `New shopper inquiry via MatchRV (ref ${i.id})`,
+    ...(i.leadId ? [`Lead ID: ${i.leadId}`] : []),
+    ...(i.referralSource ? [`Referral source: ${i.referralSource}`] : []),
+    ...(isTestInquiry(i) ? ["TEST inquiry: not a shopper lead."] : []),
+    "",
     `RV: ${u.title}`, `Stock #: ${u.stockNumber ?? "n/a"}   VIN: ${u.vin ?? "n/a"}   ${inquiryPriceLine(u)}`,
     ...(u.stockUrl ? [`Listing: ${u.stockUrl}`] : []), "",
     `Shopper: ${s.name}`, `Email: ${s.email ?? "-"}`, `Phone: ${s.phone ?? "-"}`, "",
@@ -735,6 +829,8 @@ export function formatInquiryForwardText(i: DealerInquiry): string {
     `Subject: MatchRV shopper inquiry: ${u.title} (stock ${u.stockNumber ?? "n/a"})`,
     "",
     `A shopper asked about this RV through MatchRV (ref ${i.id}).`,
+    ...(i.leadId ? [`Lead ID: ${i.leadId}`] : []),
+    ...(i.referralSource ? [`Referral source: ${i.referralSource}`] : []),
     `RV: ${u.title}`,
     `Stock #: ${u.stockNumber ?? "n/a"}   VIN: ${u.vin ?? "n/a"}   ${inquiryPriceLine(u)}`,
     ...(u.stockUrl ? [`Listing: ${u.stockUrl}`] : []),
@@ -770,7 +866,7 @@ function opsForwardPushBody(i: DealerInquiry): string {
   const firstName = i.preview.shopper.name.split(" ")[0];
   const u = i.preview.unit;
   const d = i.preview.dealer;
-  return `${i.id}: ${firstName} asked about ${u.title} (stock ${u.stockNumber ?? "n/a"}) at ${d.name}, ${d.city} ${d.state}. Full contact details in the ops inbox / GET /api/inquiries/ops/${i.id}.`;
+  return `${i.id}: ${firstName} asked about ${u.title} (stock ${u.stockNumber ?? "n/a"}) at ${d.name}, ${d.city} ${d.state}.${opsAttribution(i)} Full contact details in the ops inbox / GET /api/inquiries/ops/${i.id}.`;
 }
 
 function opsForwardEmailText(i: DealerInquiry, dealerDomain: string | null, receiptUrl: string | null = null): string {
@@ -832,7 +928,7 @@ async function deliver(i: DealerInquiry, unit: CanonicalUnit, now = Date.now(), 
     }
   }
   if (i.status === "delivered") {
-    await transport.notifyOps({ title: "MatchRV inquiry delivered", body: `${i.id}: ${unit.title} -> ${unit.dealer.name} (${unit.dealer.city}, ${unit.dealer.state}). Delivered by email.` }).then(() => { d.opsNotified.ntfy = true; }, () => {});
+    await transport.notifyOps({ title: "MatchRV inquiry delivered", body: `${i.id}: ${unit.title} -> ${unit.dealer.name} (${unit.dealer.city}, ${unit.dealer.state}). Delivered by email.${opsAttribution(i)}` }).then(() => { d.opsNotified.ntfy = true; }, () => {});
     return;
   }
   // No direct route (or it failed): queue for MatchRV to forward and alert ops.
@@ -894,7 +990,7 @@ export async function attemptAuthorizedRetry(i: DealerInquiry, now: number, stil
       i.statusDetail = deliveredDetail(i.preview.dealer.name);
       await transport.notifyOps({
         title: "MatchRV inquiry delivered",
-        body: `${i.id}: ${i.preview.unit.title} -> ${i.preview.dealer.name} (${i.preview.dealer.city}, ${i.preview.dealer.state}). Delivered by email.`,
+        body: `${i.id}: ${i.preview.unit.title} -> ${i.preview.dealer.name} (${i.preview.dealer.city}, ${i.preview.dealer.state}). Delivered by email.${opsAttribution(i)}`,
       }).then(() => { d.opsNotified.ntfy = true; }, () => {});
       syncInquiryDelivery(i.id, { status: "delivered", now });
       return "delivered";
@@ -1004,6 +1100,8 @@ export interface PublicInquiry {
   deliveryChannel: DealerInquiry["delivery"]["channel"];
   dealerReply: DealerInquiry["dealerReply"];
   dealerReplyNote: string;
+  leadId?: string;
+  referralSource?: string;
 }
 function toPublic(i: DealerInquiry): PublicInquiry {
   return {
@@ -1011,6 +1109,8 @@ function toPublic(i: DealerInquiry): PublicInquiry {
     dealer: i.preview.dealer, unit: i.preview.unit, shopper: i.preview.shopper, message: i.preview.message,
     deliveryChannel: i.delivery.channel, dealerReply: i.dealerReply,
     dealerReplyNote: i.dealerReply ? "Reply recorded by MatchRV from the dealership." : "No dealer reply has been recorded by MatchRV. Dealers usually reply to the shopper directly by email or phone.",
+    ...(i.leadId ? { leadId: i.leadId } : {}),
+    ...(i.referralSource ? { referralSource: i.referralSource } : {}),
   };
 }
 
@@ -1058,7 +1158,7 @@ export function confirmInquiryForwarded(id: string, now = Date.now()): { ok: tru
   const i = inquiries.get(id);
   if (!i) return { ok: false, code: "not_found" };
   if (i.status === "forwarded" && i.forwarded) return { ok: true, inquiry: i };
-  if (isTestInquiry(i) || i.dryRun || i.status === "dry_run") return { ok: false, code: "not_forwardable" };
+  if (isTestInquiry(i) || i.dryRun || i.status === "dry_run" || i.trafficClass === "bot" || i.trafficClass === "anomaly" || i.trafficClass === "test") return { ok: false, code: "not_forwardable" };
   if (i.status !== "queued_for_matchrv" && i.status !== "failed") return { ok: false, code: "not_forwardable" };
   i.status = "forwarded";
   i.forwarded = { at: new Date(now).toISOString(), by: "matchrv_ops" };

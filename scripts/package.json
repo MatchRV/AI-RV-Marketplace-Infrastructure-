@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "e2e-shop": "tsx ./src/e2e-shop.ts",
+    "e2e-mobile-shop": "tsx ./src/e2e-mobile-shop.ts",
+    "export-product-feed": "tsx ./src/export-validated-product-feed.ts",
     "hello": "tsx ./src/hello.ts",
     "parse-dealers": "tsx ./src/parse-dealers.ts",
     "scrape": "tsx ./src/scrape-inventory.ts",

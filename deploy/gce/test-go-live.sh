@@ -34,7 +34,7 @@ need 'SMOKE_MEMORY_MAX_MB=${SMOKE_MEMORY_MAX_MB:-2560}' "smoke MemoryMax default
 # shellcheck disable=SC2016
 need 'SMOKE_MIN_FREE_MB=${SMOKE_MIN_FREE_MB:-2304}' "smoke MemAvailable preflight 2304 MB"
 need 'MemAvailable:' "preflight reads MemAvailable"
-need 'Find your next RV.' "gateway homepage content check"
+need 'check_gateway "$home_body" || bad=1' "gateway verifies the returned HTML"
 need 'over 150,000' "gateway homepage inventory wording check"
 need 'automatically rolling back' "switch auto-rollback"
 need 'matchrv.com/mcp initialize' "MCP initialize check kept"
@@ -56,17 +56,23 @@ else
 fi
 
 if [ -f "$HOME_HTML" ]; then
-  if grep -Fq 'Find your next RV.' "$HOME_HTML"; then ok "homepage HTML has Find your next RV."; else bad "homepage HTML missing Find your next RV."; fi
-  if grep -Fq 'over 150,000' "$HOME_HTML"; then ok "homepage HTML has over 150,000"; else bad "homepage HTML missing over 150,000"; fi
+  if bash "$SCRIPT" check-home < "$HOME_HTML"; then
+    ok "actual shopping homepage passes the deployment check"
+  else
+    bad "actual shopping homepage failed the deployment check"
+  fi
+  if sed 's|/shop?type=class_c\&amp;refine=1|/shop|g' "$HOME_HTML" | bash "$SCRIPT" check-home >/dev/null; then
+    bad "missing Class C refinement link was accepted"
+  else
+    ok "missing Class C refinement link is rejected"
+  fi
+  if sed 's/over 150,000//g' "$HOME_HTML" | bash "$SCRIPT" check-home >/dev/null; then
+    bad "missing inventory wording was accepted"
+  else
+    ok "missing inventory wording is rejected"
+  fi
 else
   bad "missing $HOME_HTML"
-fi
-
-# Gateway verify must stay a content check, not only HTTP 200.
-if grep -A20 'home_mode=' "$SCRIPT" | grep -Fq 'Find your next RV.'; then
-  ok "gateway branch checks homepage content"
-else
-  bad "gateway branch does not check homepage content"
 fi
 
 if [ "$fail" = 0 ]; then

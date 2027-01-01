@@ -42,6 +42,20 @@ check() { # port host path expect-code [expect-location-prefix]
   echo "ok   $2$3 -> $code ${loc}"
 }
 
+# Shared by the live probe and the offline fixture check. Slogans may change.
+check_gateway() {
+  local body=$1 kind
+  [[ "$body" == *'class="rv-tiles"'* && "$body" == *'over 150,000'* ]] || {
+    echo "FAIL matchrv.com/ missing RV type grid or inventory copy"; return 1
+  }
+  for kind in travel_trailer fifth_wheel class_a class_c class_b truck_camper toy_hauler popup_camper; do
+    if [[ "$body" != *"href=\"/shop?type=$kind&amp;refine=1\""* ]]; then
+      echo "FAIL matchrv.com/ missing shopping link for $kind"; return 1
+    fi
+  done
+  echo "ok   matchrv.com/ is the shopping homepage"
+}
+
 verify() { # port
   local p=$1 bad=0
   # matchrv.com/ depends on CONSUMER_HOME: gateway (default) landing page, app = 302 into /app/, site = old homepage.
@@ -55,7 +69,7 @@ verify() { # port
       # Read the whole body first: with pipefail, `curl | grep -q` fails when grep stops reading early.
       local home_body
       home_body=$(curl -s -m 60 -H 'Host: matchrv.com' "http://127.0.0.1:$p/") || true
-      if [[ "$home_body" == *"Find your next RV."* ]] && [[ "$home_body" == *"over 150,000"* ]]; then echo "ok   matchrv.com/ is the shopping homepage"; else echo "FAIL matchrv.com/ is not the shopping homepage"; bad=1; fi
+      check_gateway "$home_body" || bad=1
       check "$p" matchrv.com /home-assets/hero-night.webp 200 || bad=1
       ;;
   esac
@@ -167,6 +181,9 @@ verify() { # port
 }
 
 case "${1:-}" in
+  check-home) # offline fixture on stdin, no VM or credentials needed
+    check_gateway "$(cat)"
+    ;;
   stage)
     SHA=${2:?sha}; TAR=$UPLOAD/matchrv-src-$SHA.tar.gz; REL=$ROOT/releases/$SHA
     [ -f "$TAR" ] || die "missing $TAR"

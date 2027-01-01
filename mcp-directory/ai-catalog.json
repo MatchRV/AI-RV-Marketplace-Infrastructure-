@@ -1,0 +1,35 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:matchrv.com:mcp:matchrv",
+      "type": "application/mcp-server-card+json",
+      "data": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+        "name": "com.matchrv/matchrv",
+        "title": "MatchRV",
+        "description": "Search US dealer RV listings, compare models, check tow fit and preview inquiries before sending.",
+        "version": "2.2.7",
+        "websiteUrl": "https://matchrv.com/mcp-setup",
+        "repository": {
+          "url": "https://github.com/MatchRV/AI-RV-Marketplace-Infrastructure-",
+          "source": "github"
+        },
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://matchrv.com/mcp"
+          }
+        ],
+        "_meta": {
+          "com.pulsemcp/remotes": [
+            {
+              "url": "https://matchrv.com/mcp",
+              "authentication": "open"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

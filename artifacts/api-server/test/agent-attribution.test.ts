@@ -223,9 +223,11 @@ describe('attribution tiers', () => {
 
   it('counts a served search and one impression per unit shown; a gated search counts nothing', async () => {
     const made = partner('Search Partner');
-    const gated = await tool('search_rvs', { rv_types: ['travel_trailer'] }, { key: made.key });
+    const gated = await tool('search_rvs', { rv_types: ['travel_trailer'], shopper_requested_results_now: true, shopper_words: 'I like camping' }, { key: made.key });
+    expect(gated.data.status).toBe('needs_discovery');
     expect(gated.data.results).toEqual([]);
-    const shown = await tool('search_rvs', { rv_types: ['travel_trailer'], shopper_requested_results_now: true, shopper_words: 'just show me', limit: 5 }, { key: made.key });
+    const shown = await tool('search_rvs', { rv_types: ['travel_trailer'] }, { key: made.key });
+    expect(shown.data.results).toHaveLength(3);
     expect(shown.data.status).toBe('shortlist');
     expect(shown.data.results.length).toBeGreaterThan(0);
     await settle();

@@ -72,16 +72,15 @@ describe('MCP 2.2.7 — Road to the Sale + make/model search', () => {
     expect(diesel.appliedConstraints.fuelType).toBe('diesel');
   }, 60000);
 
-  it('an exact model offers swipe or chat first, shows no RVs, and does not leak a count', async () => {
-    const { r, d } = await callRaw('search_rvs', { query: 'Tiffin Allegro Red near Tacoma, WA', radius_miles: 150 });
-    expect(d.status).toBe('needs_discovery');
-    expect(d.route).toBe('basics');
-    expect(d.results).toEqual([]);
-    expect(d.nextQuestion.id).toBe('price_range');
+  it('specific inventory requests return a shortlist without inventing a waiver', async () => {
+    const d = await call('search_rvs', { make: 'Tiffin', model: 'Allegro Red', location: 'Tacoma, WA', radius_miles: 150 });
+    expect(d.status).toBe('shortlist');
+    expect(d.results.length).toBeLessThanOrEqual(3);
     expect(d.modelCount).toBeUndefined();
-    expect(r._meta?.['matchrv/internal']?.modelCount).toBeUndefined();
-    expect(d.knownSummary.join(' | ')).toMatch(/Tiffin/);
-    expect(d.missingForProducts).not.toContain('rv_type');
+    expect(d.roadToSale.browseFirst).toBe(true);
+    expect(d.roadToSale.waived).toBeFalsy();
+    expect(d.roadToSale.resumeQuestions.length).toBeGreaterThan(0);
+    for (const rv of d.results) expect(rv.series).toBe('Allegro RED');
   }, 60000);
 
   it('"just show me" lists results and hands back the questions to resume', async () => {

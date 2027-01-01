@@ -24,15 +24,25 @@ const textOf = (result: any) => JSON.parse(result.content.find((c: any) => c.typ
 const JUST_SHOW = { shopper_requested_results_now: true, shopper_words: "just show me" };
 
 describe("RV cards on /mcp: backward compatibility", () => {
-  it("lists every prior tool with unchanged name, title, description, input schema and annotations", async () => {
+  it("lists every prior tool with unchanged name, title, input schema and annotations and approved descriptions", async () => {
     const { tools } = await rpc("tools/list");
     const now = new Map(tools.map((t: any) => [t.name, t]));
     expect([...now.keys()].sort()).toEqual(before.map((t) => t.name));
     for (const prev of before) {
       const live = now.get(prev.name) as any;
       expect(live.title).toBe(prev.title);
-      expect(live.description).toBe(prev.description);
-      expect(live.inputSchema).toEqual(prev.inputSchema);
+      const expected = prev.name === "search_rvs"
+        ? readFileSync(new URL("./fixtures/search-rvs-browse-first.txt", import.meta.url), "utf8").trim()
+        : prev.name === "outfitter_discovery"
+          ? prev.description.replace(" BASICS THEN CHOICE:", " For inventory requests call search_rvs first. Only in an explicitly guided interview,")
+          : prev.description;
+      expect(live.description).toBe(expected);
+      const schema = structuredClone(prev.inputSchema);
+      if (prev.name === "search_rvs") {
+        delete schema.properties.limit.default;
+        schema.properties.limit.description = "Shortlist size (1 to 10). Omit for 3 initial picks. Pass a number when the shopper requests a specific count.";
+      }
+      expect(live.inputSchema).toEqual(schema);
       expect(live.annotations).toEqual(prev.annotations);
     }
   });
@@ -83,10 +93,21 @@ describe("RV cards payload on tool results", () => {
     }
   }, 60_000);
 
-  it("search_rvs that asks a question first carries an empty results payload", async () => {
-    const result = await rpc("tools/call", { name: "search_rvs", arguments: { location: "Fife, WA" } });
-    expect(textOf(result).results).toEqual([]);
-    expect(result._meta[CARDS_META_KEY]).toEqual({ schema: "matchrv.rv-cards", version: 1, view: "results", units: [], status: textOf(result).status });
+  it("shows three cards before one question for location-only and scoped requests", async () => {
+    for (const args of [{ location: "Fife, WA" }, { location: "98444", radius_miles: 40, rv_types: ["class_c"], price_max_usd: 100000 }]) {
+      const result = await rpc("tools/call", { name: "search_rvs", arguments: args });
+      const data = textOf(result);
+      expect(data.status).toBe("shortlist");
+      expect(data.results).toHaveLength(3);
+      expect(result._meta[CARDS_META_KEY].units.map((u: any) => u.id)).toEqual(data.results.map((r: any) => r.unit_id ?? r.id));
+      expect(data.nextQuestions).toEqual([data.nextQuestion]);
+      expect(data.nextQuestion.prompt).toBeTruthy();
+      expect(data.roadToSale.waived).toBeFalsy();
+      if (args.price_max_usd) {
+        expect(data.appliedConstraints.priceMaxUsd).toBe(100000);
+        expect(data.appliedConstraints.rvTypes).toEqual(["class_c"]);
+      }
+    }
   }, 60_000);
 
   it("get_rv returns a detail card and compare_rvs a compare payload; errors carry none", async () => {

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.matchrv/matchrv",
+  "title": "MatchRV",
+  "description": "Search US dealer RV listings, compare models, check tow fit and preview inquiries before sending.",
+  "version": "2.2.7",
+  "websiteUrl": "https://matchrv.com/mcp-setup",
+  "repository": {
+    "url": "https://github.com/MatchRV/AI-RV-Marketplace-Infrastructure-",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://matchrv.com/mcp"
+    }
+  ]
+}

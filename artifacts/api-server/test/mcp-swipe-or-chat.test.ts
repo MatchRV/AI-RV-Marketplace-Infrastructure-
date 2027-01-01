@@ -130,28 +130,27 @@ describe("type and price, then outfitter or swipe", () => {
       { query: "motorhome over $200,000" },
     ]) {
       const d = await call("search_rvs", { ...base, ...floor });
-      expectOffer(d, ["Bremerton", "price ≥ $200,000"]);
-      expect(d.knownProfile.budgetMinUsd).toBe(200000);
-      expect(d.knownProfile.budgetMaxUsd ?? null).toBeNull();
-      expect(d.choices[1].url).toContain("price_min=200000");
-      expect(d.choices[1].url).not.toContain("price_max");
+      expect(d.status).toBe("shortlist");
+      expect(d.roadToSale.swipeUrl).toContain("price_min=200000");
+      for (const row of d.results) expect(row.price).toBeGreaterThanOrEqual(200000);
+      expect(d.roadToSale.swipeUrl).not.toContain("price_max");
     }
 
     const ceiling = await call("search_rvs", { ...base, price_max_usd: 150000 });
-    expectOffer(ceiling, ["Bremerton"]);
-    expect(ceiling.choices[1].url).toContain("price_max=150000");
-    expect(ceiling.choices[1].url).not.toContain("price_min");
+    expect(ceiling.status).toBe("shortlist");
+    expect(ceiling.roadToSale.swipeUrl).toContain("price_max=150000");
+    expect(ceiling.roadToSale.swipeUrl).not.toContain("price_min");
 
     for (const range of [{ price_min_usd: 150000, price_max_usd: 250000 }, { query: "motorhome $150k to $250k" }]) {
       const d = await call("search_rvs", { ...base, ...range });
-      expectOffer(d, ["Bremerton", "price ≥ $150,000"]);
-      expect(d.choices[1].url).toContain("price_min=150000");
-      expect(d.choices[1].url).toContain("price_max=250000");
+      expect(d.status).toBe("shortlist");
+      expect(d.roadToSale.swipeUrl).toContain("price_min=150000");
+      expect(d.roadToSale.swipeUrl).toContain("price_max=250000");
     }
 
     const unsure = await call("search_rvs", { ...base, declined_questions: ["payment"] });
-    expectOffer(unsure, ["Bremerton"]);
-    expect(unsure.choices[1].url).not.toContain("price_m");
+    expect(unsure.status).toBe("shortlist");
+    expect(unsure.roadToSale.swipeUrl).not.toContain("price_m");
   }, 60000);
 
   it("the floor is a hard filter once results are shown", async () => {

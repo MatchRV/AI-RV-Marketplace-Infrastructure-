@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.matchrv/matchrv",
+  "name": "io.github.MatchRV/matchrv",
   "title": "MatchRV",
   "description": "Search US dealer RV listings, compare models, check tow fit and preview inquiries before sending.",
   "version": "2.2.7",

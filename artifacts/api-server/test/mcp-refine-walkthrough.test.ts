@@ -79,7 +79,7 @@ describe('MCP 2.2.7 — refine + walkthrough, tool surface unchanged from 2.2.6'
       }
       if (tool.name === 'search_rvs') {
         delete frozen.properties.limit.default;
-        frozen.properties.limit.description = 'Shortlist size (1 to 10). Omit for 3 initial picks. Pass a number when the shopper requests a specific count.';
+        frozen.properties.limit.description = 'Shortlist size (1 to 10). Omit for 3 initial picks. Pass a number only when the shopper requests a specific count.';
       }
       expect(dropHeavyTow(live)).toEqual(dropHeavyTow(frozen));
       if (tool.name === 'search_rvs') {

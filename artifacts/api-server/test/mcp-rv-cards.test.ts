@@ -40,7 +40,7 @@ describe("RV cards on /mcp: backward compatibility", () => {
       const schema = structuredClone(prev.inputSchema);
       if (prev.name === "search_rvs") {
         delete schema.properties.limit.default;
-        schema.properties.limit.description = "Shortlist size (1 to 10). Omit for 3 initial picks. Pass a number when the shopper requests a specific count.";
+        schema.properties.limit.description = "Shortlist size (1 to 10). Omit for 3 initial picks. Pass a number only when the shopper requests a specific count.";
       }
       expect(live.inputSchema).toEqual(schema);
       expect(live.annotations).toEqual(prev.annotations);

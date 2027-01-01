@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   registry:
-    if: github.repository == 'MatchRV/AI-RV-Marketplace-Infrastructure-' && github.event.before == '7ccd15b8bd70fbc114c0dc895aafbbcb86d33076'
+    if: github.repository == 'MatchRV/AI-RV-Marketplace-Infrastructure-' && github.event.before == '87f2e61ca47595584d0caf7be9e32810fcee9d2f'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -16,8 +16,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL 'https://raw.githubusercontent.com/MatchRV/AI-RV-Marketplace-Infrastructure-/7ccd15b8bd70fbc114c0dc895aafbbcb86d33076/mcp-directory/server.json' -o server.json
-          jq -e '.name=="io.github.matchrv/matchrv" and .version=="2.2.7" and .remotes==[{"type":"streamable-http","url":"https://matchrv.com/mcp"}]' server.json
+          curl -fsSL 'https://raw.githubusercontent.com/MatchRV/AI-RV-Marketplace-Infrastructure-/87f2e61ca47595584d0caf7be9e32810fcee9d2f/mcp-directory/server.json' -o server.json
+          jq -e '.name=="io.github.MatchRV/matchrv" and .version=="2.2.7" and .remotes==[{"type":"streamable-http","url":"https://matchrv.com/mcp"}]' server.json
           url='https://registry.modelcontextprotocol.io/v0.1/servers?search=matchrv'
           curl -fsSL "$url" | jq -e '.servers | type=="array" and length==0'
           curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.67/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
@@ -29,18 +29,4 @@ jobs:
           set -euo pipefail
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
-          curl -fsSL --retry 3 --retry-all-errors 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.matchrv%2Fmatchrv/versions/2.2.7' | jq -e '.server | select(.remotes[0].url=="https://matchrv.com/mcp") | {name,version}'
-  pulse:
-    if: github.repository == 'MatchRV/AI-RV-Marketplace-Infrastructure-' && github.event.before == '7ccd15b8bd70fbc114c0dc895aafbbcb86d33076'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions: {}
-    steps:
-      - name: Send public AI catalog URL to PulseMCP
-        shell: bash
-        run: |
-          set -euo pipefail
-          url='https://raw.githubusercontent.com/MatchRV/AI-RV-Marketplace-Infrastructure-/7ccd15b8bd70fbc114c0dc895aafbbcb86d33076/mcp-directory/ai-catalog.json'
-          curl -fsSL "$url" | jq -e '.entries[0].data.remotes[0].url=="https://matchrv.com/mcp"'
-          curl --fail-with-body -sS --max-time 90 -H 'Accept: application/json' -A 'MatchRV-Directory/1.0 (+https://matchrv.com)' --data-urlencode "url=$url" https://www.pulsemcp.com/submit | tee response.json
-          jq -e 'type=="object" and (.error|not) and (.success!=false)' response.json
+          curl -fsSL --retry 3 --retry-all-errors 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.MatchRV%2Fmatchrv/versions/2.2.7' | jq -e '.server | select(.remotes[0].url=="https://matchrv.com/mcp") | {name,version}'

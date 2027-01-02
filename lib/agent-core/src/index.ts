@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./listing-integrity.js";
 export * from "./geo.js";
 export * from "./tow.js";
 export * from "./motorhome.js";

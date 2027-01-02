@@ -1,4 +1,6 @@
-import { publicListingId } from "@workspace/agent-core";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ListingGallery } from "@/components/listing-gallery";
+import { publicListingId, listingCopy, listingTitle, confirmedSold } from "@workspace/agent-core";
 import { Link, useRoute } from "wouter";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
@@ -12,7 +14,7 @@ import { formatCurrency, formatNumber, getDealScoreInfo, formatRvType } from "@/
 import { cleanDescription, daysOnMarketLabel, featureLabel, hasPriceAnalysis } from "@/lib/listing-claims";
 import {
   MapPin, Check, AlertTriangle, ShieldCheck, Truck, ArrowLeft,
-  Heart, Bell, Send, Car, ChevronLeft, ChevronRight, Maximize2,
+  Heart, Bell, Send, Car,
   BedDouble, Calendar, Layers, Smartphone, Search, Zap, Star,
   BadgeCheck, Tag, X, Mail, ImageOff
 } from "lucide-react";
@@ -137,14 +139,21 @@ const QUICK_MESSAGES = [
 
 export function ListingDetail() {
   const [, params] = useRoute("/listing/:id");
+  // A different RV must never inherit a draft, status token or photo position.
+  return <ListingView key={params?.id} routeId={params?.id} />;
+}
+
+function ListingView({ routeId }: { routeId?: string }) {
   // Live inventory IDs are strings (e.g. "stk:dealer.com:id-…"); parseInt turned
   // every one into NaN, so every listing page showed "Listing Not Found".
   // The generated client still types the id as a number, hence the cast.
   const rawListingId = (() => {
-    try { return decodeURIComponent(params?.id ?? ""); } catch { return params?.id ?? ""; }
+    try { return decodeURIComponent(routeId ?? ""); } catch { return routeId ?? ""; }
   })();
   const listingPathId = encodeURIComponent(rawListingId) as unknown as number;
-  const { data: listing, isLoading } = useGetListing(listingPathId, { query: { enabled: rawListingId.length > 0, queryKey: ["/api/listing", rawListingId] } });
+  const { data: record, isLoading } = useGetListing(listingPathId, { query: { enabled: rawListingId.length > 0, queryKey: ["/api/listing", rawListingId] } });
+  const listing = record && !confirmedSold({ id: String(record.id), year: record.year }) ? record : undefined;
+  const title = listing ? displayTitle(listingTitle(listing)) : "";
   // MatchRV's own analysis of this unit (price context, tow check, similar units, SEO title):
   // the same content the server renders into the HTML for crawlers.
   const { data: insights } = useListingInsights(rawListingId);
@@ -168,8 +177,8 @@ export function ListingDetail() {
   const [alertSubmitting, setAlertSubmitting] = useState(false);
   const [alertSet, setAlertSet] = useState(false);
   const [activePhoto, setActivePhoto] = useState(0);
-  const contactFormRef = useRef<HTMLDivElement>(null);
-  const [isContactFormVisible, setIsContactFormVisible] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
 
   // Email capture slide-up drawer state
   const [showEmailDrawer, setShowEmailDrawer] = useState(false);
@@ -182,7 +191,7 @@ export function ListingDetail() {
       setListingChatContext(null);
       return;
     }
-    setListingChatContext({ id: String(listing.id), title: listing.title || `${listing.year ?? ""} ${listing.make ?? ""} ${listing.model ?? ""}`.trim() });
+    setListingChatContext({ id: String(listing.id), title });
     return () => setListingChatContext(null);
   }, [listing]);
 
@@ -230,34 +239,21 @@ export function ListingDetail() {
     return () => { stop = true; window.clearInterval(timer); };
   }, [contactInquiry]);
 
-  // Reset gallery to the first photo when navigating between listings
-  useEffect(() => {
-    setActivePhoto(0);
-  }, [listing?.id]);
 
-  // Contact form visibility observer (for hiding sticky CTA when form in view)
-  useEffect(() => {
-    const el = contactFormRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setIsContactFormVisible(entry.isIntersecting),
-      { threshold: 0.2 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [listing]);
 
   useEffect(() => {
     if (!listing) return;
     setInCompare(loadCompare().some((item) => item.id === String(listing.id)));
   }, [listing]);
 
-  // "Check availability" links from other MatchRV pages land here with #contact-dealer-form.
+  // Preserve links from answer pages and support same-page hash changes.
   useEffect(() => {
-    if (!listing || typeof window === "undefined" || window.location.hash !== "#contact-dealer-form") return;
-    const t = window.setTimeout(() => contactFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
-    return () => window.clearTimeout(t);
-  }, [listing]);
+    if (!listing?.dealer) return;
+    const sync = () => setContactOpen(window.location.hash === "#contact-dealer-form");
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [listing?.id, !!listing?.dealer]);
 
   // Email capture trigger: 12s timer or 60% scroll for logged-out users
   useEffect(() => {
@@ -338,9 +334,9 @@ export function ListingDetail() {
             <div className="h-4 w-40 bg-[#E2E8F0] rounded animate-pulse" />
           </div>
         </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2 md:py-8 w-full">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 min-w-0 space-y-3 md:space-y-6">
               <div className="aspect-[16/10] rounded-[2rem] bg-[#E2E8F0] animate-pulse" />
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[...Array(4)].map((_, i) => <div key={i} className="h-20 rounded-2xl bg-[#E2E8F0] animate-pulse" />)}
@@ -387,11 +383,20 @@ export function ListingDetail() {
     );
   }
 
+  const previous = typeof document !== "undefined" && document.referrer ? new URL(document.referrer) : null;
+  const searchReturn = previous && previous.origin === window.location.origin && previous.pathname === "/shop" ? previous.pathname + previous.search : "/shop";
+  const openContact = (event: React.MouseEvent<HTMLButtonElement>) => {
+    opener.current = event.currentTarget;
+    setContactOpen(true);
+    recordBuyerIntent("contact_open", { listingId: listing.id, dealerId: listing.dealerId as number });
+  };
+  const condition = listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : "";
+  const schemaCondition = condition ? "https://schema.org/" + condition + "Condition" : undefined;
   const dealInfo = getDealScoreInfo(listing.dealScore);
   // Only claim what the data backs (see lib/listing-claims.ts).
   const priceAnalysis = hasPriceAnalysis(listing);
   const domLabel = daysOnMarketLabel(listing as { firstSeenAt?: string | null });
-  const aboutText = cleanDescription(listing.description) || cleanDescription(insights?.dealerDescription);
+  const aboutText = cleanDescription(listingCopy(listing.description, listing.condition)) || cleanDescription(listingCopy(insights?.dealerDescription, listing.condition));
   const facts = listing as unknown as { generator?: boolean | null; solar?: boolean | null };
   const cleanLocation = (listing.location ?? "").replace(/^\s*,\s*|\s*,\s*$/g, "").trim();
   const orderOnly = Boolean((listing as { orderOnly?: boolean }).orderOnly);
@@ -438,7 +443,7 @@ export function ListingDetail() {
   const vehicleSchema = {
     "@context": "https://schema.org",
     "@type": "Vehicle",
-    "name": listing.title,
+    "name": title,
     "description": aboutText || `${listing.year} ${listing.make} ${listing.model}, a ${formatRvType(listing.type)} for sale on MatchRV.`,
     "image": photos[0],
     "brand": {
@@ -447,16 +452,12 @@ export function ListingDetail() {
     },
     "model": listing.model,
     "modelDate": String(listing.year),
-    "vehicleCondition": listing.condition === "new"
-      ? "https://schema.org/NewCondition"
-      : "https://schema.org/UsedCondition",
+    "vehicleCondition": schemaCondition,
     "offers": {
       "@type": "Offer",
       "price": listing.price,
       "priceCurrency": "USD",
-      "itemCondition": listing.condition === "new"
-        ? "https://schema.org/NewCondition"
-        : "https://schema.org/UsedCondition",
+      "itemCondition": schemaCondition,
       // No availability: these listings carry no verified status, and unknown
       // stays unknown (never claim InStock without a verified status).
       "url": listingUrl,
@@ -485,7 +486,7 @@ export function ListingDetail() {
       {
         "@type": "ListItem",
         "position": 3,
-        "name": listing.title,
+        "name": title,
         "item": listingUrl
       }
     ]
@@ -519,13 +520,13 @@ export function ListingDetail() {
     : 0;
 
   const hasServerUnitJsonLd = typeof document !== "undefined" && Boolean(document.getElementById("matchrv-unit-jsonld"));
-  const listingDescription = `${listing.condition === "new" ? "New" : "Used"} ${listing.year} ${listing.make} ${listing.model} ${formatRvType(listing.type)} for sale${cleanLocation ? ` in ${cleanLocation}` : ""}. ${!isPor ? `Priced at $${listing.price.toLocaleString()}.` : ""} ${aboutText ? aboutText.slice(0, 100) + "…" : "View photos and specs on MatchRV."}`.slice(0, 160);
+  const listingDescription = `${condition} ${listing.year} ${listing.make} ${listing.model} ${formatRvType(listing.type)} for sale${cleanLocation ? ` in ${cleanLocation}` : ""}. ${!isPor ? `Priced at $${listing.price.toLocaleString()}.` : ""} ${aboutText ? aboutText.slice(0, 100) + "…" : "View photos and specs on MatchRV."}`.slice(0, 160);
 
   return (
     <Layout>
       <SEO
-        title={insights?.seo.title ?? `${listing.year} ${listing.make} ${listing.model} for Sale`}
-        description={insights?.seo.description ?? listingDescription}
+        title={listing.title === title ? insights?.seo.title ?? `${listing.year} ${listing.make} ${listing.model} for Sale` : title + " for Sale"}
+        description={listing.title === title ? insights?.seo.description ?? listingDescription : listingDescription}
         canonical={listingUrl}
         ogImage={photos[0]}
         // The server already put the unit's Product/Vehicle and breadcrumb JSON-LD in the HTML.
@@ -534,24 +535,19 @@ export function ListingDetail() {
       />
       {/* Header breadcrumb */}
       <div className="bg-background border-b border-[#E2E8F0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2 md:py-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-1 md:gap-4">
           <div>
-            <button
-              onClick={() => window.history.back()}
-              className="flex items-center gap-1.5 text-sm font-bold text-[#3b4949] hover:text-[#0B1117] transition-colors mb-3"
-            >
+            <Link href={searchReturn} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-[#3b4949] md:mb-3">
               <ArrowLeft className="w-4 h-4" /> Back to Search
-            </button>
+            </Link>
             <div className="flex items-center gap-3 mb-1.5">
               <span className="text-xs font-black uppercase tracking-widest text-[#924c00]">
                 {listing.year} · {formatRvType(listing.type)}
               </span>
-              <span className={`text-xs font-bold px-2.5 py-0.5 rounded ${chip.bg} ${chip.text}`}>
-                {listing.condition === "new" ? "New" : "Used"}
-              </span>
+              {condition && <span className={`text-xs font-bold px-2.5 py-0.5 rounded ${chip.bg} ${chip.text}`}>{condition}</span>}
             </div>
-            <h1 className="font-display font-black text-2xl md:text-3xl text-[#161d1d] leading-tight tracking-tight cursor-default select-none">
-              {displayTitle(listing.title)}
+            <h1 className="font-display font-black text-xl md:text-3xl text-[#161d1d] leading-tight tracking-tight cursor-default select-none">
+              {title}
             </h1>
             {(cleanLocation || domLabel) && (
               <div className="flex items-center gap-1.5 text-sm text-[#3b4949] mt-2">
@@ -562,7 +558,7 @@ export function ListingDetail() {
           </div>
 
           <div className="text-left md:text-right">
-            <div className="font-display font-black text-4xl text-[#0B1117] tracking-tight">
+            <div className="font-display font-black text-2xl md:text-4xl text-[#0B1117] tracking-tight">
               {orderOnly ? "Order-only" : isPor ? "Price on request" : formatCurrency(listing.price)}
             </div>
             {priceAnalysis && (
@@ -581,11 +577,7 @@ export function ListingDetail() {
                   <Star className="w-3 h-3" /> Deal Scored
                 </span>
               )}
-              {!orderOnly && !isPor && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-purple-50 text-purple-700 border border-purple-200 px-2 py-1 rounded">
-                <BadgeCheck className="w-3 h-3" /> AI Matched
-              </span>
-              )}
+
               {priceAnalysis && savingsPercent > 0 && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded">
                   <Tag className="w-3 h-3" /> {savingsPercent}% Below Market
@@ -596,53 +588,15 @@ export function ListingDetail() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-2 md:py-8 w-full">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
 
           {/* ── LEFT COLUMN ── */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 min-w-0 space-y-3 md:space-y-6">
 
             {/* Gallery */}
             {photos.length > 0 ? (
-              <div className="rounded-[2rem] overflow-hidden relative bg-[#161d1d] aspect-[16/10]">
-                <img
-                  src={photos[safePhoto]}
-                  alt={`${listing.title}, photo ${safePhoto + 1} of ${photos.length}`}
-                  width={1280}
-                  height={800}
-                  fetchPriority={safePhoto === 0 ? "high" : "auto"}
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-
-                {/* Nav arrows */}
-                {photos.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Previous photo"
-                      onClick={() => setActivePhoto(p => (p - 1 + photos.length) % photos.length)}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur flex items-center justify-center hover:bg-white transition shadow-lg"
-                    >
-                      <ChevronLeft className="w-5 h-5 text-[#161d1d]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Next photo"
-                      onClick={() => setActivePhoto(p => (p + 1) % photos.length)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur flex items-center justify-center hover:bg-white transition shadow-lg"
-                    >
-                      <ChevronRight className="w-5 h-5 text-[#161d1d]" />
-                    </button>
-                  </>
-                )}
-
-                {/* Photo count */}
-                <div className="absolute bottom-4 right-4 bg-black/60 backdrop-blur text-white px-3 py-1.5 rounded-xl text-xs font-bold">
-                  {isFloorplanUrl(photos[safePhoto]) ? "Floorplan · " : ""}{safePhoto + 1} / {photos.length}
-                </div>
-              </div>
+              <ListingGallery photos={photos} title={title} index={safePhoto} select={setActivePhoto} />
             ) : (
               <div className="rounded-[2rem] overflow-hidden relative bg-[#eef5f4] aspect-[16/10] flex flex-col items-center justify-center text-center px-6">
                 <ImageOff className="w-10 h-10 text-[#6b7a7a] mb-3" />
@@ -651,6 +605,37 @@ export function ListingDetail() {
               </div>
             )}
 
+            {listing.dealer && (
+              <div className="md:hidden" data-listing-cta>
+                <div className="flex gap-2">
+                  <button
+                    onClick={openContact}
+                    className="flex-1 py-3 rounded-xl bg-[#924c00] text-white font-black text-sm hover:bg-[#6f3800] transition-colors"
+                  >
+                    {orderOnly ? "Ask about build time and a quote" : "Ask the dealer"}
+                  </button>
+                  {clerkSignInConfigured() && <button
+                    onClick={() => {
+                      if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
+                      toggleSave(listing.id);
+                      if (!isSaved(listing.id) && !savedLeadFired.current) {
+                        savedLeadFired.current = true;
+                        recordBuyerIntent("listing_save", { listingId: listing.id, dealerId: listing.dealerId as number });
+                        submitLead({ listing, leadSource: "saved_listing", outfitterSession: getOutfitterSession(), BASE });
+                      }
+                    }}
+                    className={`px-4 py-3 rounded-xl border-2 font-bold text-sm flex items-center justify-center gap-2 transition-colors ${
+                      isSaved(listing.id)
+                        ? "border-red-200 bg-red-50 text-red-600"
+                        : "border-[#E2E8F0] text-[#161d1d] hover:border-[#0B1117]"
+                    }`}
+                  >
+                    <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
+                    {isSaved(listing.id) ? "Saved" : "Save"}
+                  </button>}
+                </div>
+              </div>
+            )}
             {listing.photoStatus ? (
               <p className="text-sm text-[#3b4949]">
                 {listing.photoStatus.verified} verified photo{listing.photoStatus.verified === 1 ? "" : "s"}
@@ -848,15 +833,12 @@ export function ListingDetail() {
               </div>
 
               <div className="space-y-3">
-                <button
+                {listing.dealer && <button
                   className="w-full py-4 rounded-2xl bg-[#924c00] text-white font-black text-base hover:bg-[#6f3800] transition-colors"
-                  onClick={() => {
-                    recordBuyerIntent("contact_open", { listingId: listing.id, dealerId: listing.dealerId as number });
-                    document.getElementById("contact-dealer-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  }}
+                  onClick={openContact}
                 >
                   {orderOnly ? "Ask about build time and a quote" : "Ask the dealer"}
-                </button>
+                </button>}
                 <p className="-mt-1 text-center text-xs text-[#3b4949]">{orderOnly ? "This is a factory-order offer, not a unit verified on the lot." : "Check availability with this dealership. Free through MatchRV."}</p>
                 {!isPor && (
                 <button className="w-full py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-[#161d1d] font-bold text-sm hover:border-[#0B1117] transition-colors">
@@ -1033,17 +1015,24 @@ export function ListingDetail() {
                     </div>
                   </div>
 
-                  <div className="mt-5" id="contact-dealer-form" ref={contactFormRef}>
-                    {/* Why MatchRV? objection handling */}
-                    <div className="mb-4 p-4 bg-[#eef5f4] rounded-2xl border border-[#E2E8F0]">
-                      <div className="text-[10px] font-black uppercase tracking-widest text-[#924c00] mb-1.5">Why MatchRV?</div>
-                      <p className="text-xs text-[#3b4949] leading-relaxed">
-                        {orderOnly
-                          ? "This dealer page is a factory-order offer, not a unit verified on the lot. Ask about build time and a quote."
-                          : `Details come from ${listing.dealer.name}'s own listing. Ask the dealer to confirm it's still available and the current price before you visit.`}
-                      </p>
-                    </div>
-
+                  <Dialog.Root open={contactOpen} onOpenChange={open => {
+                    setContactOpen(open);
+                    if (!open && location.hash === "#contact-dealer-form") {
+                      history.replaceState(history.state, "", location.pathname + location.search);
+                    }
+                  }}>
+                    <Dialog.Portal>
+                      <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/60" />
+                      <Dialog.Content id="contact-dealer-form" className="fixed left-1/2 top-1/2 z-[81] w-[calc(100%-1rem)] max-w-md max-h-[92dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-4 text-slate-900 shadow-xl"
+                        onOpenAutoFocus={e => { e.preventDefault(); document.getElementById("inquiry-title")?.focus(); }}
+                        onCloseAutoFocus={e => { if (opener.current) { e.preventDefault(); opener.current.focus({ preventScroll: true }); } }}>
+                        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-white py-2">
+                          <Dialog.Title className="text-lg font-bold"><span id="inquiry-title" tabIndex={-1} className="outline-none">Ask the dealer</span></Dialog.Title>
+                          <Dialog.Close aria-label="Close inquiry" className="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100"><X size={20} /></Dialog.Close>
+                        </div>
+                        <Dialog.Description className="mb-3 text-sm">{listing.dealer.name} · {title}
+                          {orderOnly && " · Factory order. Ask about timing and pricing."}
+                        </Dialog.Description>
                     {contactInquiry ? (
                       <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm flex items-center gap-2" role="status">
                         <Check className="w-4 h-4" /> {shopperInquiryStatusCopy(contactInquiry.status, listing.dealer.name)}
@@ -1058,21 +1047,21 @@ export function ListingDetail() {
                               placeholder="Your name"
                               value={guestName}
                               onChange={e => setGuestName(e.target.value)}
-                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
+                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-base focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                             />
                             <input
                               type="email"
                               placeholder="Your email"
                               value={guestEmail}
                               onChange={e => setGuestEmail(e.target.value)}
-                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
+                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-base focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                             />
                             <input
                               type="tel"
                               placeholder="Phone (optional)"
                               value={guestPhone}
                               onChange={e => setGuestPhone(e.target.value)}
-                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
+                              className="w-full px-4 py-2.5 rounded-xl border-2 border-[#E2E8F0] bg-white text-base focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                             />
                             {guestPhone.trim() && (
                               <label className="flex items-start gap-2.5 px-1 cursor-pointer select-none">
@@ -1092,25 +1081,17 @@ export function ListingDetail() {
                         )}
 
                         {/* Quick-message prompt chips */}
-                        <div className="flex flex-col gap-2 mb-3">
-                          <div className="text-[10px] font-black uppercase tracking-widest text-[#3b4949] mb-0.5">Quick questions:</div>
-                          {QUICK_MESSAGES.map(msg => (
-                            <button
-                              key={msg}
-                              onClick={() => setContactMsg(msg)}
-                              className={`text-left px-3 py-2 rounded-xl text-xs font-semibold border-2 transition-all ${
-                                contactMsg === msg
-                                  ? "border-[#0B1117] bg-[#0B1117]/5 text-[#0B1117]"
-                                  : "border-[#E2E8F0] text-[#3b4949] hover:border-[#00696b] hover:text-[#0B1117]"
-                              }`}
-                            >
-                              {msg}
-                            </button>
-                          ))}
+                        <div className="mb-3">
+                          <label className="text-sm font-semibold">Quick questions
+                            <select value={QUICK_MESSAGES.includes(contactMsg) ? contactMsg : ""} onChange={e => setContactMsg(e.target.value)} className="mt-1 block w-full min-h-11 rounded-xl border border-slate-300 bg-white px-2 text-base">
+                              <option value="">Choose or write your own</option>
+                              {QUICK_MESSAGES.map(msg => <option key={msg}>{msg}</option>)}
+                            </select>
+                          </label>
                         </div>
 
                         <textarea
-                          placeholder={`Ask ${listing.dealer.name} about this ${listing.year} ${listing.make}…`}
+                          aria-label="Message to dealer" placeholder={`Ask ${listing.dealer.name} about this ${listing.year} ${listing.make}…`}
                           value={contactMsg}
                           onChange={(e) => setContactMsg(e.target.value)}
                           className="w-full min-h-[80px] p-4 rounded-2xl border-2 border-[#E2E8F0] bg-white text-sm resize-none focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
@@ -1225,13 +1206,16 @@ export function ListingDetail() {
                           )}
                         </button>
                         {contactError && (
-                          <p className="mt-2 text-sm text-red-600 flex items-center gap-1.5">
+                          <p role="alert" className="mt-2 text-sm text-red-600 flex items-center gap-1.5">
                             <AlertTriangle className="w-4 h-4" /> {contactError}
                           </p>
                         )}
                       </>
                     )}
-                  </div>
+                      </Dialog.Content>
+                    </Dialog.Portal>
+                  </Dialog.Root>
+
                 </div>
               )}
             </div>
@@ -1333,43 +1317,10 @@ export function ListingDetail() {
         </div>
       </div>
 
-      {/* ── STICKY MOBILE CTA BAR ── */}
-      {!isContactFormVisible && (
-        <div className="md:hidden fixed bottom-16 left-0 right-0 z-40 px-4 pb-2" data-listing-cta>
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xl shadow-black/20 flex gap-3 p-3">
-            <button
-              onClick={() => {
-                document.getElementById("contact-dealer-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }}
-              className="flex-1 py-3 rounded-xl bg-[#924c00] text-white font-black text-sm hover:bg-[#6f3800] transition-colors"
-            >
-              Ask the dealer
-            </button>
-            {clerkSignInConfigured() && <button
-              onClick={() => {
-                if (!isAuthenticated) { stashPendingListing(String(listing.id)); login(); return; }
-                toggleSave(listing.id);
-                if (!isSaved(listing.id) && !savedLeadFired.current) {
-                  savedLeadFired.current = true;
-                  recordBuyerIntent("listing_save", { listingId: listing.id, dealerId: listing.dealerId as number });
-                  submitLead({ listing, leadSource: "saved_listing", outfitterSession: getOutfitterSession(), BASE });
-                }
-              }}
-              className={`px-4 py-3 rounded-xl border-2 font-bold text-sm flex items-center justify-center gap-2 transition-colors ${
-                isSaved(listing.id)
-                  ? "border-red-200 bg-red-50 text-red-600"
-                  : "border-[#E2E8F0] text-[#161d1d] hover:border-[#0B1117]"
-              }`}
-            >
-              <Heart className={`w-4 h-4 ${isSaved(listing.id) ? "fill-red-500 text-red-500" : ""}`} />
-              {isSaved(listing.id) ? "Saved" : "Save"}
-            </button>}
-          </div>
-        </div>
-      )}
+
 
       {/* ── EMAIL CAPTURE SLIDE-UP DRAWER (desktop only — mobile has sticky CTA bar) ── */}
-      {showEmailDrawer && (
+      {showEmailDrawer && !contactOpen && (
         <div className="hidden md:block fixed inset-x-0 bottom-0 z-50 lg:bottom-8 lg:right-8 lg:left-auto lg:w-96">
           <div className="bg-white border border-[#E2E8F0] rounded-t-3xl lg:rounded-3xl shadow-2xl shadow-black/25 p-6">
             <div className="flex items-start justify-between mb-4">
@@ -1404,7 +1355,7 @@ export function ListingDetail() {
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     placeholder="your@email.com"
-                    className="w-full pl-9 pr-4 py-3 rounded-xl border-2 border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
+                    className="w-full pl-9 pr-4 py-3 rounded-xl border-2 border-[#E2E8F0] bg-white text-base focus:outline-none focus:border-[#00696b] text-[#161d1d] placeholder:text-[#6b7a7a]"
                     required
                   />
                 </div>

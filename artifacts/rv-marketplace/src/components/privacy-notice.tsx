@@ -16,23 +16,23 @@ export function PrivacyNotice({ inline = false }: { inline?: boolean }) {
     <div
       role="region"
       aria-label="Privacy notice"
-      className={`${inline ? "mx-3 my-2 sm:mx-auto" : "relative z-[60] mx-3 my-2 sm:mx-auto"} max-w-3xl rounded-xl border border-white/15 bg-[#040B12] px-3 py-2 text-xs text-white shadow-2xl sm:flex sm:items-center sm:gap-3 sm:text-sm`}
+      className={`${inline ? "mx-3 my-2 sm:mx-auto" : "relative z-[60] mx-3 my-2 sm:mx-auto"} max-w-3xl rounded-xl border border-white/15 bg-[#040B12] px-3 py-2 text-xs text-white shadow-2xl flex flex-wrap items-center gap-2 sm:gap-3 sm:text-sm`}
     >
-      <p className="flex-1 leading-snug text-[#D7E2EA]">
+      <p className="min-w-[9rem] flex-1 leading-snug text-[#D7E2EA]">
         We use cookies to see how the site is used. We do not sell your information.{" "}
         <a href="/privacy#choices" className="underline text-[#2DE2D2]">Your privacy choices</a>
       </p>
-      <div className="mt-2 flex gap-2 sm:mt-0 sm:shrink-0">
+      <div className="flex gap-1 shrink-0">
         <button
           type="button"
-          className="min-h-11 rounded-lg border border-white/25 px-4 font-semibold text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2DE2D2]"
+          className="min-h-11 rounded-lg border border-white/25 px-2 sm:px-4 font-semibold text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2DE2D2]"
           onClick={() => setOptOut(true)}
         >
           Opt out
         </button>
         <button
           type="button"
-          className="min-h-11 rounded-lg bg-[#2DE2D2] px-4 font-semibold text-[#040B12] hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+          className="min-h-11 rounded-lg bg-[#2DE2D2] px-2 sm:px-4 font-semibold text-[#040B12] hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
           onClick={() => { markNoticeSeen(); setShow(false); }}
         >
           OK

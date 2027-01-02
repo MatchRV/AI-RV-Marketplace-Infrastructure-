@@ -20,7 +20,10 @@ try {
 
 // The server shell supplies crawler metadata. React owns it after startup;
 // remove the shell copies before React 19 hoists route metadata into <head>.
-document.querySelectorAll('head > title, head > meta[name="description"]').forEach(node => node.remove());
+document.querySelectorAll([
+  "head > title", 'head > meta[name="description"]', 'head > link[rel="canonical"]',
+  'head > meta[property^="og:"]:not([property="og:site_name"])', 'head > meta[name^="twitter:"]',
+].join(", ")).forEach(node => node.remove());
 
 createRoot(document.getElementById("root")!).render(
   <HelmetProvider>

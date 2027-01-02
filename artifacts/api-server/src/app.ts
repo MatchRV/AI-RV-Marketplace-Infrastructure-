@@ -1,3 +1,4 @@
+import { allegroHD } from "./lib/allegro-hd";
 import { discoveryHeader } from "@workspace/agent-core";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { existsSync, readFileSync } from "node:fs";
@@ -326,6 +327,10 @@ export function apiPathAllowedWithoutDatabase(method: string, path: string): boo
   return false;
 }
 
+app.get("/tiffin/allegro-hd-32-ud", (req,res,next)=>{
+  if (luxuryHost(req)!=="luxury") return next();
+  res.type("html").send(allegroHD);
+});
 app.use("/api/luxury", luxuryRequestsRouter);
 
 if (DB_MODE === "none") {

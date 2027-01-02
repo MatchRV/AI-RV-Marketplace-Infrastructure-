@@ -56,7 +56,8 @@ describe("brand and dealer-city hubs", () => {
   it("links brands and cities from the state hub as plain crawlable links", () => {
     const stateHub = paths().find((p) => /^\/rvs\/[a-z-]+$/.test(p) && paths().some((q) => q.startsWith(`${p}/brand/`)))!;
     const html = renderHubPage(stateHub)!;
-    expect(html).toContain("<h2>By brand</h2>");
+    expect(html).not.toContain("<h2>By brand</h2>");
+    expect(html.match(/<h2>By make<\/h2>/g)).toHaveLength(1);
     expect(html).toMatch(new RegExp(`<a href="${stateHub}/brand/[a-z0-9-]+">`));
     expect(html).toMatch(new RegExp(`<a href="${stateHub}/city/[a-z0-9-]+">`));
   });

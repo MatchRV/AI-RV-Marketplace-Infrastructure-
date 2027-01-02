@@ -6,7 +6,7 @@ import { Icon } from "./icon";
 export function StatusPills({ stacked = false }: { stacked?: boolean }) {
   return <ul className={stacked ? "status status--stack" : "status"} aria-label="Where MatchRV is available">
     <li className="status__item status__item--live"><i></i>Live in ChatGPT plugins</li>
-    <li className="status__item status__item--pending"><i></i>In final approval on Muse</li>
+    <li className="status__item status__item--pending"><i></i>Coming soon to Muse</li>
   </ul>;
 }
 
@@ -28,7 +28,7 @@ export function PricingNote() {
 /** Closing call to action for the dealer pages. */
 export function CtaReport() {
   return <section className="cta-band" aria-labelledby="cta-band-title">
-    <img className="cta-band__img" src="/images/site/lake-sunrise.webp" alt="" width="1408" height="768" loading="lazy" data-parallax="0.12"/>
+    <img className="cta-band__img" src="/images/site/lake-sunrise.webp" alt="Sunrise over a lakeside campsite" width="1408" height="768" loading="lazy" data-parallax="0.12"/>
     <div className="cta-band__shade" aria-hidden="true"></div>
     <div className="container cta-band__inner" data-reveal>
       <p className="eyebrow">Your dealership’s next step</p>

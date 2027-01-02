@@ -503,11 +503,12 @@ export function Luxury() {
                 )}
               </div>
               <p className="text-sm text-[#BDB6A8] mt-6">
-                {typeof total === "number" ? `${total.toLocaleString("en-US")} verified coaches live · ` : ""}
+                {typeof total === "number" ? `${total.toLocaleString("en-US")} screened coach listings · ` : ""}
                 {!isNewmar && typeof luxurySummary?.prevostTotal === "number" && luxurySummary.prevostTotal > 0
                   ? `${luxurySummary.prevostTotal} Prevost conversions · `
                   : ""}
                 Independent, no sign-in required to browse.
+                {!isNewmar && <a href="#verified-standards" className="block mt-2 underline text-[#E7D6B5]">What we check before listing a coach</a>}
               </p>
             </div>
             <div className="luxury-hero-visual min-h-[260px] sm:min-h-[380px] lg:min-h-[540px] relative overflow-hidden bg-[#141413]">

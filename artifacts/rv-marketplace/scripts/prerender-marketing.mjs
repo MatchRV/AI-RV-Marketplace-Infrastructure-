@@ -71,6 +71,11 @@ try {
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
   });
   await mkdir(prerenderDir, { recursive: true });
+  // The API needs to distinguish real client routes from mistyped URLs.
+  const routerSource = await readFile(resolve(root, "src/App.tsx"), "utf8");
+  const routes = [...routerSource.matchAll(/<Route\s+path="([^"]+)"/g)].map(m => m[1]);
+  if (!routes.includes("/shop") || !routes.includes("/messages")) throw new Error("Missing client routes");
+  await writeFile(resolve(prerenderDir, "client-routes.json"), JSON.stringify(routes));
   for (const [path, modulePath, exportName, filename, site] of pages) {
     siteHost.setPrerenderSite(site);
     const component = (await vite.ssrLoadModule(modulePath))[exportName];

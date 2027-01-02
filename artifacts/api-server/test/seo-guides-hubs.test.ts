@@ -142,6 +142,8 @@ describe("shopper guides", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("Best travel trailers under $30,000");
+    expect(html).not.toContain("lowest asking price first");
+    expect(html).toContain("median asking price");
     expect(html).toContain('name="description"');
     expect(html).not.toContain("Search live dealer RV inventory in your own words");
   });

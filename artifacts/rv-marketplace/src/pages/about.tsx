@@ -97,6 +97,7 @@ export function About() {
         </ul>
         <address className="company-details" data-reveal style={{ fontStyle: "normal", margin: "2.5rem auto 0", maxWidth: "40rem", textAlign: "center" }}>
           <h2 className="h4">Company details</h2>
+          <p>We build MatchRV in Tacoma, Washington. MatchRV Inc. is incorporated in Delaware and lists its company address in Newark.</p>
           <p>{COMPANY.legalName}<br/>{COMPANY.street}<br/>{COMPANY.cityLine}, {COMPANY.country}</p>
           <p>Support: <a className="text-link" href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a> · Privacy: <a className="text-link" href={`mailto:${COMPANY.privacyEmail}`}>{COMPANY.privacyEmail}</a></p>
         </address>

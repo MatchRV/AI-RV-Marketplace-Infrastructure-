@@ -48,7 +48,7 @@ export const SHOPPER_GUIDES: ShopperGuide[] = [
     description: "Travel trailers listed at or under $30,000 from dealer listings, with counts, price range and listing links.",
     question: "What are the best travel trailers under $30K?",
     answer:
-      "The best travel trailer under $30,000 is a unit whose asking price, length, weight and sleeping layout fit how you camp and what you tow. MatchRV does not rank one floorplan as best for everyone. Below are travel trailers dealers currently list at or under $30,000, with the count and price range from this inventory snapshot.",
+      "Start with the floorplan. For two people, look at bed access and seating. For a family, check whether everyone can sleep without converting the dinette. Compare each trailer’s weight and the dealer’s out-the-door price before you narrow the list.",
     filter: { kind: "type_price", rvType: "travel_trailer", maxPrice: 30_000 },
     hubLinks: [
       { href: "/travel-trailers-for-sale", label: "Travel trailers for sale" },

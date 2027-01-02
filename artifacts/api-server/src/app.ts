@@ -776,6 +776,10 @@ app.get(/^\/rvs(\/.*)?$/, async (req: Request, res: Response) => {
     res.redirect(301, "/rvs");
     return;
   }
+  if (/^\/rvs\/washington\/city\/gap\/?$/i.test(req.path)) {
+    res.redirect(301, "/rvs/washington/city/union-gap" + requestSearch(req));
+    return;
+  }
   if (req.path === "/rvs") {
     try {
       const html = renderHubDirectory();
@@ -835,6 +839,13 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
   const indexPath = resolvePath(webDist, "index.html");
   // Cache the shell template in memory (O(1) per request after first read).
   const shellTemplate = readFileSync(indexPath, "utf-8");
+  const routeFile = resolvePath(webDist, "..", "prerender/client-routes.json");
+  const routes = existsSync(routeFile) ? new Set<string>(JSON.parse(readFileSync(routeFile, "utf8"))) : null;
+  function knownClientRoute(path: string): boolean {
+    const key = path.replace(/\/+$/, "") || "/";
+    // Older partial builds without a manifest must continue to serve the app.
+    return !routes || routes.has(key) || /^\/(?:browse(?:\/[^/]+)?|trips\/[^/]+|sign-(?:in|up)(?:\/.*)?)$/.test(key);
+  }
   // On a database-free deployment the classic marketplace pages cannot
   // render, so the root becomes the agent-native /shop experience and the
   // SPA is told it is in demo mode (the layout trims links that would lead
@@ -959,6 +970,11 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
       return;
     }
 
+    if (!knownClientRoute(req.path)) {
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.status(404).type("html").send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Page not found | MatchRV</title></head><body style="font:18px system-ui;margin:10% auto;max-width:34rem;padding:1rem"><main><h1>Page not found</h1><p>Check the address or <a href="/">return to the homepage</a>.</p></main></body></html>');
+      return;
+    }
     // The swipe deck is a pilot surface: keep it out of search indexes for now.
     if (req.path === "/swipe" || req.path.startsWith("/swipe/")) res.setHeader("X-Robots-Tag", "noindex, nofollow");
     await sendPage(demo ? indexHtml : shellTemplate);

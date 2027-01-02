@@ -42,6 +42,8 @@ try {
       await page.goto(url);
       await page.getByText("2022 Coachmen Apex Nano 208BHS",{exact:true}).first().waitFor();
       const hero = page.getByRole("button",{name:"View photos full screen"});
+      assert.equal(await page.locator("main:has([data-listing-cta])").evaluate(el => getComputedStyle(el).backgroundColor),
+        "rgb(244, 251, 250)", "listing controls and captions need a light background");
       const ask = width < 768 ? page.locator("[data-listing-cta] button").first() : page.getByRole("button",{name:"Ask the dealer",exact:true});
       if (width < 768) {
         const a = await ask.boundingBox(), h = await hero.boundingBox();

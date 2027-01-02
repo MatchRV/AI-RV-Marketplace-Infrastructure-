@@ -266,6 +266,9 @@ footer a {
   min-width: 44px;
 }
 
+/* Listing controls and photo captions use dark type inside the navy site shell. */
+main:has([data-listing-cta]) { background-color: #f4fbfa; }
+
 /* Keep Clerk's title readable against either the embedded or modal theme. */
 .cl-headerTitle { color:#f8fafc !important; background:#0b1d2a !important; padding:.4rem .75rem; border-radius:.5rem }
 @media print {

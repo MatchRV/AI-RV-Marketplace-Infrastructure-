@@ -52,6 +52,38 @@ describe("luxury-analytics privacy guardrails", () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 
+  it("keeps Allegro HD analytics free of email, phone, name, and ZIP", () => {
+    const clean = sanitizeLuxuryProps({
+      lead_path: "allegro_hd_interest",
+      surface: "allegro_hd_32_ud",
+      make: "Tiffin",
+      utm_source: "tampa_show",
+      utm_medium: "qr",
+      utm_campaign: "allegro_hd_32_ud",
+      utm_term: "super_c",
+      utm_content: "booth",
+      referrer: "news.example",
+      email: "shopper@example.com" as never,
+      phone: "8135550100" as never,
+      name: "Secret Shopper" as never,
+      zip: "33602" as never,
+    });
+    expect(clean).toEqual({
+      lead_path: "allegro_hd_interest",
+      surface: "allegro_hd_32_ud",
+      make: "Tiffin",
+      utm_source: "tampa_show",
+      utm_medium: "qr",
+      utm_campaign: "allegro_hd_32_ud",
+      utm_term: "super_c",
+      utm_content: "booth",
+      referrer: "news.example",
+    });
+    expect(JSON.stringify(clean)).not.toMatch(/@|33602|8135550100|Secret Shopper/);
+    expect(trackLuxuryEvent("luxury_hd_page_view", { surface: "allegro_hd_32_ud", make: "Tiffin" })).toBe(true);
+    expect(JSON.stringify(captureMock.mock.calls)).not.toMatch(/@|33602/);
+  });
+
   it("tracks allowlisted Luxury conversion events when tracking is permitted", () => {
     expect(
       trackLuxuryConversion("price_request", {

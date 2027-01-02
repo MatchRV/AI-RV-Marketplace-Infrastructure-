@@ -25,7 +25,7 @@ export function luxuryServiceLink(path: string): string {
   if (typeof window === "undefined") return path;
   const params = new URLSearchParams(window.location.search);
   const utm = new URLSearchParams();
-  for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+  for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"]) {
     const v = params.get(key);
     if (v) utm.set(key, v.slice(0, 80));
   }
@@ -373,6 +373,7 @@ export function LuxuryFooter({
               <a href={luxuryServiceLink("/prevost")} className="hover:text-[#D9BD86]">Prevost Conversions</a>
               <a href={luxuryServiceLink("/loki")} className="hover:text-[#D9BD86]">LOKI Coach Collection</a>
               <a href={luxuryServiceLink("/tiffin-diesel")} className="hover:text-[#D9BD86]">Tiffin Diesel Pushers</a>
+              <a href={luxuryServiceLink("/tiffin/allegro-hd-32-ud")} className="hover:text-[#D9BD86]">Tiffin Allegro HD 32 UD</a>
               <a href={luxuryServiceLink("/marathon")} className="hover:text-[#D9BD86]">Marathon Coach</a>
               <a href={luxuryServiceLink("/newell")} className="hover:text-[#D9BD86]">Newell Coach</a>
               <a href={luxuryServiceLink("/luxury-guides")} className="hover:text-[#D9BD86]">Buyer Guides</a>

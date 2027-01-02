@@ -87,6 +87,7 @@ const LuxuryLoki = lazy(() => import("@/pages/luxury-loki").then(m => ({ default
 const LuxuryGuides = lazy(() => import("@/pages/luxury-guides").then(m => ({ default: m.LuxuryGuides })));
 const LuxuryCampaignLanding = lazy(() => import("@/pages/luxury-campaign-landing").then(m => ({ default: m.LuxuryCampaignLanding })));
 const Luxury = lazy(() => import("@/pages/luxury").then(m => ({ default: m.Luxury })));
+const LuxuryAllegroHd = lazy(() => import("@/pages/luxury-allegro-hd").then(m => ({ default: m.LuxuryAllegroHd })));
 const ComparePage = lazy(() => import("@/pages/compare").then(m => ({ default: m.ComparePage })));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
@@ -275,6 +276,7 @@ function AppRouter() {
       <Route path="/loki" component={LuxuryLoki} />
       <Route path="/prevost" component={LuxuryCampaignLanding} />
       <Route path="/tiffin-diesel" component={LuxuryCampaignLanding} />
+      <Route path="/tiffin/allegro-hd-32-ud" component={LuxuryAllegroHd} />
       <Route path="/marathon" component={LuxuryCampaignLanding} />
       <Route path="/newell" component={LuxuryCampaignLanding} />
       <Route path="/luxury-guides" component={LuxuryGuides} />

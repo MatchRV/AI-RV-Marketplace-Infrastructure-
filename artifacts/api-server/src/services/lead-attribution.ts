@@ -105,7 +105,7 @@ export function cleanReferrerHost(raw: unknown): string | null {
 }
 
 /** Landing page: path only, ids collapsed, no query string. */
-const SOURCE_HOSTS = new Set(["matchrv.com", "www.matchrv.com", "tiffin.matchrv.com", "dealer.matchrv.com", "newmar.matchrv.com"]);
+const SOURCE_HOSTS = new Set(["matchrv.com", "www.matchrv.com", "tiffin.matchrv.com", "dealer.matchrv.com", "newmar.matchrv.com", "luxury.matchrv.com"]);
 
 export function cleanSourceHost(raw: unknown): string | null {
   if (typeof raw !== "string") return null;

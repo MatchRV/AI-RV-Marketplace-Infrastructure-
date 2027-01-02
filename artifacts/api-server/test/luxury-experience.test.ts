@@ -46,6 +46,7 @@ describe("Tiffin & Newmar shopping experience", () => {
     expect(coreUrlsFor("luxury")).toEqual(["https://luxury.matchrv.com/", ...LUXURY_SERVICE_PATHS.map((p) => `https://luxury.matchrv.com${p}`)]);
     expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/prevost");
     expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/tiffin-diesel");
+    expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/tiffin/allegro-hd-32-ud");
     expect(coreUrlsFor("luxury")).toContain("https://luxury.matchrv.com/luxury-guides");
     expect(coreUrlsFor("newmar")).toEqual(["https://newmar.matchrv.com/"]);
     expect(coreUrlsFor("consumer")).not.toContain("https://matchrv.com/luxury");

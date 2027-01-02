@@ -27,6 +27,7 @@ import { prerenderFileFor } from "./lib/prerender-pages";
 import { guideHtml, guidePath, guideUrls } from "./lib/tiffin-guides";
 import { renderTiffinPage, TIFFIN_PATH } from "./lib/tiffin-seo";
 import { renderLuxuryPage, renderLuxuryServicePage, LUXURY_SERVICE_PAGES } from "./lib/luxury-seo";
+import { ALLEGRO_HD_PATH, renderAllegroHdPage } from "./lib/allegro-hd";
 import {
   renderSitemapIndex,
   renderCoreSitemap,
@@ -884,6 +885,10 @@ if (existsSync(resolvePath(webDist, "index.html"))) {
 
     const luxury = luxuryHost(req);
     const servicePath = req.path.replace(/\/+$/, "");
+    if (servicePath === ALLEGRO_HD_PATH) {
+      await sendPage(renderAllegroHdPage(indexHtml));
+      return;
+    }
     if (Object.prototype.hasOwnProperty.call(LUXURY_SERVICE_PAGES, servicePath)) {
       await sendPage(renderLuxuryServicePage(indexHtml, servicePath));
       return;

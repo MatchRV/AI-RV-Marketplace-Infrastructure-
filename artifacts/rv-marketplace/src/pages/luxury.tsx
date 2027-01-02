@@ -699,9 +699,14 @@ export function Luxury() {
                         Shop {make} <ArrowRight size={17} />
                       </a>
                       {!isNewmar && make === "Tiffin" && (
-                        <a href={luxuryServiceLink("/tiffin-diesel")} className="text-xs underline text-[#A7A093] mt-3">
-                          View Tiffin Diesel landing page
-                        </a>
+                        <>
+                          <a href={luxuryServiceLink("/tiffin-diesel")} className="text-xs underline text-[#A7A093] mt-3">
+                            View Tiffin Diesel landing page
+                          </a>
+                          <a href={luxuryServiceLink("/tiffin/allegro-hd-32-ud")} className="text-xs underline text-[#A7A093] mt-2">
+                            2027 Tiffin Allegro HD 32 UD
+                          </a>
+                        </>
                       )}
                       {!isNewmar && make === "Newmar" && (
                         <a href="https://newmar.matchrv.com/" className="text-xs underline text-[#A7A093] mt-3">

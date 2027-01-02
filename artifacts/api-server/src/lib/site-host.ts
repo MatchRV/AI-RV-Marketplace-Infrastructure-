@@ -29,6 +29,7 @@ export const LUXURY_SERVICE_PATHS = [
   "/luxury-guides/marathon-vs-liberty-vs-millennium",
   "/luxury-guides/luxury-motorcoach-ownership-costs",
   "/luxury-guides/how-to-buy-pre-owned-luxury-coach",
+  "/tiffin/allegro-hd-32-ud",
 ] as const;
 export const NEWMAR_ORIGIN = "https://newmar.matchrv.com";
 

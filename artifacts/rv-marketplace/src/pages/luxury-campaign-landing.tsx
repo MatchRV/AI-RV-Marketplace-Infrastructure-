@@ -245,6 +245,14 @@ export function LuxuryCampaignLanding({ ssrPath }: { ssrPath?: CampaignConfig["p
             >
               {config.guideLabel}
             </a>
+            {config.path === "/tiffin-diesel" && (
+              <a
+                href={luxuryServiceLink("/tiffin/allegro-hd-32-ud")}
+                className="text-sm font-semibold text-[#D9BD86] hover:underline"
+              >
+                2027 Tiffin Allegro HD 32 UD
+              </a>
+            )}
           </div>
           <p className="mt-4 text-xs text-[#9C9587] flex items-center gap-2">
             <ShieldCheck size={14} className="text-[#D9BD86] shrink-0" aria-hidden="true" />

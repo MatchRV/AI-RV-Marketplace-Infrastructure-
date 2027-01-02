@@ -1067,7 +1067,7 @@ export async function sendLuxuryOwnerEmail(kind: string, id: string, test: boole
   if (process.env.LUXURY_OWNER_ALERTS !== "1" || forceDryRun()) return "disabled";
   const owner = (process.env.LUXURY_OWNER_EMAIL || "").trim().toLowerCase();
   if (!/^[a-z0-9._+-]+@matchrv\.com$/.test(owner) || !transport.emailConfigured()) return "unconfigured";
-  if (!["factory","seller","registry","collection-interest"].includes(kind) || !/^lx_[a-f0-9]{32}$/.test(id)) return "failed";
+  if (!["factory","seller","registry","collection-interest","allegro-hd-price-alert","allegro-hd-interest"].includes(kind) || !/^lx_[a-f0-9]{32}$/.test(id)) return "failed";
   try {
     await transport.sendEmail({
       to: owner,

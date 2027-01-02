@@ -6,11 +6,11 @@ import { dataDirAcceptsWrites } from "./data-dir-freeze";
 import { forceDryRun, sendLuxuryOwnerEmail } from "./dealer-inquiries";
 
 export const BRANDS = ["Any qualifying luxury brand", "Tiffin", "Newmar", "Foretravel", "Newell", "Entegra Coach", "American Coach", "Marathon Coach", "Liberty Coach", "Millennium Luxury Coaches", "LOKI Coach", "Featherlite Coaches", "Emerald Luxury Coaches", "Country Coach", "Blue Bird Wanderlodge", "Monaco", "Beaver", "Other Prevost conversion"] as const;
-export type Kind = "factory" | "seller" | "registry" | "collection-interest";
-const kinds: Kind[] = ["factory", "seller", "registry", "collection-interest"];
+export type Kind = "factory" | "seller" | "registry" | "collection-interest" | "allegro-hd";
+const kinds: Kind[] = ["factory", "seller", "registry", "collection-interest", "allegro-hd"];
 const sources = ["google","bing","youtube","instagram","facebook","chatgpt","newsletter","andrew-steele","direct","organic"];
 const media = ["cpc","organic","video","social","referral","email"];
-const campaigns = ["luxury_factory_order","luxury_private_collection","luxury_registry","luxury_inventory","luxury_andrew_steele","luxury_campaign_loki","luxury_campaign_prevost","luxury_campaign_tiffin","luxury_campaign_marathon","luxury_campaign_newell","luxury_price_request","luxury_guides"];
+const campaigns = ["allegro_hd_tampa","luxury_factory_order","luxury_private_collection","luxury_registry","luxury_inventory","luxury_andrew_steele","luxury_campaign_loki","luxury_campaign_prevost","luxury_campaign_tiffin","luxury_campaign_marathon","luxury_campaign_newell","luxury_price_request","luxury_guides"];
 const DAY = 86400000;
 export const CONSENT_VERSION = "luxury-2026-12-23-v1";
 const text = (v: unknown, max: number) => typeof v === "string" && v.trim().length <= max ? v.trim() : "";
@@ -55,7 +55,8 @@ export function submitLuxury(kind: unknown, b: Record<string, unknown>, now = Da
   if (!member(kinds,kind)) throw new LuxuryError(400,"Unknown request.");
   const k = kind as Kind;
   const name = text(b.name,100), email = text(b.email,200).toLowerCase(), make = member(BRANDS,b.make);
-  const model = text(b.model,100), region = text(b.region,60), notes = text(b.notes,1000);
+  const model = text(b.model,100), region = text(b.region,60);
+  let notes = text(b.notes,1000);
   const budget = integer(b.budget,1,10000000), year = integer(b.year,1980,2035);
   const listingId = text(b.listingId,80);
   if (!name || !isEmail(email) || b.consent !== true || (k !== "collection-interest" && !make)) throw new LuxuryError(400,"Enter your name, email, coach brand and explicit consent.");
@@ -64,13 +65,24 @@ export function submitLuxury(kind: unknown, b: Record<string, unknown>, now = Da
   if (b.mrv_hp) throw new LuxuryError(400,"Unable to accept request.");
   const state = read();
   if (k === "collection-interest" && !state.rows.some(r => r.publication?.id === listingId && Date.parse(r.publication.expiresAt) > now)) throw new LuxuryError(404,"This coach is not currently in the collection.");
+  if(k==="allegro-hd"){
+    if(make!=="Tiffin" || model!=="Allegro HD 32 UD" || year!==2027 || !/^[0-9]{5}$/.test(region)
+      || !member(["price","local","buy"],b.intent) || !member(["Exploring","Within 90 days","3–6 months","6+ months"],b.timeline)
+      || !member(["Yes","No","Undecided"],b.trade)) throw new LuxuryError(400,"Check your Allegro HD details.");
+    notes = "Intent "+b.intent+" / Timeline "+b.timeline+" / Trade "+b.trade;
+    const prior=state.rows.find(row=>row.kind===k && row.email===email && row.notes===notes && row.region===region && now-Date.parse(row.at)<900000);
+    if(prior){
+      return {id:prior.id,duplicate:true};
+    }
+  }
   const id = "lx_" + randomBytes(16).toString("hex");
   const code = k === "registry" ? randomBytes(24).toString("hex") : undefined;
-  const r: RecordRow = { ownerAlert: email.endsWith(".test") || forceDryRun() ? "suppressed" : process.env.LUXURY_OWNER_ALERTS === "1" ? "pending" : "disabled", id, kind:k, at:new Date(now).toISOString(), name,email,make,model,budget,year,region,notes,listingId,consentVersion:CONSENT_VERSION,
+  const r: RecordRow = { ownerAlert: email.endsWith(".test") || forceDryRun() ? "suppressed" : process.env.LUXURY_OWNER_ALERTS === "1" ? "pending" : "disabled", id, kind:k, at:new Date(now).toISOString(), name,email,make,model,budget,year,region,notes,listingId,consentVersion:k==="allegro-hd"?"hd-request-email-v1":CONSENT_VERSION,
     attribution:{ source:member(sources,b.utm_source)||"direct", medium:member(media,b.utm_medium)||"", campaign:member(campaigns,b.utm_campaign)||"" },
     ...(code ? {withdrawalHash:hash(code)} : {}) };
   state.rows.push(r);
   write(state);
+  if(k==="allegro-hd") console.info("hd_saved",r.attribution,b.intent);
   return { id, ...(code ? {withdrawalCode:code} : {}) };
 }
 export function withdrawRegistry(id: unknown, code: unknown, now = Date.now()) {

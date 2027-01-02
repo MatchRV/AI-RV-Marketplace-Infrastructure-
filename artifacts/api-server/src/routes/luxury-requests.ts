@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { allowHit, sameOrigin, secretEquals } from "./lead-pages";
-import { LuxuryError, submitLuxury, publicCollection, withdrawRegistry, opsRequests, opsRequest, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest, notifyLuxuryOwner } from "../services/luxury-requests";
+import { LuxuryError, submitLuxury, submitAllegroHd, recordAllegroHdDelivery, recordAllegroHdSale, publicCollection, withdrawRegistry, opsRequests, opsRequest, reviewSeller, verifyRegistry, registryForMatching, deleteLuxuryRequest, notifyLuxuryOwner } from "../services/luxury-requests";
+import { listPublicAllegroHdUnits } from "../lib/allegro-hd";
 import { getLuxuryCatalogPool, luxuryCatalogSummary, queryEligibleCatalog } from "../services/swipe-deck";
 import { isLuxuryCatalogBrand } from "../lib/luxury-scope";
 import { recordClientPhotoFailure } from "../services/luxury-photo-validator";
@@ -65,6 +66,21 @@ router.post("/agent/concierge", (req, res) => {
   }));
 });
 router.get("/collection", (_req,res) => run(res, () => ({items:publicCollection()})));
+router.get("/allegro-hd/units", (_req, res) => {
+  try {
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json({ items: listPublicAllegroHdUnits() });
+  } catch {
+    res.status(503).json({ error: "Inventory temporarily unavailable." });
+  }
+});
+router.post("/requests/allegro-hd", publicWrite, (req, res) => run(res, () => {
+  const receipt = submitAllegroHd(body(req));
+  if (!receipt.duplicate) {
+    void notifyLuxuryOwner(receipt.id).catch(() => { console.warn("[luxury] owner notice unavailable; check private queue"); });
+  }
+  return receipt;
+}));
 router.post("/requests/:kind",publicWrite,(req,res) => run(res,()=>{
   const receipt = submitLuxury(req.params.kind,body(req));
   // A failed notification must never turn a saved submission into a failed receipt.
@@ -89,6 +105,8 @@ router.post("/ops/requests/:id/test-owner-email",async(req,res)=>{
   try { res.json({status:await notifyLuxuryOwner(String(req.params.id),true)}); }
   catch(e) { if(e instanceof LuxuryError) res.status(e.status).json({error:e.message}); else res.status(503).json({error:"Owner notice temporarily unavailable."}); }
 });
+router.post("/ops/requests/:id/delivery",(req,res)=>run(res,()=>recordAllegroHdDelivery(String(req.params.id), body(req).status)));
+router.post("/ops/requests/:id/sale-attribution",(req,res)=>run(res,()=>recordAllegroHdSale(String(req.params.id), body(req))));
 router.post("/ops/seller/:id",(req,res)=>run(res,()=>{reviewSeller(String(req.params.id),body(req));return {ok:true};}));
 router.post("/ops/registry/:id/verify",(req,res)=>run(res,()=>{verifyRegistry(String(req.params.id),body(req).confirmed);return {ok:true};}));
 router.delete("/ops/requests/:id",(req,res)=>run(res,()=>{deleteLuxuryRequest(String(req.params.id));return {ok:true};}));

@@ -144,7 +144,7 @@ export function Tiffin() {
             <button className="rounded-xl bg-[#2DE2D2] text-black font-bold p-3">See matching coaches</button>
           </form>
           <nav className="flex gap-4 flex-wrap text-[#8FF5EA] underline">
-            <a href="/models">Browse models</a><a href="/under-150k">Under $150,000</a><a href="/used">Pre-owned</a><a href="/compare/tiffin-vs-newmar">Tiffin vs. Newmar</a><a href="https://matchrv.com/luxury">Shop both brands</a><a href="#wanted">Request a search</a>
+            <a href="/models">Browse models</a><a href="/under-150k">Under $150,000</a><a href="/used">Pre-owned</a><a href="/compare/tiffin-vs-newmar">Tiffin vs. Newmar</a><a href="https://matchrv.com/luxury">Shop both brands</a><a href="https://luxury.matchrv.com/tiffin/allegro-hd-32-ud">Allegro HD 32 UD</a><a href="#wanted">Request a search</a>
           </nav>
         </div>
       </section>

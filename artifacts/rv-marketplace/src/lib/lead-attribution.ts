@@ -87,7 +87,7 @@ export function websiteLeadAttribution(surface?: WebsiteLeadSurface): WebsiteLea
   try { out.session_id = getAnalyticsSessionId(); } catch { /* no sessionStorage */ }
   try {
     const host = typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
-    if (host === "tiffin.matchrv.com" || host === "matchrv.com" || host === "www.matchrv.com" || host === "newmar.matchrv.com" || host === "dealer.matchrv.com") out.source_host = host;
+    if (host === "tiffin.matchrv.com" || host === "matchrv.com" || host === "www.matchrv.com" || host === "newmar.matchrv.com" || host === "dealer.matchrv.com" || host === "luxury.matchrv.com") out.source_host = host;
   } catch { /* attribution stays optional */ }
   return out;
 }

@@ -10,7 +10,10 @@ export type LuxuryEventName =
   | "luxury_compare_toggle"
   | "luxury_save_search"
   | "luxury_filter_change"
-  | "luxury_cta_click";
+  | "luxury_cta_click"
+  | "luxury_hd_page_view"
+  | "luxury_hd_form_start"
+  | "luxury_hd_form_invalid";
 
 export type LuxuryLeadPath =
   | "find_my_coach"
@@ -18,7 +21,9 @@ export type LuxuryLeadPath =
   | "factory_order"
   | "seller_application"
   | "luxury_registry"
-  | "private_collection";
+  | "private_collection"
+  | "allegro_hd_price_alert"
+  | "allegro_hd_interest";
 
 const ALLOWED_PROP_KEYS = new Set([
   "lead_path",
@@ -37,6 +42,9 @@ const ALLOWED_PROP_KEYS = new Set([
   "utm_source",
   "utm_medium",
   "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "referrer",
 ]);
 
 function readUtmParams(): Record<string, string> {
@@ -44,9 +52,17 @@ function readUtmParams(): Record<string, string> {
   try {
     const params = new URLSearchParams(window.location.search);
     const out: Record<string, string> = {};
-    for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+    for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"]) {
       const value = params.get(key)?.trim();
       if (value) out[key] = value.slice(0, 80);
+    }
+    try {
+      if (typeof document !== "undefined" && document.referrer) {
+        const host = new URL(document.referrer).hostname;
+        if (host && host !== window.location.hostname) out.referrer = host.slice(0, 100);
+      }
+    } catch {
+      /* referrer is optional */
     }
     return out;
   } catch {

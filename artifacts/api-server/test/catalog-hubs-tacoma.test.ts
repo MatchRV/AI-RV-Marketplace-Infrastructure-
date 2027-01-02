@@ -120,7 +120,8 @@ describe("local hubs and unit links", () => {
     expect(directory).toContain('href="/rvs/near-tacoma"');
     const wa = renderHubPage("/rvs/washington")!;
     expect(wa).toContain("<h2>By make</h2>");
-    expect(wa).toMatch(/href="\/rvs\/make\/[a-z0-9-]+"/);
+    expect(wa).toMatch(/href="\/rvs\/washington\/brand\/[a-z0-9-]+"/);
+    expect(wa).not.toContain("/rvs/washington/city/gap\"");
     expect(wa).toContain('href="/rvs/near-tacoma"');
     expect(wa).toContain('href="/shop?zip=98444&amp;radius_miles=40"');
     expect(wa).toContain('"@type":"Vehicle"');

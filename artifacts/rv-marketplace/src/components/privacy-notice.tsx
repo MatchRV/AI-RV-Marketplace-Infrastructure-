@@ -48,7 +48,7 @@ export function PrivacyChoicesControl() {
   useEffect(() => {
     setState(gpcOn() ? "gpc" : optedOut() ? "out" : "on");
   }, []);
-  if (state === "loading") return <p>Checking your current choice…</p>;
+  if (state === "loading") return <p>Analytics is on by default unless you opt out or your browser sends Global Privacy Control. Enable JavaScript to view or change your choice in this browser.</p>;
   if (state === "gpc") {
     return <p role="status"><strong>Analytics is off.</strong> Your browser sends the Global Privacy Control signal, so matchrv.com does not load Google Analytics, Microsoft Clarity or PostHog for you.</p>;
   }

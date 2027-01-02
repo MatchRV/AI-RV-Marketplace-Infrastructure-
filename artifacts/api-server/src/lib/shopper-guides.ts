@@ -11,6 +11,7 @@ import {
 } from "@workspace/agent-core";
 import { getInventory, perSnapshot } from "../services/agent-inventory";
 import { escapeHtml, safeJsonLd } from "./listing-seo";
+import { rotateDealers } from "./dealer-mix";
 import { HUB_CSS, listHubUrls } from "./inventory-hubs";
 import { formatPublicCount, publicSnapshotStats } from "./public-snapshot";
 import { presentPhotoLedLead } from "../services/listing-photo-present";
@@ -81,11 +82,34 @@ function matchesFilter(unit: CanonicalUnit, filter: GuideFilter): boolean {
 
 interface GuideLive {
   units: CanonicalUnit[];
+  examples?: CanonicalUnit[];
   count: number;
   dealers: number;
   low: number | null;
   high: number | null;
   byType: Array<{ type: string; label: string; count: number; low: number | null; high: number | null }>;
+}
+
+/** Keep the full market count separate from the comparison shortlist. */
+export function comparisonTrailers(units: CanonicalUnit[]): CanonicalUnit[] {
+  const rows = units.filter(u => {
+    const price = advertisablePrice(u);
+    return price != null && price > 0 && price <= 30_000 && u.rvType === "travel_trailer"
+      && !/\b(?:salvage|parts only|as[- ]is|wholesale only|handyman|water damage|project trailer|rebuildable)\b/i.test(u.title)
+      && u.images.length >= 3 && presentPhotoLedLead(u.images);
+  });
+  if (!rows.length) return [];
+  const published = new Map(rows.map(u => [u, advertisablePrice(u)!]));
+  const price = (u: CanonicalUnit) => published.get(u)!;
+  const prices = rows.map(price).sort((a, b) => a - b);
+  const median = prices[Math.floor(prices.length / 2)];
+  const completeness = (u: CanonicalUnit) =>
+    Number(!!u.dryWeightLbs?.value) + Number(!!u.sleeps?.value) + Number(!!u.floorplanCode);
+  const ranked = rows.filter(u => price(u) >= prices[Math.floor(prices.length * 0.1)])
+    .sort((a, b) => completeness(b) - completeness(a) ||
+      Math.abs(price(a) - median) - Math.abs(price(b) - median) ||
+      b.year - a.year || a.id.localeCompare(b.id));
+  return rotateDealers(ranked).slice(0, SAMPLE_UNITS);
 }
 
 const liveFor = perSnapshot(() => {
@@ -103,6 +127,7 @@ const liveFor = perSnapshot(() => {
     }
     map.set(guide.slug, {
       units: matched,
+      examples: guide.slug === "best-travel-trailers-under-30000" ? comparisonTrailers(matched) : undefined,
       count: matched.length,
       dealers: new Set(matched.map((u) => u.dealer.id).filter(Boolean)).size,
       low: prices[0] ?? null,
@@ -157,17 +182,19 @@ function existingHubLinks(guide: ShopperGuide): Array<{ href: string; label: str
 
 function renderGuidePage(guide: ShopperGuide, live: GuideLive): string {
   const stats = publicSnapshotStats();
-  const range = live.low != null && live.high != null ? `${usd(live.low)}–${usd(live.high)}` : null;
+  const compare = guide.slug === "best-travel-trailers-under-30000";
+  const range = !compare && live.low != null && live.high != null ? `${usd(live.low)}–${usd(live.high)}` : null;
   const description = clipMeta(
     `${guide.title.replace(/\?$/, "")}: ${formatPublicCount(live.count)} matching units${range ? `, ${range}` : ""} in the current MatchRV snapshot.`,
   );
-  const sample = live.units.slice(0, SAMPLE_UNITS);
+  const sample = live.examples ?? live.units.slice(0, SAMPLE_UNITS);
   const cards = sample
     .map((u) => {
       const photo = presentPhotoLedLead(u.images);
       const price = advertisablePrice(u);
       const loc = unitLocation(u);
-      return `<li class="card"><a href="${escapeHtml(unitUrl(u.id))}">${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(u.title)}" width="800" height="600" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}<div class="body"><div class="t">${escapeHtml(u.title)}</div><div class="p">${price != null ? escapeHtml(usd(price)) : "Price on request"}</div><div class="m">${escapeHtml(dealerDisplayName(u))}${loc ? ` · ${escapeHtml(loc)}` : ""}</div></div></a></li>`;
+      const facts = [u.dryWeightLbs?.value && Math.round(u.dryWeightLbs.value).toLocaleString("en-US") + " lb dry", u.sleeps?.value && "Sleeps " + u.sleeps.value].filter(Boolean).join(" · ");
+      return `<li class="card"><a href="${escapeHtml(unitUrl(u.id))}">${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(u.title)}" width="800" height="600" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}<div class="body"><div class="t">${escapeHtml(u.title)}</div><div class="p">${price != null ? escapeHtml(usd(price)) : "Price on request"}</div><div class="m">${escapeHtml(dealerDisplayName(u))}${loc ? ` · ${escapeHtml(loc)}` : ""}</div>${compare && facts ? `<div class="m">${escapeHtml(facts)}</div>` : ""}</div></a></li>`;
     })
     .join("");
 
@@ -203,10 +230,10 @@ ${range ? `<div class="stat"><b>${escapeHtml(range)}</b>asking price range</div>
 <p class="lead">${escapeHtml(snapshotLine)}</p>
 ${towBlock}
 <h2>Live inventory</h2>
-${live.count ? `<p>${formatPublicCount(live.count)} matching units in this snapshot${range ? `, with asking prices from ${usd(live.low!)} to ${usd(live.high!)}` : ""}.</p>` : `<p>No matching units are in the current snapshot. Check back after the next inventory update, or <a href="/shop">search all RVs</a>.</p>`}
-${typeRows ? `<ul>${typeRows}</ul>` : ""}
+${compare && live.count ? `<p>For comparison, we start near the median asking price, skip the lowest tenth of prices and look for at least three photos. We favor listings with a floorplan code, dry weight and sleeping capacity, then rotate dealers. Inspect the trailer before buying.</p><p><a href="/shop?type=travel_trailer&amp;price_max=30000">See all travel trailers up to $30,000</a></p>` : live.count ? `<p>${formatPublicCount(live.count)} matching units in this snapshot${range ? `, with asking prices from ${usd(live.low!)} to ${usd(live.high!)}` : ""}.</p>` : `<p>No matching units are in the current snapshot. Check back after the next inventory update, or <a href="/shop">search all RVs</a>.</p>`}
+${!compare && typeRows ? `<ul>${typeRows}</ul>` : ""}
 ${cards ? `<ul class="grid">${cards}</ul>` : ""}
-${live.count > SAMPLE_UNITS ? `<p>Showing ${SAMPLE_UNITS} of ${formatPublicCount(live.count)} matching listings, lowest asking price first.</p>` : ""}
+${!compare && live.count > SAMPLE_UNITS ? `<p>Showing ${SAMPLE_UNITS} of ${formatPublicCount(live.count)} matching listings, lowest asking price first.</p>` : ""}
 ${hubLinks.length ? `<h2>Related pages</h2><ul class="links">${hubLinks.map((l) => `<li><a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a></li>`).join("")}</ul>` : ""}
 <h2>FAQ</h2>
 ${guide.faqs.map((f) => `<details><summary>${escapeHtml(f.q)}</summary><p>${escapeHtml(f.a)}</p></details>`).join("\n")}
@@ -243,6 +270,7 @@ function pageShell(opts: { title: string; description: string; url: string; body
 <meta property="og:description" content="${escapeHtml(opts.description)}">
 <meta property="og:url" content="${escapeHtml(opts.url)}">
 <meta property="og:site_name" content="MatchRV">
+<meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
 ${faqLd}
 <style>${HUB_CSS}
 details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}summary{cursor:pointer;font-weight:700}

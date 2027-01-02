@@ -12,8 +12,9 @@ export function DealerHome() {
     <SEO title="AI Visibility for RV Dealerships" description="See whether AI can read your dealership’s inventory, find the missing details, and get a prioritized plan to improve it. Start with a free Visibility Snapshot." canonical="/"/>
     {/* ───────────── Hero ───────────── */}
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero__media" aria-hidden="true">
-        <video className="hero__video" muted loop playsInline preload="none" poster="/images/site/hero-night.webp" data-autoplay-src="/videos/home-bg.mp4"></video>
+      <div className="hero__media">
+        <img className="hero__video" style={{position:"absolute", inset:0}} src="/images/site/hero-night.webp" alt="Motorhome parked under the Milky Way beside a campfire" width="1280" height="720" fetchPriority="high"/>
+        <video aria-hidden="true" style={{position:"absolute", inset:0}} className="hero__video" muted loop playsInline preload="none" data-autoplay-src="/videos/home-bg.mp4"></video>
         <div className="hero__shade"></div>
         <div className="grain"></div>
       </div>

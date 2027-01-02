@@ -64,7 +64,12 @@ describe("dealer website conversion and public routes", () => {
   it("states where MatchRV is available in the required words", () => {
     const html = render(<DealerHome/>, "/");
     expect(html).toContain("Live in ChatGPT plugins");
-    expect(html).toContain("In final approval on Muse");
+    expect(html).toContain("Coming soon to Muse");
+    expect(html).not.toMatch(/final approval/i);
+    expect(html.match(/id="faq-title"/g)).toHaveLength(1);
+    expect(html.match(/class="faq__q"/g)).toHaveLength(6);
+    for (let i=1; i<=6; i++) expect(html.split(`id="faq-${i}"`)).toHaveLength(2);
+    expect(html).toContain('alt="Motorhome parked under the Milky Way beside a campfire"');
   });
   it("links the RVBusiness article from the home page", () => {
     const html = render(<DealerHome/>);

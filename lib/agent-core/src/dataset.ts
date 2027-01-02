@@ -59,6 +59,10 @@ export function buildInventoryIndex(snapshot: InventorySnapshot): InventoryIndex
     snapshot.stats.units = active.length;
   }
   for (const unit of active) {
+    // One Washington feed truncates Union Gap to its last word.
+    if (unit.dealer.state?.toUpperCase() === "WA" && /^gap$/i.test(unit.dealer.city?.trim() ?? "")) {
+      unit.dealer = { ...unit.dealer, city: "Union Gap" };
+    }
     unit.title = listingTitle(unit);
     unit.description = listingCopy(unit.description, unit.condition);
   }

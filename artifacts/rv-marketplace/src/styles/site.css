@@ -1351,7 +1351,7 @@ html.mrv-menu-open { overflow: hidden; }
 
 /* 9b. Status, pricing, mock conversations, LotAI, swipe deck ------------- */
 
-/* "Live in ChatGPT plugins" / "In final approval on Muse" */
+/* "Live in ChatGPT plugins" / "Coming soon to Muse" */
 .mrv-site .status { display: flex; flex-wrap: wrap; gap: 8px; }
 .mrv-site .status--stack { flex-direction: column; align-items: flex-start; }
 .mrv-site .status__item {

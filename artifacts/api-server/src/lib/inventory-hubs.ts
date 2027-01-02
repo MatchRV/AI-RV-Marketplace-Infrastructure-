@@ -1,3 +1,4 @@
+import { rotateDealers } from "./dealer-mix";
 import { isCargoListing } from "../services/mcp-inventory-quality";
 /**
  * Shopping hub pages: /rvs/{state}, /rvs/{state}/{type},
@@ -174,8 +175,10 @@ function buildHubs(units: CanonicalUnit[]): HubIndex {
   }
   for (const [k, list] of map) {
     if (list.length < MIN_HUB_UNITS) map.delete(k);
-    // Freshest first, then cheapest: the page shows what is most likely still on the lot.
-    else list.sort((a, b) => (b.provenance.lastSeenAt ?? "").localeCompare(a.provenance.lastSeenAt ?? "") || (advertisablePrice(a) ?? 9e9) - (advertisablePrice(b) ?? 9e9));
+    else {
+      list.sort((a, b) => (b.provenance.lastSeenAt ?? "").localeCompare(a.provenance.lastSeenAt ?? "") || (advertisablePrice(a) ?? 9e9) - (advertisablePrice(b) ?? 9e9));
+      if (k === keyStr({ state: "WA", type: null, cap: null })) map.set(k, rotateDealers(list));
+    }
   }
   const cityNames = new Map<string, string>();
   for (const [ck, sp] of citySpellings) {
@@ -432,6 +435,7 @@ export function renderHubDirectory(): string | null {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:site_name" content="MatchRV">
+<meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
 <script type="application/ld+json">${jsonLd(ld)}</script>
 <style>${HUB_CSS}</style>
 </head>
@@ -660,6 +664,7 @@ export function renderHubPage(path: string, page = 1, leads?: ReadonlyMap<string
     for (const [slug, v] of counts) makeLinks.push({ url: `/rvs/make/${slug}`, label: v.name, units: v.n });
     makeLinks.sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
   }
+  const localMakeUrls = new Map(brandLinks.map((row) => [row.label, row.url]));
   // Dealer-city links on the state hub and on city hubs (other cities in the state).
   const cityLinks: Array<HubRef & { units: number }> = [];
   if (!k.type && !k.brand) {
@@ -732,6 +737,7 @@ ${page > 1 ? `<link rel="prev" href="${esc(SITE + pageUrl(page - 1))}">` : ""}${
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:site_name" content="MatchRV">
+<meta property="og:image" content="https://matchrv.com/home-assets/hero-night.webp">
 <script type="application/ld+json">${jsonLd(ld)}</script>
 <style>${HUB_CSS}</style>
 </head>
@@ -747,12 +753,11 @@ ${discoveryHeader()}
 ${prices.length >= 5 ? `<div class="stat"><b>${esc(usd(pct(prices, 0.5)))}</b>median price</div>` : ""}
 ${newCount || usedCount ? `<div class="stat"><b>${newCount.toLocaleString("en-US")} / ${usedCount.toLocaleString("en-US")}</b>new / used</div>` : ""}
 </div>
-${pages > 1 ? `<p class="muted">Most recently seen first. Showing ${((page - 1) * HUB_PAGE_UNITS + 1).toLocaleString("en-US")} to ${((page - 1) * HUB_PAGE_UNITS + shown.length).toLocaleString("en-US")} of ${units.length.toLocaleString("en-US")}.</p>` : ""}
+${pages > 1 ? `<p class="muted">${k.state === "WA" && !k.type && !k.city && !k.brand ? "Rotating among dealers, newest sightings first within each group." : "Most recently seen first."} Showing ${((page - 1) * HUB_PAGE_UNITS + 1).toLocaleString("en-US")} to ${((page - 1) * HUB_PAGE_UNITS + shown.length).toLocaleString("en-US")} of ${units.length.toLocaleString("en-US")}.</p>` : ""}
 <ul class="grid">${cards}</ul>
 ${pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a rel="prev" href="${esc(pageUrl(page - 1))}">← Previous</a>` : ""} Page ${page} of ${pages} ${page < pages ? `<a rel="next" href="${esc(pageUrl(page + 1))}">Next →</a>` : ""}</nav>` : ""}
 ${related.length ? `<h2>By price</h2><ul class="links">${related.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
-${brandLinks.length ? `<h2>By brand</h2><ul class="links">${brandLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
-${makeLinks.length ? `<h2>By make</h2><ul class="links">${makeLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
+${makeLinks.length ? `<h2>By make</h2><ul class="links">${makeLinks.slice(0, 40).map((r) => `<li><a href="${esc(localMakeUrls.get(r.label) ?? r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${cityLinks.length ? `<h2>${k.city ? `Other cities in ${esc(stateName)}` : "By dealer city"}</h2><ul class="links">${cityLinks.slice(0, 40).map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 ${typeLinks.length ? `<h2>${brandName ? `Other ${esc(brandRvs(brandName))}` : "Other RV types"} in ${esc(stateName)}</h2><ul class="links">${typeLinks.map((r) => `<li><a href="${esc(r.url)}">${esc(r.label)}</a></li>`).join("")}</ul>` : ""}
 <p><a href="/rvs/makes">Browse RVs by make</a>${k.state === "WA" ? ` · <a href="/rvs/near-tacoma">RVs near Tacoma</a> · <a href="/shop?zip=98444&amp;radius_miles=40">Search within 40 miles of ZIP 98444</a>` : ""}</p>

@@ -4,6 +4,7 @@
  */
 
 import type { CanonicalUnit } from "./types.js";
+import { confirmedSold, listingTitle, listingCopy } from "./listing-integrity.js";
 import { enrichSnapshotUnits, type EnrichStats } from "./enrich-snapshot.js";
 import { applyManufacturerSpecsToAll, buildSpecIndex, enforceFactsOnly, type FactsOnlyStats, type SpecRunStats } from "./manufacturer-specs.js";
 import { MANUFACTURER_SPEC_RECORDS } from "./manufacturer-spec-records.js";
@@ -51,6 +52,16 @@ export function indexSnapshot(snapshot: InventorySnapshot): InventoryIndex {
  * calls adoptIndexedInventory(), so the running index is never half-built.
  */
 export function buildInventoryIndex(snapshot: InventorySnapshot): InventoryIndex {
+  // Apply to existing snapshots as well as every subsequent inventory refresh.
+  const active = snapshot.units.filter(unit => !confirmedSold(unit));
+  if (active.length !== snapshot.units.length) {
+    snapshot.units = active;
+    snapshot.stats.units = active.length;
+  }
+  for (const unit of active) {
+    unit.title = listingTitle(unit);
+    unit.description = listingCopy(unit.description, unit.condition);
+  }
   // Enrich once at load: geocode dealers + backfill/infer sleeps.
   const enrichStats = enrichSnapshotUnits(snapshot.units);
   // Then fill still-missing specs from first-party manufacturer spec pages

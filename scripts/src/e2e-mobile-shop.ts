@@ -91,7 +91,8 @@ async function main() {
   await page.waitForURL(/\/listing\//, { timeout: 15000 });
   await page.locator("h1").first().waitFor({ timeout: 20000 });
   await shot(page, "07-listing-detail.png", true);
-  const form = page.locator("#contact-dealer-form");
+  await page.locator("[data-listing-cta] button").first().tap();
+  const form = page.locator("[role=dialog]#contact-dealer-form");
   await form.waitFor({ timeout: 10000 });
   await form.scrollIntoViewIfNeeded();
   notes.push("full listing reached the dealer inquiry form");

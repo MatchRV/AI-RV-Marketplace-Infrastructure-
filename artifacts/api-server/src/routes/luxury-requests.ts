@@ -65,10 +65,21 @@ router.post("/agent/concierge", (req, res) => {
   }));
 });
 router.get("/collection", (_req,res) => run(res, () => ({items:publicCollection()})));
+router.post("/hd-events",(req,res)=>{
+  if(!sameOrigin(req)||!req.is("application/json")||!allowHit("hd-events:"+req.ip,180,3600000)) return void res.sendStatus(403);
+  const {event,source,medium,intent}=body(req);
+  if(!["view","start","invalid","intent","submit","receipt","error"].includes(String(event))
+    || !["facebook","instagram","google","bing","chatgpt","youtube","newsletter","direct"].includes(String(source))
+    || !["","email","organic","social","referral","cpc","video"].includes(String(medium))
+    || !["price","local","buy"].includes(String(intent))
+    || ![event,source,medium,intent].every(x=>typeof x==="string")) return void res.sendStatus(400);
+  console.info("hd_funnel",{event,source,medium,intent});
+  res.sendStatus(204);
+});
 router.post("/requests/:kind",publicWrite,(req,res) => run(res,()=>{
   const receipt = submitLuxury(req.params.kind,body(req));
   // A failed notification must never turn a saved submission into a failed receipt.
-  void notifyLuxuryOwner(receipt.id).catch(()=>{console.warn("[luxury] owner notice unavailable; check private queue");});
+  if (!("duplicate" in receipt)) void notifyLuxuryOwner(receipt.id).catch(()=>{console.warn("[luxury] owner notice unavailable; check private queue");});
   return receipt;
 }));
 router.post("/registry/withdraw",publicWrite,(req,res) => run(res,()=>{withdrawRegistry(body(req).id,body(req).code);return {ok:true};}));
